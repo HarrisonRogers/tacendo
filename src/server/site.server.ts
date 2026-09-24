@@ -14,5 +14,5 @@ export function readWorkspaceInfo(mode: 'write' | 'explore' | 'code') {
     explore: 'Follow a question somewhere new.',
     code: 'Make room for your next creation.',
   }
-  return { mode, description: descriptions[mode], inferenceConnected: false as const }
+  return { mode, description: descriptions[mode], inferenceConnected: Boolean(process.env.PHALA_API_KEY?.trim()) }
 }

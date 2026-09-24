@@ -270,7 +270,10 @@ const PromptBar: React.FC<PromptBarProps> = ({
   const [pressed, setPressed] = useState(false);
 
   const model = models.find(m => m.key === modelKey) ?? models[0];
-  const token = dismissed ? null : parseToken(draft);
+  const parsedToken = dismissed ? null : parseToken(draft);
+  const token = parsedToken?.kind === 'at' && sources.length === 0
+    ? null
+    : parsedToken?.kind === 'slash' && commands.length === 0 ? null : parsedToken;
   const open = plusOpen ? 'at' : (token?.kind ?? (modelOpen ? 'model' : effortOpen ? 'effort' : null));
   const query = plusOpen ? '' : (token?.query ?? '');
   const list = useMemo<Row[]>(() => {
@@ -749,7 +752,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
         />
 
         <div className="flex items-center gap-1">
-          <button
+          {sources.length > 0 ? <button
             type="button"
             className="inline-grid h-7 w-7 flex-none cursor-pointer touch-manipulation place-items-center rounded-lg border-0 bg-transparent p-0 outline-none select-none [color:color-mix(in_srgb,var(--pb-ink)_60%,transparent)] [font:inherit] [-webkit-tap-highlight-color:transparent] [transition:background-color_150ms_ease,color_150ms_ease,transform_160ms_cubic-bezier(0.23,1,0.32,1)] active:[transform:scale(0.94)] data-[on]:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] data-[on]:[color:var(--pb-ink)] motion-reduce:active:[transform:none] [@media(hover:hover)_and_(pointer:fine)]:hover:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:[color:var(--pb-ink)]"
             aria-label="Add files and sources"
@@ -765,7 +768,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
             }}
           >
             <HugeiconsIcon icon={PlusSignIcon} size={16} strokeWidth={2} />
-          </button>
+          </button> : null}
           {models.length > 0 ? (
             <button
               type="button"

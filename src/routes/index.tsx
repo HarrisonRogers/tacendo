@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, Link } from '@tanstack/react-router';
 import ShapeWaves from '../components/ShapeWaves';
 
 export const Route = createFileRoute('/')({
@@ -33,6 +33,13 @@ function Home() {
         introDuration={1.6}
         paused={false}
       />
+      <Link
+        to="/workspace"
+        search={{ mode: 'write' }}
+        className="absolute bottom-12 rounded-full border border-white/15 bg-white/10 px-6 py-3 text-sm font-medium backdrop-blur-md transition-colors hover:bg-white/20"
+      >
+        Start a chat
+      </Link>
     </main>
   );
 }
