@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useChat } from '@ai-sdk/react'
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute, Link, useBlocker, type ShouldBlockFn } from '@tanstack/react-router'
 import PromptBar from '../components/PromptBar'
 import ModelProviderIcon from '../components/ModelProviderIcon'
 import ThoughtLine from '../components/ThoughtLine'
@@ -25,6 +25,10 @@ export const Route = createFileRoute('/chat')({
 })
 
 function Workspace() {
+  const pageRef = useRef<HTMLElement>(null)
+  const exitAnimationsRef = useRef<Animation[]>([])
+  const exitingRef = useRef(false)
+  const [exiting, setExiting] = useState(false)
   const { description, inferenceConnected } = Route.useLoaderData()
   const { messages, sendMessage, status, error, stop, regenerate, setMessages, clearError } = useChat()
   const [composerKey, setComposerKey] = useState(0)
@@ -46,6 +50,30 @@ function Workspace() {
   )
 
   useEffect(() => () => { void stop() }, [stop])
+
+  useEffect(() => () => {
+    exitAnimationsRef.current.forEach(animation => animation.cancel())
+  }, [])
+
+  useBlocker({
+    enableBeforeUnload: false,
+    shouldBlockFn: useCallback<ShouldBlockFn>(async ({ current, next }) => {
+      if (exitingRef.current) return true
+      if (current.routeId !== '/chat' || next.routeId !== '/') return false
+      const page = pageRef.current
+      if (!page || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false
+
+      exitingRef.current = true
+      setExiting(true)
+      // Fade the content into the shared dark background before the route unmounts.
+      exitAnimationsRef.current = Array.from(page.children).map(child => child.animate(
+        [{ opacity: getComputedStyle(child).opacity }, { opacity: 0 }],
+        { duration: 300, easing: 'ease-out', fill: 'forwards' },
+      ))
+      await Promise.allSettled(exitAnimationsRef.current.map(animation => animation.finished))
+      return false
+    }, []),
+  })
 
   useEffect(() => {
     let cancelled = false
@@ -79,7 +107,7 @@ function Workspace() {
   }
 
   return (
-    <main className="chat-enter flex h-dvh flex-col bg-[#120f17] text-zinc-100">
+    <main ref={pageRef} inert={exiting} aria-busy={exiting} className="chat-enter flex h-dvh flex-col bg-[#120f17] text-zinc-100">
       <header className="flex shrink-0 items-center justify-between border-b border-white/5 px-5 py-4 sm:px-8">
         <Link to="/" className="font-heading text-lg font-medium tracking-tight">Private AI</Link>
         <button
