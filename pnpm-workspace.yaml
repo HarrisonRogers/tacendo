@@ -1,5 +1,6 @@
 allowBuilds:
   '@vgpu/adapter-node': true
+  esbuild: true
   webgpu: true
 minimumReleaseAgeExclude:
   - '@tanstack/react-router@1.170.39'
