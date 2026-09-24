@@ -1,5 +1,4 @@
 import { createServerFn } from '@tanstack/react-start';
-import { workspaceSearchSchema } from '../lib/search';
 
 export const getSiteInfo = createServerFn({ method: 'GET' }).handler(
   async () => {
@@ -9,8 +8,7 @@ export const getSiteInfo = createServerFn({ method: 'GET' }).handler(
 );
 
 export const getWorkspaceInfo = createServerFn({ method: 'GET' })
-  .validator(workspaceSearchSchema)
-  .handler(async ({ data }) => {
+  .handler(async () => {
     const { readWorkspaceInfo } = await import('../server/site.server');
-    return readWorkspaceInfo(data.mode);
+    return readWorkspaceInfo();
   });

@@ -35,7 +35,6 @@ function Home() {
       />
       <Link
         to="/chat"
-        search={{ mode: 'write' }}
         className="absolute bottom-12 rounded-full border border-white/15 bg-white/10 px-6 py-3 text-sm font-medium backdrop-blur-md transition-colors hover:bg-white/20"
       >
         Start a chat

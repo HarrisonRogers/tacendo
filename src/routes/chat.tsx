@@ -11,7 +11,6 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport,
 } from '../components/ui/message-scroller'
-import { workspaceSearchSchema } from '../lib/search'
 import { getWorkspaceInfo } from '../functions/site'
 import { getPhalaModels } from '../functions/models'
 
@@ -20,9 +19,7 @@ const NO_EFFORTS: string[] = []
 
 export const Route = createFileRoute('/chat')({
   ssr: 'data-only',
-  validateSearch: workspaceSearchSchema,
-  loaderDeps: ({ search }) => ({ mode: search.mode }),
-  loader: ({ deps }) => getWorkspaceInfo({ data: deps }),
+  loader: () => getWorkspaceInfo(),
   head: () => ({ meta: [{ title: 'Workspace — Private AI' }] }),
   component: Workspace,
 })

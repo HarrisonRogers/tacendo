@@ -8,11 +8,9 @@ export function readSiteInfo() {
   }
 }
 
-export function readWorkspaceInfo(mode: 'write' | 'explore' | 'code') {
-  const descriptions = {
-    write: 'A little space for your next big idea.',
-    explore: 'Follow a question somewhere new.',
-    code: 'Make room for your next creation.',
+export function readWorkspaceInfo() {
+  return {
+    description: 'A little space for your next big idea.',
+    inferenceConnected: Boolean(process.env.PHALA_API_KEY?.trim()),
   }
-  return { mode, description: descriptions[mode], inferenceConnected: Boolean(process.env.PHALA_API_KEY?.trim()) }
 }
