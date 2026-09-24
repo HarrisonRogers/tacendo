@@ -79,7 +79,7 @@ function Workspace() {
   }
 
   return (
-    <main className="flex h-dvh flex-col bg-[#120f17] text-zinc-100">
+    <main className="chat-enter flex h-dvh flex-col bg-[#120f17] text-zinc-100">
       <header className="flex shrink-0 items-center justify-between border-b border-white/5 px-5 py-4 sm:px-8">
         <Link to="/" className="font-heading text-lg font-medium tracking-tight">Private AI</Link>
         <button

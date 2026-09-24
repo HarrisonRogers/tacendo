@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { effect, frame, init, sampler, storage, surface, target, uniforms } from 'vgpu';
 import type { Gpu, StorageBuffer, Texture } from 'vgpu';
 
@@ -293,6 +293,8 @@ export interface ShapeWavesProps {
   intro?: boolean;
   introDuration?: number;
   introKey?: string | number;
+  exiting?: boolean;
+  onExitComplete?: () => void;
   paused?: boolean;
   onError?: (error: Error) => void;
   className?: string;
@@ -323,6 +325,7 @@ interface ShapeWavesSettings {
   intro: boolean;
   introDuration: number;
   introKey: string | number;
+  exiting: boolean;
   paused: boolean;
 }
 
@@ -351,6 +354,8 @@ export default function ShapeWaves({
   intro = true,
   introDuration = 1.6,
   introKey = 0,
+  exiting = false,
+  onExitComplete,
   paused = false,
   onError,
   className = ''
@@ -362,6 +367,8 @@ export default function ShapeWaves({
   const applySettingsRef = useRef<() => void>(() => {});
   const applyMaskRef = useRef<() => void>(() => {});
   const onErrorRef = useRef<ShapeWavesProps['onError']>(onError);
+  const onExitCompleteRef = useRef(onExitComplete);
+  const exitCompleteRef = useRef(false);
 
   settingsRef.current = {
     text: String(text ?? ''),
@@ -388,9 +395,26 @@ export default function ShapeWaves({
     intro,
     introDuration: Math.max(0.1, introDuration),
     introKey,
+    exiting,
     paused
   };
   onErrorRef.current = onError;
+  onExitCompleteRef.current = onExitComplete;
+
+  const finishExit = useCallback(() => {
+    if (exitCompleteRef.current) return;
+    exitCompleteRef.current = true;
+    onExitCompleteRef.current?.();
+  }, []);
+
+  useEffect(() => {
+    if (!exiting) {
+      exitCompleteRef.current = false;
+    } else if (!ready || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      // Navigation must also work before WebGPU is ready or if it is unavailable.
+      finishExit();
+    }
+  }, [exiting, ready, finishExit]);
 
   const settingsSignature = [
     shapes,
@@ -412,6 +436,7 @@ export default function ShapeWaves({
     glow,
     intro,
     introDuration,
+    exiting,
     paused
   ].join('|');
   const maskSignature = [text, fontFamily, fontWeight, textSize].join('|');
@@ -457,6 +482,8 @@ export default function ShapeWaves({
     let introStart = 0;
     let introProgress = INTRO_END;
     let introArmed = false;
+    let exitStart: number | null = null;
+    let exitFrom = INTRO_END;
     let chargesActive = false;
     let bounds: DOMRect | null = null;
     let unsubscribeGpuError: (() => void) | undefined;
@@ -710,14 +737,28 @@ export default function ShapeWaves({
             drift = [drift[0] + Math.cos(angle) * distance, drift[1] + Math.sin(angle) * distance];
           }
           const hovering = visible && !document.hidden && updateCharges(deltaSeconds);
-          if (introArmed) {
+          if (introArmed && !settings.exiting) {
             introArmed = false;
             introStart = now;
             introProgress = 0;
           }
-          const introPlaying = introProgress < INTRO_END;
+          const introPlaying = !settings.exiting && introProgress < INTRO_END;
           if (introPlaying) {
             introProgress = Math.min(INTRO_END, ((now - introStart) / 1000 / settings.introDuration) * INTRO_END);
+          }
+          if (settings.exiting) {
+            if (exitStart === null) {
+              exitStart = now;
+              exitFrom = presented ? introProgress : 0;
+              introArmed = false;
+            }
+            // Retrace the same shader reveal, including an unfinished intro.
+            introProgress = reduceMotion.matches ? 0 : Math.max(
+              0,
+              exitFrom - ((now - exitStart) / 1000 / settings.introDuration) * INTRO_END
+            );
+          } else {
+            exitStart = null;
           }
           params.set({ placement: [gridOrigin[0], gridOrigin[1], rows, introProgress] });
           params.set({
@@ -748,7 +789,12 @@ export default function ShapeWaves({
             presented = true;
             setReady(true);
           }
-          if (animating || hovering || introPlaying) frameId = requestAnimationFrame(render);
+          if (settings.exiting && introProgress === 0) {
+            lastFrameTime = 0;
+            finishExit();
+            return;
+          }
+          if (animating || hovering || introPlaying || settings.exiting) frameId = requestAnimationFrame(render);
           else lastFrameTime = 0;
         };
 

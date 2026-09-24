@@ -1,4 +1,5 @@
-import { createFileRoute, Link } from '@tanstack/react-router';
+import { useRef, useState } from 'react';
+import { createFileRoute, Link, useRouter } from '@tanstack/react-router';
 import ShapeWaves from '../components/ShapeWaves';
 
 export const Route = createFileRoute('/')({
@@ -7,8 +8,18 @@ export const Route = createFileRoute('/')({
 });
 
 function Home() {
+  const router = useRouter();
+  const [exiting, setExiting] = useState(false);
+  const navigatingRef = useRef(false);
+
+  const openChat = () => {
+    if (navigatingRef.current) return;
+    navigatingRef.current = true;
+    void router.navigate({ to: '/chat' });
+  };
+
   return (
-    <main className="relative isolate grid min-h-dvh place-items-center overflow-hidden bg-black text-white">
+    <main aria-busy={exiting} className="relative isolate grid min-h-dvh place-items-center overflow-hidden bg-[#120f17] text-white">
       <ShapeWaves
         text="Private AI"
         textSize={0.6}
@@ -31,14 +42,27 @@ function Home() {
         glow={0.35}
         intro
         introDuration={1.6}
+        exiting={exiting}
+        onExitComplete={openChat}
         paused={false}
       />
       <Link
         to="/chat"
-        className="absolute bottom-12 rounded-full border border-white/15 bg-white/10 px-6 py-3 text-sm font-medium backdrop-blur-md transition-colors hover:bg-white/20"
+        preload="intent"
+        aria-disabled={exiting}
+        onClick={event => {
+          // Keep native new-tab/window behavior for modified clicks.
+          if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          if (exiting) return;
+          setExiting(true);
+          void router.preloadRoute({ to: '/chat' }).catch(() => {});
+        }}
+        className={`absolute bottom-12 rounded-full border border-white/15 bg-white/10 px-6 py-3 text-sm font-medium backdrop-blur-md transition-[opacity,transform,background-color] duration-300 hover:bg-white/20 motion-reduce:transition-none ${exiting ? 'translate-y-2 opacity-0' : 'translate-y-0 opacity-100'}`}
       >
         Start a chat
       </Link>
+      {exiting && <span role="status" className="sr-only">Opening chat…</span>}
     </main>
   );
 }
