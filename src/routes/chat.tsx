@@ -3,6 +3,7 @@ import { useChat } from '@ai-sdk/react'
 import { createFileRoute, Link, useBlocker, type ShouldBlockFn } from '@tanstack/react-router'
 import PromptBar from '../components/PromptBar'
 import ModelProviderIcon from '../components/ModelProviderIcon'
+import MessageMarkdown from '../components/MessageMarkdown'
 import ThoughtLine from '../components/ThoughtLine'
 import {
   MessageScroller,
@@ -136,11 +137,11 @@ function Workspace() {
                   if (!text) return null
                   return (
                     <MessageScrollerItem key={message.id} messageId={message.id} scrollAnchor={message.role === 'user'}>
-                      <article className={message.role === 'user' ? 'ml-auto max-w-[90%] rounded-2xl bg-white/[0.06] px-5 py-4' : 'px-1'}>
+                      <article className={message.role === 'user' ? 'ml-auto min-w-0 max-w-[90%] rounded-2xl bg-white/[0.06] px-5 py-4' : 'min-w-0 px-1'}>
                         {message.role !== 'user' && (
                           <p className="mb-2 text-xs font-medium text-zinc-500">Private AI</p>
                         )}
-                        <div className="text-[15px] leading-7 whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</div>
+                        <MessageMarkdown text={text} />
                       </article>
                     </MessageScrollerItem>
                   )
