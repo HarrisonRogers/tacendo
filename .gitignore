@@ -1,0 +1,10 @@
+node_modules/
+.output/
+.tanstack/
+dist/
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+.DS_Store
+src/routeTree.gen.ts
