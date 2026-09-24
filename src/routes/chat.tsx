@@ -18,7 +18,7 @@ import { getPhalaModels } from '../functions/models'
 const EFFORTS = ['Low', 'Medium', 'High']
 const NO_EFFORTS: string[] = []
 
-export const Route = createFileRoute('/workspace')({
+export const Route = createFileRoute('/chat')({
   ssr: 'data-only',
   validateSearch: workspaceSearchSchema,
   loaderDeps: ({ search }) => ({ mode: search.mode }),

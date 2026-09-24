@@ -6,7 +6,7 @@ React + TypeScript with TanStack Start, Vite, and Nitro targeting Node.js. Chat 
 
 Use Node.js 22.14 or newer and pnpm. Copy `.env.example` to `.env`, then set `PHALA_API_KEY` to a Phala **inference** API key. `PHALA_MODEL` sets the initially selected model; without it the app prefers `meta/muse-glimmer-30b`, falling back to the first available model if the preferred model is absent. Chat defaults to Low reasoning effort for models that advertise adjustable effort; change it in the composer. These are server-only variables; never prefix the key with `VITE_`.
 
-Run `pnpm dev`, open http://localhost:3000, and choose **Start a chat**, or visit `/workspace` directly. Restart the development server after changing environment variables. Vite generates `src/routeTree.gen.ts`; do not edit it manually.
+Run `pnpm dev`, open http://localhost:3000, and choose **Start a chat**, or visit `/chat` directly. Restart the development server after changing environment variables. Vite generates `src/routeTree.gen.ts`; do not edit it manually.
 
 ## Chat behavior
 
