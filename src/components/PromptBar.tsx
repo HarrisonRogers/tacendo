@@ -46,6 +46,11 @@ export interface PromptBarModel {
   key: string;
   name: string;
   tag?: string;
+  icon?: ReactNode | IconSvgElement;
+  company?: string;
+  /** USD per million tokens. */
+  inputPrice?: number | null;
+  outputPrice?: number | null;
 }
 
 export interface PromptBarSendDetail {
@@ -60,10 +65,14 @@ export interface PromptBarProps {
   commands?: PromptBarCommand[];
   models?: PromptBarModel[];
   defaultModel?: string;
+  selectedModel?: string;
+  onModelChange?: (model: string) => void;
   efforts?: string[];
   defaultEffort?: string;
+  selectedEffort?: string;
   onEffortChange?: (effort: string) => void;
   busy?: boolean;
+  sendDisabled?: boolean;
   onSend?: (text: string, detail: PromptBarSendDetail) => void;
   onStop?: () => void;
   onAttach?: () => string | string[] | void | Promise<string | string[] | void>;
@@ -90,6 +99,9 @@ type Row = {
   tag?: string;
   icon?: ReactNode | IconSvgElement;
   attach?: boolean;
+  company?: string;
+  inputPrice?: number | null;
+  outputPrice?: number | null;
 };
 type Token = { kind: 'at' | 'slash'; query: string; start: number };
 type Latest = Pick<PromptBarProps, 'onSend' | 'onStop' | 'onAttach' | 'onDictate' | 'onEffortChange'>;
@@ -212,16 +224,25 @@ const STYLE = `
 @keyframes prompt-bar-eq { 0%, 100% { transform: scaleY(0.35); } 50% { transform: scaleY(1); } }
 `;
 
+const priceFormatter = new Intl.NumberFormat('en-US', {
+  style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 4,
+});
+const formatPrice = (price?: number | null) => price == null ? '—' : priceFormatter.format(price);
+
 const PromptBar: React.FC<PromptBarProps> = ({
   placeholder = 'Ask anything',
   sources = DEFAULT_SOURCES,
   commands = DEFAULT_COMMANDS,
   models = DEFAULT_MODELS,
   defaultModel = '',
+  selectedModel,
+  onModelChange,
   efforts = DEFAULT_EFFORTS,
   defaultEffort = '',
+  selectedEffort,
   onEffortChange,
   busy = false,
+  sendDisabled = false,
   onSend,
   onStop,
   onAttach,
@@ -259,8 +280,9 @@ const PromptBar: React.FC<PromptBarProps> = ({
   const [modelKey, setModelKey] = useState(defaultModel);
   const [plusOpen, setPlusOpen] = useState(false);
   const [modelOpen, setModelOpen] = useState(false);
+  const [modelView, setModelView] = useState<'cheapest' | 'company'>('cheapest');
   const [effortOpen, setEffortOpen] = useState(false);
-  const [effortIndex, setEffortIndex] = useState(() => {
+  const [storedEffortIndex, setEffortIndex] = useState(() => {
     const i = efforts.indexOf(defaultEffort);
     return i >= 0 ? i : Math.max(0, Math.floor((efforts.length - 1) / 2));
   });
@@ -269,21 +291,32 @@ const PromptBar: React.FC<PromptBarProps> = ({
   const [listening, setListening] = useState(false);
   const [pressed, setPressed] = useState(false);
 
-  const model = models.find(m => m.key === modelKey) ?? models[0];
+  const model = models.find(m => m.key === (selectedModel ?? modelKey)) ?? models[0];
+  const orderedModels = useMemo(() => [...models].sort((a, b) => {
+    if (modelView === 'company') {
+      return (a.company ?? 'Other').localeCompare(b.company ?? 'Other') || a.name.localeCompare(b.name);
+    }
+    return (a.inputPrice ?? Infinity) - (b.inputPrice ?? Infinity)
+      || (a.outputPrice ?? Infinity) - (b.outputPrice ?? Infinity)
+      || a.name.localeCompare(b.name);
+  }), [models, modelView]);
+  const effortIndex = selectedEffort === undefined
+    ? Math.min(storedEffortIndex, Math.max(0, efforts.length - 1))
+    : Math.max(0, efforts.indexOf(selectedEffort));
   const parsedToken = dismissed ? null : parseToken(draft);
   const token = parsedToken?.kind === 'at' && sources.length === 0
     ? null
     : parsedToken?.kind === 'slash' && commands.length === 0 ? null : parsedToken;
-  const open = plusOpen ? 'at' : (token?.kind ?? (modelOpen ? 'model' : effortOpen ? 'effort' : null));
+  const open = plusOpen ? 'at' : (token?.kind ?? (modelOpen && models.length ? 'model' : effortOpen && efforts.length ? 'effort' : null));
   const query = plusOpen ? '' : (token?.query ?? '');
   const list = useMemo<Row[]>(() => {
     if (open === 'at') return sources.filter(s => s.name.toLowerCase().includes(query));
     if (open === 'slash') return commands.filter(c => c.name.replace(/^\//, '').toLowerCase().startsWith(query));
-    if (open === 'model') return models;
+    if (open === 'model') return orderedModels;
     return [];
-  }, [open, query, sources, commands, models]);
+  }, [open, query, sources, commands, orderedModels]);
   const cursor = Math.min(active, Math.max(0, list.length - 1));
-  const canSend = draft.trim().length > 0 || attachments.length > 0;
+  const canSend = !sendDisabled && (draft.trim().length > 0 || attachments.length > 0);
   const armed = busy || canSend;
   const level = efforts[effortIndex] ?? '';
   const maxed = efforts.length > 1 && effortIndex === efforts.length - 1;
@@ -303,6 +336,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
       glow.style.opacity = '0';
       return;
     }
+    if (open === 'model') row.scrollIntoView({ block: 'nearest' });
     const fresh = lastOpen.current !== open;
     lastOpen.current = open;
     if (fresh) glow.style.transition = 'none';
@@ -441,6 +475,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
   }, [maxed, reduce, sparkColor]);
 
   const setEffort = (i: number) => {
+    if (!efforts.length) return;
     const next = Math.max(0, Math.min(efforts.length - 1, i));
     if (next === effortIndex) return;
     setEffortIndex(next);
@@ -474,6 +509,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
   const pick = (row: Row) => {
     if (open === 'model') {
       setModelKey(row.key);
+      onModelChange?.(row.key);
       setModelOpen(false);
       focusInput();
       return;
@@ -497,7 +533,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
 
   const send = () => {
     if (!canSend || busy) return;
-    latest.current.onSend?.(draft.trim(), { attachments, model, effort: level });
+    latest.current.onSend?.(draft.trim(), { attachments, model, effort: level || undefined });
     setDraft('');
     setAttachments([]);
     setDismissed(false);
@@ -580,13 +616,36 @@ const PromptBar: React.FC<PromptBarProps> = ({
       <style>{STYLE}</style>
       {open ? (
         <div
-          className="absolute inset-x-0 bottom-[calc(100%+8px)] z-[2] origin-bottom rounded-xl p-1 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.35),0_1px_2px_rgba(0,0,0,0.08)] [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] [background:var(--pb-menu)] data-[kind=model]:right-auto data-[kind=model]:w-[200px] data-[kind=model]:origin-bottom-left data-[kind=effort]:right-auto data-[kind=effort]:w-[248px] data-[kind=effort]:origin-bottom-left data-[kind=effort]:px-3.5 data-[kind=effort]:pt-3 data-[kind=effort]:pb-3.5 motion-reduce:[animation:none]"
-          role={open === 'effort' ? 'dialog' : 'listbox'}
+          className="absolute inset-x-0 bottom-[calc(100%+8px)] z-[2] origin-bottom rounded-xl p-1 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.35),0_1px_2px_rgba(0,0,0,0.08)] [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] [background:var(--pb-menu)] data-[kind=model]:right-auto data-[kind=model]:w-[360px] data-[kind=model]:max-w-full data-[kind=model]:origin-bottom-left data-[kind=effort]:right-auto data-[kind=effort]:w-[248px] data-[kind=effort]:origin-bottom-left data-[kind=effort]:px-3.5 data-[kind=effort]:pt-3 data-[kind=effort]:pb-3.5 motion-reduce:[animation:none]"
+          role={open === 'effort' || open === 'model' ? 'dialog' : 'listbox'}
           aria-label={
             open === 'at' ? 'Sources' : open === 'slash' ? 'Commands' : open === 'model' ? 'Models' : 'Effort'
           }
           data-kind={open}
         >
+          {open === 'model' ? (
+            <div className="px-2 pt-2 pb-2.5">
+              <div role="group" aria-label="Organize models" className="flex gap-1 rounded-lg p-1 [background:color-mix(in_srgb,var(--pb-ink)_5%,transparent)]">
+                {(['cheapest', 'company'] as const).map(view => (
+                  <button
+                    key={view}
+                    type="button"
+                    aria-pressed={modelView === view}
+                    className="flex-1 rounded-md px-3 py-1.5 text-xs font-medium outline-none aria-pressed:shadow-sm aria-pressed:[background:color-mix(in_srgb,var(--pb-ink)_10%,transparent)] focus-visible:ring-1 focus-visible:ring-current"
+                    onMouseDown={e => e.preventDefault()}
+                    onClick={() => {
+                      setModelView(view);
+                      setActive(0);
+                      focusInput();
+                    }}
+                  >{view === 'cheapest' ? 'Cheapest' : 'By company'}</button>
+                ))}
+              </div>
+              <p className="mt-2 px-1 text-[11px] leading-4 [color:color-mix(in_srgb,var(--pb-ink)_55%,transparent)]">
+                {modelView === 'cheapest' ? 'Lowest input price first · USD / 1M tokens' : 'Input / output prices · USD / 1M tokens'}
+              </p>
+            </div>
+          ) : null}
           {open === 'effort' ? (
             <>
               <div className="flex items-center gap-2 text-[13px] leading-[18px]">
@@ -640,58 +699,85 @@ const PromptBar: React.FC<PromptBarProps> = ({
               </div>
             </>
           ) : (
-            <>
+            <div
+              role={open === 'model' ? 'listbox' : undefined}
+              aria-label={open === 'model' ? 'Models' : undefined}
+              className={open === 'model' ? 'relative max-h-[min(320px,40dvh)] overflow-y-auto overscroll-contain' : undefined}
+            >
               <span
                 ref={glowRef}
                 className="pointer-events-none absolute inset-x-1 rounded-lg opacity-0 [background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] [transition:top_220ms_cubic-bezier(0.23,1,0.32,1),height_220ms_cubic-bezier(0.23,1,0.32,1),opacity_150ms_ease] motion-reduce:[transition:opacity_150ms_ease]"
                 aria-hidden="true"
               />
               {list.map((row, i) => (
-                <button
-                  key={row.key}
-                  ref={el => {
-                    rowRefs.current[i] = el;
-                  }}
-                  type="button"
-                  role="option"
-                  aria-selected={i === cursor}
-                  className="relative z-[1] flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg border-0 bg-transparent px-2 text-left text-inherit outline-none [font:inherit] [-webkit-tap-highlight-color:transparent]"
-                  onMouseDown={e => e.preventDefault()}
-                  onPointerEnter={() => setActive(i)}
-                  onClick={() => pick(row)}
-                >
-                  {open === 'at' ? (
-                    <span className="inline-flex w-5 flex-none justify-center [color:color-mix(in_srgb,var(--pb-ink)_70%,transparent)]">
-                      {renderIcon(row.icon, 15)}
-                    </span>
+                <React.Fragment key={row.key}>
+                  {open === 'model' && modelView === 'company' && (i === 0 || row.company !== list[i - 1].company) ? (
+                    <div role="presentation" className="px-2 pt-3 pb-1.5 text-[11px] font-semibold tracking-wide [color:color-mix(in_srgb,var(--pb-ink)_55%,transparent)]">
+                      {row.company ?? 'Other'}
+                    </div>
                   ) : null}
-                  <span className="flex-none text-[13px] font-medium">{row.name}</span>
-                  {row.description ? (
-                    <span className="min-w-0 flex-auto truncate text-[12px] [color:color-mix(in_srgb,var(--pb-ink)_55%,transparent)]">
-                      {row.description}
-                    </span>
-                  ) : null}
-                  {open === 'model' ? (
-                    <>
-                      <span className="ml-auto flex-none text-[11px] [color:color-mix(in_srgb,var(--pb-ink)_55%,transparent)]">
-                        {row.tag}
+                  <button
+                    ref={el => {
+                      rowRefs.current[i] = el;
+                    }}
+                    type="button"
+                    role="option"
+                    aria-selected={open === 'model' ? row.key === model?.key : i === cursor}
+                    title={open === 'model' ? row.key : undefined}
+                    className={`relative z-[1] flex w-full cursor-pointer items-center gap-2.5 rounded-lg border-0 bg-transparent px-2 text-left text-inherit outline-none [font:inherit] [-webkit-tap-highlight-color:transparent] ${open === 'model' ? 'min-h-12 py-2 focus-visible:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)]' : 'h-9'}`}
+                    onMouseDown={e => e.preventDefault()}
+                    onPointerEnter={() => setActive(i)}
+                    onClick={() => pick(row)}
+                  >
+                    {open === 'at' ? (
+                      <span className="inline-flex w-5 flex-none justify-center [color:color-mix(in_srgb,var(--pb-ink)_70%,transparent)]">
+                        {renderIcon(row.icon, 15)}
                       </span>
-                      <span
-                        className="inline-flex w-4 flex-none justify-center opacity-0 data-[on]:opacity-100"
-                        data-on={row.key === model?.key ? '' : undefined}
-                      >
-                        <HugeiconsIcon icon={Tick02Icon} size={13} strokeWidth={2.5} />
+                    ) : null}
+                    {open === 'model' && row.icon ? (
+                      <span className="inline-flex w-5 flex-none items-center justify-center [color:color-mix(in_srgb,var(--pb-ink)_85%,transparent)]">
+                        {renderIcon(row.icon, 18)}
                       </span>
-                    </>
-                  ) : null}
-                </button>
+                    ) : null}
+                    {open === 'model' ? (
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13px] font-medium leading-5">{row.name}</span>
+                        <span className="block text-[11px] leading-4 tabular-nums [color:color-mix(in_srgb,var(--pb-ink)_55%,transparent)]">
+                          {row.inputPrice == null && row.outputPrice == null
+                            ? 'Price unavailable'
+                            : `In ${formatPrice(row.inputPrice)} · Out ${formatPrice(row.outputPrice)}`}
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="flex-none text-[13px] font-medium">{row.name}</span>
+                    )}
+                    {row.description ? (
+                      <span className="min-w-0 flex-auto truncate text-[12px] [color:color-mix(in_srgb,var(--pb-ink)_55%,transparent)]">
+                        {row.description}
+                      </span>
+                    ) : null}
+                    {open === 'model' ? (
+                      <>
+                        <span className="ml-auto flex-none text-[11px] [color:color-mix(in_srgb,var(--pb-ink)_55%,transparent)]">
+                          {row.tag}
+                        </span>
+                        <span
+                          className="inline-flex w-4 flex-none justify-center opacity-0 data-[on]:opacity-100"
+                          data-on={row.key === model?.key ? '' : undefined}
+                        >
+                          <HugeiconsIcon icon={Tick02Icon} size={13} strokeWidth={2.5} />
+                        </span>
+                      </>
+                    ) : null}
+                  </button>
+                </React.Fragment>
               ))}
               {list.length === 0 ? (
                 <div className="flex h-9 items-center px-2 text-[12px] [color:color-mix(in_srgb,var(--pb-ink)_55%,transparent)]">
                   No matches for “{query}”
                 </div>
               ) : null}
-            </>
+            </div>
           )}
         </div>
       ) : null}
@@ -774,19 +860,26 @@ const PromptBar: React.FC<PromptBarProps> = ({
               type="button"
               className="inline-flex h-7 flex-none cursor-pointer touch-manipulation items-center gap-1 rounded-lg border-0 bg-transparent px-2 text-[12px] font-medium outline-none select-none [color:color-mix(in_srgb,var(--pb-ink)_70%,transparent)] [font:inherit] [-webkit-tap-highlight-color:transparent] [transition:background-color_150ms_ease,color_150ms_ease] data-[on]:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] data-[on]:[color:var(--pb-ink)] [@media(hover:hover)_and_(pointer:fine)]:hover:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:[color:var(--pb-ink)] data-[max]:[color:var(--pb-spark)]! "
               aria-label="Choose model"
+              title={model.key}
+              style={{ maxWidth: 'calc(100% - 48px)', minWidth: 0, flexShrink: 1 }}
               aria-expanded={modelOpen}
               data-on={modelOpen ? '' : undefined}
               onMouseDown={e => e.preventDefault()}
               onClick={() => {
                 setPlusOpen(false);
                 setEffortOpen(false);
-                setActive(Math.max(0, models.indexOf(model)));
+                setActive(Math.max(0, orderedModels.indexOf(model)));
                 setModelOpen(v => !v);
                 focusInput();
               }}
             >
-              <span>{model.name}</span>
-              <HugeiconsIcon icon={ArrowDown01Icon} size={12} strokeWidth={2.4} />
+              {model.icon ? (
+                <span className="mr-1 inline-flex shrink-0 items-center justify-center">
+                  {renderIcon(model.icon, 18)}
+                </span>
+              ) : null}
+              <span className="truncate">{model.name}</span>
+              <HugeiconsIcon className="shrink-0" icon={ArrowDown01Icon} size={12} strokeWidth={2.4} />
             </button>
           ) : null}
           {efforts.length > 0 ? (

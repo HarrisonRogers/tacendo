@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useChat } from '@ai-sdk/react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import PromptBar from '../components/PromptBar'
+import ModelProviderIcon from '../components/ModelProviderIcon'
 import ThoughtLine from '../components/ThoughtLine'
 import {
   MessageScroller,
@@ -12,6 +13,10 @@ import {
 } from '../components/ui/message-scroller'
 import { workspaceSearchSchema } from '../lib/search'
 import { getWorkspaceInfo } from '../functions/site'
+import { getPhalaModels } from '../functions/models'
+
+const EFFORTS = ['Low', 'Medium', 'High']
+const NO_EFFORTS: string[] = []
 
 export const Route = createFileRoute('/workspace')({
   ssr: 'data-only',
@@ -26,6 +31,16 @@ function Workspace() {
   const { description, inferenceConnected } = Route.useLoaderData()
   const { messages, sendMessage, status, error, stop, regenerate, setMessages, clearError } = useChat()
   const [composerKey, setComposerKey] = useState(0)
+  const [models, setModels] = useState<Awaited<ReturnType<typeof getPhalaModels>>['models']>([])
+  const composerModels = useMemo(() => models.map(model => ({
+    ...model,
+    icon: <ModelProviderIcon modelId={model.key} />,
+  })), [models])
+  const [selectedModel, setSelectedModel] = useState('')
+  const [selectedEffort, setSelectedEffort] = useState('Low')
+  const [modelsLoading, setModelsLoading] = useState(true)
+  const [modelsError, setModelsError] = useState<string | null>(null)
+  const [modelsRetry, setModelsRetry] = useState(0)
   const busy = status === 'submitted' || status === 'streaming'
   const lastMessage = messages.at(-1)
   const waitingForText = busy && (
@@ -34,6 +49,30 @@ function Workspace() {
   )
 
   useEffect(() => () => { void stop() }, [stop])
+
+  useEffect(() => {
+    let cancelled = false
+    setModelsLoading(true)
+    setModelsError(null)
+    void getPhalaModels().then(catalog => {
+      if (cancelled) return
+      setModelsError(catalog.error)
+      setModels(catalog.models)
+      setSelectedModel(current => catalog.models.some(model => model.key === current) ? current : catalog.defaultModel)
+    }).catch(() => {
+      if (!cancelled) setModelsError('Unable to load Phala models. Please retry.')
+    }).finally(() => {
+      if (!cancelled) setModelsLoading(false)
+    })
+    return () => { cancelled = true }
+  }, [modelsRetry])
+
+  const canSend = inferenceConnected && !modelsLoading && !modelsError && Boolean(selectedModel)
+  const supportsEffort = models.find(model => model.key === selectedModel)?.supportsReasoningEffort ?? false
+  const requestOptions = {
+    model: selectedModel,
+    ...(supportsEffort ? { effort: selectedEffort.toLowerCase() } : {}),
+  }
 
   const newChat = () => {
     if (busy) return
@@ -98,14 +137,25 @@ function Workspace() {
       )}
 
       <footer className="mx-auto w-full max-w-3xl shrink-0 px-5 pt-3 pb-5 sm:px-8">
+        {modelsError && (
+          <div role="alert" className="mb-3 flex items-center justify-between gap-3 text-sm text-red-200">
+            <p>{modelsError}</p>
+            <button
+              type="button"
+              disabled={modelsLoading || busy}
+              onClick={() => setModelsRetry(value => value + 1)}
+              className="shrink-0 rounded-md px-2 py-1 underline underline-offset-4 disabled:opacity-40"
+            >Retry</button>
+          </div>
+        )}
         {!inferenceConnected && (
           <p role="status" className="mb-3 text-center text-sm text-amber-200">Chat is not connected yet. Add the Phala API key to get started.</p>
         )}
         {error && (
           <div role="alert" className="mb-3 flex items-center justify-between gap-4 rounded-xl bg-red-400/10 px-4 py-3 text-sm text-red-200">
             <p>{error.message || 'Unable to connect. Please retry.'}</p>
-            <button type="button" disabled={busy} onClick={() => {
-              void regenerate()
+            <button type="button" disabled={busy || !canSend} onClick={() => {
+              void regenerate({ body: requestOptions })
             }} className="shrink-0 rounded-md px-2 py-1 font-medium underline underline-offset-4 disabled:opacity-40">Retry</button>
           </div>
         )}
@@ -114,16 +164,26 @@ function Workspace() {
           width={704}
           background="#242129"
           menuBackground="#302c36"
-          placeholder="Ask anything…"
+          placeholder={modelsLoading ? 'Loading models…' : 'Ask anything…'}
           sources={[]}
           commands={[]}
-          models={[]}
-          efforts={[]}
+          models={composerModels}
+          selectedModel={selectedModel}
+          onModelChange={setSelectedModel}
+          efforts={supportsEffort ? EFFORTS : NO_EFFORTS}
+          selectedEffort={selectedEffort}
+          onEffortChange={setSelectedEffort}
           busy={busy}
+          sendDisabled={!canSend}
           onStop={() => { void stop() }}
-          onSend={text => {
-            if (!text.trim() || busy) return
-            void sendMessage({ text })
+          onSend={(text, detail) => {
+            if (!text.trim() || busy || !canSend || !detail.model) return
+            void sendMessage({ text }, {
+              body: {
+                model: detail.model.key,
+                ...(supportsEffort && detail.effort ? { effort: detail.effort.toLowerCase() } : {}),
+              },
+            })
           }}
         />
         <p className="mt-3 text-center text-xs text-zinc-500">Chats aren’t saved. Refreshing clears this conversation.</p>
