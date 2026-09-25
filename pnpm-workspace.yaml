@@ -1,6 +1,10 @@
 allowBuilds:
+  '@reown/appkit': false
   '@vgpu/adapter-node': true
+  bufferutil: false
   esbuild: true
+  keccak: false
+  utf-8-validate: false
   webgpu: true
 minimumReleaseAgeExclude:
   - '@tanstack/react-router@1.170.39'

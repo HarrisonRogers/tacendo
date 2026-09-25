@@ -8,6 +8,7 @@ import {
   toUIMessageStream,
 } from 'ai';
 import { z } from 'zod';
+import { verifyPrivySession } from './auth.server';
 import { defaultPhalaModel, PHALA_BASE_URL, readPhalaModels } from './models.server';
 
 // Accept text conversations only. Never accept a client-selected provider or system prompt.
@@ -86,6 +87,12 @@ export async function handleChat(request: Request) {
   const origin = request.headers.get('origin');
   if (origin && origin !== new URL(request.url).origin) {
     return errorResponse('Cross-origin chat requests are not allowed.', 403);
+  }
+
+  // Fail closed: Phala is never called without a verified Privy session.
+  const session = await verifyPrivySession(request);
+  if (!session.ok) {
+    return errorResponse(session.message, session.status);
   }
 
   const apiKey = process.env.PHALA_API_KEY?.trim();
