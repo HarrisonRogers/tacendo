@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useChat } from '@ai-sdk/react'
+import { DefaultChatTransport } from 'ai'
+import { usePrivy } from '@privy-io/react-auth'
 import { createFileRoute, Link, useBlocker, type ShouldBlockFn } from '@tanstack/react-router'
 import PromptBar from '../components/PromptBar'
 import ModelProviderIcon from '../components/ModelProviderIcon'
 import MessageMarkdown from '../components/MessageMarkdown'
 import ThoughtLine from '../components/ThoughtLine'
+import AuthGate from '../components/AuthGate'
+import AccountMenu from '../components/AccountMenu'
 import {
   MessageScroller,
   MessageScrollerContent,
@@ -22,8 +26,12 @@ export const Route = createFileRoute('/chat')({
   ssr: 'data-only',
   loader: () => getWorkspaceInfo(),
   head: () => ({ meta: [{ title: 'Workspace — Private AI' }] }),
-  component: Workspace,
+  component: ProtectedWorkspace,
 })
+
+function ProtectedWorkspace() {
+  return <AuthGate><Workspace /></AuthGate>
+}
 
 function Workspace() {
   const pageRef = useRef<HTMLElement>(null)
@@ -31,7 +39,16 @@ function Workspace() {
   const exitingRef = useRef(false)
   const [exiting, setExiting] = useState(false)
   const { description, inferenceConnected } = Route.useLoaderData()
-  const { messages, sendMessage, status, error, stop, regenerate, setMessages, clearError } = useChat()
+  const { getAccessToken } = usePrivy()
+  const [transport] = useState(() => new DefaultChatTransport({
+    api: '/api/chat',
+    // Fetch per request so Privy can refresh an expiring token.
+    headers: async (): Promise<Record<string, string>> => {
+      const token = await getAccessToken()
+      return token ? { Authorization: `Bearer ${token}` } : {}
+    },
+  }))
+  const { messages, sendMessage, status, error, stop, regenerate, setMessages, clearError } = useChat({ transport })
   const [composerKey, setComposerKey] = useState(0)
   const [models, setModels] = useState<Awaited<ReturnType<typeof getPhalaModels>>['models']>([])
   const composerModels = useMemo(() => models.map(model => ({
@@ -111,14 +128,17 @@ function Workspace() {
     <main ref={pageRef} inert={exiting} aria-busy={exiting} className="chat-enter flex h-dvh flex-col bg-[#120f17] text-zinc-100">
       <header className="flex shrink-0 items-center justify-between border-b border-white/5 px-5 py-4 sm:px-8">
         <Link to="/" className="font-heading text-lg font-medium tracking-tight">Private AI</Link>
-        <button
-          type="button"
-          onClick={newChat}
-          disabled={busy || messages.length === 0}
-          className="rounded-lg px-3 py-2 text-sm text-zinc-400 hover:bg-white/5 hover:text-white disabled:cursor-default disabled:opacity-40"
-        >
-          New chat
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={newChat}
+            disabled={busy || messages.length === 0}
+            className="rounded-lg px-3 py-2 text-sm text-zinc-400 hover:bg-white/5 hover:text-white disabled:cursor-default disabled:opacity-40"
+          >
+            New chat
+          </button>
+          <AccountMenu />
+        </div>
       </header>
 
       {messages.length === 0 ? (

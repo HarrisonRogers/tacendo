@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { createRootRoute, HeadContent, Outlet, Scripts } from '@tanstack/react-router'
+import AuthProvider from '../components/AuthProvider'
 
 import '../styles.css'
 
@@ -27,7 +28,7 @@ function RootDocument({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <head><HeadContent /></head>
-      <body>{children}<Scripts /></body>
+      <body><AuthProvider>{children}</AuthProvider><Scripts /></body>
     </html>
   )
 }
