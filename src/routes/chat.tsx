@@ -8,6 +8,7 @@ import ModelProviderIcon from '../components/ModelProviderIcon'
 import MessageMarkdown from '../components/MessageMarkdown'
 import ThoughtLine from '../components/ThoughtLine'
 import AuthGate from '../components/AuthGate'
+import AccountMenu from '../components/AccountMenu'
 import {
   MessageScroller,
   MessageScrollerContent,
@@ -38,7 +39,7 @@ function Workspace() {
   const exitingRef = useRef(false)
   const [exiting, setExiting] = useState(false)
   const { description, inferenceConnected } = Route.useLoaderData()
-  const { getAccessToken, logout } = usePrivy()
+  const { getAccessToken } = usePrivy()
   const [transport] = useState(() => new DefaultChatTransport({
     api: '/api/chat',
     // Fetch per request so Privy can refresh an expiring token.
@@ -127,7 +128,7 @@ function Workspace() {
     <main ref={pageRef} inert={exiting} aria-busy={exiting} className="chat-enter flex h-dvh flex-col bg-[#120f17] text-zinc-100">
       <header className="flex shrink-0 items-center justify-between border-b border-white/5 px-5 py-4 sm:px-8">
         <Link to="/" className="font-heading text-lg font-medium tracking-tight">Private AI</Link>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={newChat}
@@ -136,16 +137,7 @@ function Workspace() {
           >
             New chat
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              void stop()
-              void logout()
-            }}
-            className="rounded-lg px-3 py-2 text-sm text-zinc-400 hover:bg-white/5 hover:text-white"
-          >
-            Sign out
-          </button>
+          <AccountMenu />
         </div>
       </header>
 
