@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { DropdownMenu } from 'radix-ui'
-import { CheckIcon, CloudIcon, CopyIcon, EllipsisIcon, LockIcon, LockOpenIcon, LogOutIcon } from 'lucide-react'
+import { CheckIcon, CloudIcon, CopyIcon, EllipsisIcon, LockIcon, LockOpenIcon, LogOutIcon, SettingsIcon } from 'lucide-react'
 import { useSidebar } from '../animate-ui/components/radix/sidebar'
 import WalletAvatar, { shortAddress } from './walletAvatar'
 
@@ -10,6 +10,8 @@ export type WorkspaceAccount = {
   // Synced history, when available: turned on or unlocked from the menu, or
   // locked, clearing decrypted synced chats from memory.
   sync?: { status: 'off' | 'locked' | 'unlocked', onAction: () => void }
+  // Opens the settings dialog, when available.
+  onOpenSettings?: () => void
 }
 
 const syncItems = {
@@ -44,7 +46,7 @@ export default function SidebarAccount({ account, syncDisabled }: { account?: Wo
     )
   }
 
-  const { address, onSignOut, sync } = account
+  const { address, onSignOut, sync, onOpenSettings } = account
   const syncItem = sync && syncItems[sync.status]
 
   const signOut = async () => {
@@ -100,6 +102,19 @@ export default function SidebarAccount({ account, syncDisabled }: { account?: Wo
             >
               <syncItem.icon />
               {syncItem.label}
+            </DropdownMenu.Item>
+          )}
+          {onOpenSettings && (
+            <DropdownMenu.Item
+              className={menuItemClass}
+              onSelect={() => {
+                // The mobile sidebar sheet would block the dialog.
+                if (isMobile) setOpenMobile(false)
+                onOpenSettings()
+              }}
+            >
+              <SettingsIcon />
+              Settings
             </DropdownMenu.Item>
           )}
           <DropdownMenu.Separator className="my-1 h-px bg-white/10" />

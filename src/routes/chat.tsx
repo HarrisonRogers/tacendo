@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useQuery } from 'convex/react'
 import { usePrivy } from '@privy-io/react-auth'
 import { useWallets } from '@privy-io/react-auth/solana'
@@ -6,6 +6,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { api } from '../../convex/_generated/api'
 import AuthGate from '../components/auth/authGate'
 import Workspace from '../components/chat/workspace'
+import SettingsDialog from '../components/settings/settingsDialog'
 import { toast } from '../components/ui/toast'
 import type { WorkspaceAccount } from '../components/sidebar/sidebarAccount'
 import VaultGate, { useSync } from '../components/vault/vaultGate'
@@ -26,7 +27,7 @@ function ProtectedWorkspace() {
 }
 
 function SignedInWorkspace() {
-  const user = useQuery(api.users.current)
+  const user = useQuery(api.users.queries.current.get)
   if (!user) return <main className="h-dvh bg-[#120f17]" aria-busy />
   // Keyed so switching accounts never reuses another account's unlocked key.
   return (
@@ -65,6 +66,10 @@ function SignedInWorkspaceView({ address, history }: { address: string, history:
   const { getAccessToken, logout } = usePrivy()
   const { wallets } = useWallets()
   const { status, openSync, lock } = useSync()
+  // Already loaded by SignedInWorkspace; this shares its subscription.
+  const user = useQuery(api.users.queries.current.get)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const openSettings = useCallback(() => setSettingsOpen(true), [])
 
   const signOut = useCallback(async () => {
     // Disconnect the wallet too, so the next sign-in asks which wallet to use.
@@ -76,17 +81,26 @@ function SignedInWorkspaceView({ address, history }: { address: string, history:
   }, [wallets, logout])
 
   const account = useMemo<WorkspaceAccount>(
-    () => ({ address, onSignOut: signOut, sync: { status, onAction: status === 'unlocked' ? lock : openSync } }),
-    [address, signOut, status, lock, openSync],
+    () => ({
+      address,
+      onSignOut: signOut,
+      sync: { status, onAction: status === 'unlocked' ? lock : openSync },
+      onOpenSettings: openSettings,
+    }),
+    [address, signOut, status, lock, openSync, openSettings],
   )
 
   return (
-    <Workspace
-      description={description}
-      inferenceConnected={inferenceConnected}
-      getAccessToken={getAccessToken}
-      account={account}
-      history={history}
-    />
+    <>
+      <Workspace
+        description={description}
+        inferenceConnected={inferenceConnected}
+        getAccessToken={getAccessToken}
+        account={account}
+        history={history}
+        defaultModel={user?.defaultModel}
+      />
+      <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} savedModel={user?.defaultModel ?? null} />
+    </>
   )
 }

@@ -57,7 +57,7 @@ export async function verifyPrivySession(request: Request): Promise<SessionResul
   convex.setAuth(token);
   let user;
   try {
-    user = await convex.query(api.users.current, {});
+    user = await convex.query(api.users.queries.current.get, {});
   } catch {
     return { ok: false, status: 503, message: 'Unable to verify your account right now. Please retry.' };
   }

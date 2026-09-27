@@ -75,6 +75,6 @@ export async function readPhalaModels(): Promise<Model[]> {
 }
 
 export function defaultPhalaModel(models: Model[]) {
-  const preferred = process.env.PHALA_MODEL?.trim() || 'meta/muse-glimmer-30b';
+  const preferred = process.env.PHALA_MODEL?.trim() || 'moonshotai/kimi-k3';
   return models.find(model => model.key === preferred)?.key ?? models[0]?.key ?? '';
 }

@@ -40,15 +40,20 @@ type WorkspaceProps = {
   // Saved history, synced or on this device; each message is saved before
   // it's sent for inference.
   history?: WorkspaceHistory
+  // The user's saved default model, selected when the catalog loads or the
+  // default changes, if it's available. Otherwise the app default is used.
+  defaultModel?: string | null
 }
 
-export default function Workspace({ description, inferenceConnected, getAccessToken, account, chatDisabledReason, history }: WorkspaceProps) {
+export default function Workspace({ description, inferenceConnected, getAccessToken, account, chatDisabledReason, history, defaultModel }: WorkspaceProps) {
   const pageRef = useRef<HTMLDivElement>(null)
   const exitAnimationsRef = useRef<Animation[]>([])
   const exitingRef = useRef(false)
   const [exiting, setExiting] = useState(false)
   const historyRef = useRef(history)
   historyRef.current = history
+  const defaultModelRef = useRef(defaultModel)
+  defaultModelRef.current = defaultModel
   // The chat being saved to; set when its first message is saved.
   const chatIdRef = useRef<string | null>(null)
   const loadTokenRef = useRef(0)
@@ -99,6 +104,7 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
     icon: <ModelProviderIcon modelId={model.key} />,
   })), [models])
   const [selectedModel, setSelectedModel] = useState('')
+  const [appDefaultModel, setAppDefaultModel] = useState('')
   const [selectedEffort, setSelectedEffort] = useState('Low')
   const [modelsLoading, setModelsLoading] = useState(true)
   const [modelsError, setModelsError] = useState<string | null>(null)
@@ -144,7 +150,12 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
       if (cancelled) return
       setModelsError(catalog.error)
       setModels(catalog.models)
-      setSelectedModel(current => catalog.models.some(model => model.key === current) ? current : catalog.defaultModel)
+      setAppDefaultModel(catalog.defaultModel)
+      setSelectedModel(current => {
+        if (catalog.models.some(model => model.key === current)) return current
+        const preferred = defaultModelRef.current
+        return preferred && catalog.models.some(model => model.key === preferred) ? preferred : catalog.defaultModel
+      })
     }).catch(() => {
       if (!cancelled) setModelsError('Unable to load Phala models. Please retry.')
     }).finally(() => {
@@ -152,6 +163,15 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
     })
     return () => { cancelled = true }
   }, [modelsRetry])
+
+  // A default saved from settings applies to the composer straight away.
+  const appliedDefaultRef = useRef(defaultModel)
+  useEffect(() => {
+    if (defaultModel === appliedDefaultRef.current) return
+    appliedDefaultRef.current = defaultModel
+    const preferred = defaultModel || appDefaultModel
+    if (models.some(model => model.key === preferred)) setSelectedModel(preferred)
+  }, [defaultModel, appDefaultModel, models])
 
   const canSend = !chatDisabledReason && !loadingChat && inferenceConnected && !modelsLoading && !modelsError && Boolean(selectedModel)
   const supportsEffort = models.find(model => model.key === selectedModel)?.supportsReasoningEffort ?? false

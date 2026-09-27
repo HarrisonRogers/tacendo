@@ -28,7 +28,7 @@ type SyncState = { status: 'syncing' | 'ready' } | { status: 'error', message: s
 
 // Provisions the Convex user record once Convex accepts the session.
 function useUserSync(active: boolean) {
-  const sync = useAction(api.users.sync)
+  const sync = useAction(api.users.actions.profile.sync)
   const [state, setState] = useState<SyncState>({ status: 'syncing' })
   const [attempt, setAttempt] = useState(0)
 
