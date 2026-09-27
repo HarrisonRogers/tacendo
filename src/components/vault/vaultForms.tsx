@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { createContext, useContext, useState, type ReactNode } from 'react'
 import { useForm, type AnyFieldApi } from '@tanstack/react-form'
 import { useMutation } from 'convex/react'
 import { ConvexError } from 'convex/values'
@@ -16,6 +16,7 @@ import {
   type EncryptedBlob,
 } from '../../lib/vaultCrypto'
 import { createPasskey, getPasskeySecret, PasskeyError, type PasskeySecret } from '../../lib/vaultPasskey'
+import { DialogDescription, DialogTitle } from '../ui/dialog'
 
 type StoredPasskey = { credentialId: ArrayBuffer, wrappedKey: EncryptedBlob }
 
@@ -54,7 +55,7 @@ async function wrapForPasskey(userId: string, masterKey: CryptoKey, secret: Pass
   return { passkey: { credentialId: secret.credentialId, wrappedKey }, sessionKey }
 }
 
-export function SetupVault({ userId, onUnlock }: VaultFormProps) {
+export function SetupVault({ userId, onUnlock, onCancel }: VaultFormProps & { onCancel: () => void }) {
   const createVault = useMutation(api.vaults.mutations.vault.create)
   // Nothing is uploaded until the recovery key has been saved.
   const [pending, setPending] = useState<{
@@ -98,8 +99,8 @@ export function SetupVault({ userId, onUnlock }: VaultFormProps) {
 
   return (
     <VaultScreen
-      title="Protect your chat history"
-      description="Your chats are encrypted in this browser before they’re saved. Create a passkey to unlock them with Face ID, Touch ID or your device PIN on any device that has it. It’s separate from your wallet, and we can’t reset it."
+      title="Sync your chats across devices"
+      description="New chats will be encrypted in this browser, then synced so you can unlock them with Face ID, Touch ID or your device PIN on any device that has your passkey. Chats already on this device stay here. The passkey is separate from your wallet, and we can’t reset it."
       onSubmit={() => form.handleSubmit()}
     >
       <form.Subscribe selector={state => [state.isSubmitting, state.errors] as const}>
@@ -107,6 +108,11 @@ export function SetupVault({ userId, onUnlock }: VaultFormProps) {
           <SubmitRow error={errors.find(e => typeof e === 'string')} disabled={isSubmitting}>
             {isSubmitting ? 'Waiting for passkey…' : 'Create passkey'}
           </SubmitRow>
+        )}
+      </form.Subscribe>
+      <form.Subscribe selector={state => state.isSubmitting}>
+        {isSubmitting => (
+          <LinkButton disabled={isSubmitting} onClick={onCancel}>Not now, keep chats on this device</LinkButton>
         )}
       </form.Subscribe>
     </VaultScreen>
@@ -169,7 +175,7 @@ function SaveRecoveryKey({ recoveryKey, onSaved }: { recoveryKey: string, onSave
   )
 }
 
-export function UnlockVault({ userId, vault, onUnlock }: VaultFormProps & { vault: StoredVault }) {
+export function UnlockVault({ userId, vault, onUnlock, onSkip }: VaultFormProps & { vault: StoredVault, onSkip: () => void }) {
   const [recovering, setRecovering] = useState(false)
   const form = useForm({
     defaultValues: {},
@@ -201,14 +207,15 @@ export function UnlockVault({ userId, vault, onUnlock }: VaultFormProps & { vaul
         vault={vault}
         onUnlock={onUnlock}
         onCancel={vault.passkeys.length > 0 ? () => setRecovering(false) : undefined}
+        onSkip={onSkip}
       />
     )
   }
 
   return (
     <VaultScreen
-      title="Unlock your chats"
-      description="Use your passkey. Your chats are decrypted in this browser and stay locked on our servers."
+      title="Unlock synced chats"
+      description="Use your passkey. Synced chats are decrypted in this browser and stay locked on our servers."
       onSubmit={() => form.handleSubmit()}
     >
       <form.Subscribe selector={state => [state.isSubmitting, state.errors] as const}>
@@ -221,13 +228,14 @@ export function UnlockVault({ userId, vault, onUnlock }: VaultFormProps & { vaul
       <LinkButton onClick={() => setRecovering(true)}>
         Don’t have your passkey here? Use your recovery key
       </LinkButton>
+      <LinkButton onClick={onSkip}>Continue without synced chats</LinkButton>
     </VaultScreen>
   )
 }
 
 // Unwraps the master key with the recovery key, then offers to add a passkey
 // for this device so it doesn't need the recovery key next time.
-function RecoverVault({ userId, vault, onUnlock, onCancel }: VaultFormProps & { vault: StoredVault, onCancel?: () => void }) {
+function RecoverVault({ userId, vault, onUnlock, onCancel, onSkip }: VaultFormProps & { vault: StoredVault, onCancel?: () => void, onSkip: () => void }) {
   const [recovered, setRecovered] = useState<{ masterKey: CryptoKey, sessionKey: CryptoKey } | null>(null)
   const form = useForm({
     defaultValues: { recoveryKey: '' },
@@ -268,7 +276,9 @@ function RecoverVault({ userId, vault, onUnlock, onCancel }: VaultFormProps & { 
           </SubmitRow>
         )}
       </form.Subscribe>
-      {onCancel && <LinkButton onClick={onCancel}>Back to passkey unlock</LinkButton>}
+      {onCancel
+        ? <LinkButton onClick={onCancel}>Back to passkey unlock</LinkButton>
+        : <LinkButton onClick={onSkip}>Continue without synced chats</LinkButton>}
     </VaultScreen>
   )
 }
@@ -313,28 +323,46 @@ function AddPasskey({ userId, vault, masterKey, sessionKey, onUnlock }: VaultFor
   )
 }
 
+// Vault screens render as a full page by default, or inside a dialog opened
+// from the workspace.
+const InDialogContext = createContext(false)
+
+export function VaultDialogScreens({ children }: { children: ReactNode }) {
+  return <InDialogContext.Provider value>{children}</InDialogContext.Provider>
+}
+
 export function VaultScreen({ title, description, onSubmit, children }: {
   title: string
   description: string
   onSubmit?: () => Promise<void>
   children?: ReactNode
 }) {
-  return (
-    <main className="grid min-h-dvh place-items-center bg-[#120f17] px-6 py-12 text-zinc-100">
-      <form
-        noValidate
-        onSubmit={event => {
-          event.preventDefault()
-          void onSubmit?.()
-        }}
-        className="w-full max-w-sm"
-      >
-        <h1 className="font-heading text-2xl font-medium tracking-tight">{title}</h1>
-        <p className="mt-2 text-sm text-zinc-400">{description}</p>
-        {children}
-      </form>
-    </main>
+  const inDialog = useContext(InDialogContext)
+  const form = (
+    <form
+      noValidate
+      onSubmit={event => {
+        event.preventDefault()
+        void onSubmit?.()
+      }}
+      className="w-full max-w-sm"
+    >
+      {inDialog ? (
+        <>
+          <DialogTitle className="pr-8 text-xl tracking-tight text-zinc-100">{title}</DialogTitle>
+          <DialogDescription className="mt-2 text-zinc-400">{description}</DialogDescription>
+        </>
+      ) : (
+        <>
+          <h1 className="font-heading text-2xl font-medium tracking-tight">{title}</h1>
+          <p className="mt-2 text-sm text-zinc-400">{description}</p>
+        </>
+      )}
+      {children}
+    </form>
   )
+  if (inDialog) return form
+  return <main className="grid min-h-dvh place-items-center bg-[#120f17] px-6 py-12 text-zinc-100">{form}</main>
 }
 
 function PasswordField({ field, label, autoComplete, autoFocus }: {
@@ -382,9 +410,9 @@ function SubmitRow({ error, disabled, children }: { error?: unknown, disabled: b
   )
 }
 
-function LinkButton({ onClick, children }: { onClick: () => void, children: ReactNode }) {
+function LinkButton({ onClick, disabled, children }: { onClick: () => void, disabled?: boolean, children: ReactNode }) {
   return (
-    <button type="button" onClick={onClick} className="mt-4 w-full text-center text-xs text-zinc-400 underline underline-offset-4 hover:text-zinc-200">
+    <button type="button" onClick={onClick} disabled={disabled} className="mt-4 w-full text-center text-xs text-zinc-400 underline underline-offset-4 hover:text-zinc-200 disabled:opacity-40">
       {children}
     </button>
   )

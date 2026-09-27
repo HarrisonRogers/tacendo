@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useConvex, useMutation, usePaginatedQuery } from 'convex/react'
 import type { UIMessage } from 'ai'
-import { z } from 'zod'
 import { api } from '../../convex/_generated/api'
 import { useVault } from '../components/vault/vaultGate'
 import type { ChatSummary } from '../components/sidebar/chatSidebar'
+import { savableMessages, serializeMessage, storedMessage, titleFrom } from '../lib/historyMessages'
 import {
   contexts,
   decryptText,
@@ -28,22 +28,7 @@ export type ChatHistory = {
 
 const CHAT_KEY_USAGES: KeyUsage[] = ['encrypt', 'decrypt']
 
-const storedMessage = z.object({
-  id: z.string(),
-  role: z.enum(['user', 'assistant']),
-  parts: z.array(z.object({ type: z.literal('text'), text: z.string() })).min(1).max(128),
-})
-
-function textParts(message: UIMessage) {
-  return message.parts.flatMap(part => part.type === 'text' && part.text ? [{ type: 'text' as const, text: part.text }] : [])
-}
-
-function titleFrom(message: UIMessage) {
-  const text = textParts(message).map(part => part.text).join(' ').replace(/\s+/g, ' ').trim()
-  return text.length > 80 ? `${text.slice(0, 79)}…` : text || 'New chat'
-}
-
-// Encrypted chat history for the unlocked vault. Keys and plaintext live only
+// Synced, encrypted chat history for the unlocked vault. Keys and plaintext live only
 // in this hook's memory and are dropped when it unmounts on lock or sign-out.
 export function useEncryptedHistory(): ChatHistory {
   const { userId, masterKey } = useVault()
@@ -152,8 +137,7 @@ export function useEncryptedHistory(): ChatHistory {
   const saveOne = useCallback(async (chatId: string, message: UIMessage, seq: number) => {
     const key = await chatKey(chatId)
     const newChat = await newChatsRef.current.get(chatId)
-    const plaintext = JSON.stringify({ id: message.id, role: message.role, parts: textParts(message) })
-    const payload = await encryptText(key, plaintext, contexts.message(userId, chatId, message.id, seq))
+    const payload = await encryptText(key, serializeMessage(message), contexts.message(userId, chatId, message.id, seq))
     assertAlive()
     await saveMessage({ chatId, newChat, messageId: message.id, seq, payload })
     newChatsRef.current.delete(chatId)
@@ -164,9 +148,7 @@ export function useEncryptedHistory(): ChatHistory {
     // Serialized so saves from one reply can't land after the next one's.
     const run = queueRef.current.catch(() => {}).then(async () => {
       assertAlive()
-      // Messages without text (a reply that failed before any output) aren't
-      // saved, so positions match what the model sees.
-      const list = messages.filter(message => textParts(message).length > 0 && (message.role === 'user' || message.role === 'assistant'))
+      const list = savableMessages(messages)
       if (!list.length) return
       if (!keysRef.current.has(chatId)) createChat(chatId, list[0])
       for (const [seq, message] of list.entries()) {

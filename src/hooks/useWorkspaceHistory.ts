@@ -1,0 +1,60 @@
+import { useCallback, useMemo } from 'react'
+import type { UIMessage } from 'ai'
+import type { ChatSection } from '../components/sidebar/chatSidebar'
+import type { DeviceHistory } from './useDeviceHistory'
+import type { ChatHistory } from './useEncryptedHistory'
+
+export type WorkspaceHistory = {
+  sections: ChatSection[]
+  // Whether a chat (or, for null, the next new chat) is synced rather than
+  // kept on this device.
+  isSynced: (chatId: string | null) => boolean
+  load: (chatId: string) => Promise<UIMessage[]>
+  sync: (chatId: string, messages: UIMessage[]) => Promise<void>
+}
+
+// Combines chats on this device with synced chats when they're unlocked. New
+// chats are synced while synced history is unlocked and kept on this device
+// otherwise. Turning sync on never uploads existing device chats.
+export function useWorkspaceHistory(
+  device: DeviceHistory,
+  synced: ChatHistory | undefined,
+  onUnlockSynced?: () => void,
+): WorkspaceHistory {
+  const isSynced = useCallback(
+    (chatId: string | null) => Boolean(synced) && (chatId === null || !device.has(chatId)),
+    [device, synced],
+  )
+
+  const load = useCallback((chatId: string) => {
+    return isSynced(chatId) ? synced!.load(chatId) : device.load(chatId)
+  }, [device, synced, isSynced])
+
+  const sync = useCallback((chatId: string, messages: UIMessage[]) => {
+    return isSynced(chatId) ? synced!.sync(chatId, messages) : device.sync(chatId, messages)
+  }, [device, synced, isSynced])
+
+  const sections = useMemo<ChatSection[]>(() => {
+    const deviceSection: ChatSection = {
+      id: 'device',
+      label: 'Previous chats',
+      chats: device.chats,
+      emptyText: 'No previous chats yet.',
+    }
+    if (synced) {
+      return [
+        { id: 'synced', label: 'Synced', chats: synced.chats, emptyText: 'New chats will sync to your devices.', onLoadMore: synced.loadMore },
+        { ...deviceSection, label: 'On this device', emptyText: 'No chats saved only on this device.' },
+      ]
+    }
+    if (onUnlockSynced) {
+      return [
+        { id: 'synced', label: 'Synced', chats: [], emptyText: 'Synced chats are locked.', action: { label: 'Unlock synced chats', onClick: onUnlockSynced } },
+        { ...deviceSection, label: 'On this device' },
+      ]
+    }
+    return [deviceSection]
+  }, [device.chats, synced, onUnlockSynced])
+
+  return useMemo(() => ({ sections, isSynced, load, sync }), [sections, isSynced, load, sync])
+}

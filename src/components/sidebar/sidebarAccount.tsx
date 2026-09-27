@@ -1,13 +1,21 @@
 import { useEffect, useState } from 'react'
 import { DropdownMenu } from 'radix-ui'
-import { CheckIcon, CopyIcon, EllipsisIcon, LockIcon, LogOutIcon } from 'lucide-react'
+import { CheckIcon, CloudIcon, CopyIcon, EllipsisIcon, LockIcon, LockOpenIcon, LogOutIcon } from 'lucide-react'
+import { useSidebar } from '../animate-ui/components/radix/sidebar'
 import WalletAvatar, { shortAddress } from './walletAvatar'
 
 export type WorkspaceAccount = {
   address: string
   onSignOut: () => Promise<void>
-  // Locks encrypted history, clearing decrypted chats from memory.
-  onLock?: () => void
+  // Synced history, when available: turned on or unlocked from the menu, or
+  // locked, clearing decrypted synced chats from memory.
+  sync?: { status: 'off' | 'locked' | 'unlocked', onAction: () => void }
+}
+
+const syncItems = {
+  off: { icon: CloudIcon, label: 'Turn on sync' },
+  locked: { icon: LockOpenIcon, label: 'Unlock synced chats' },
+  unlocked: { icon: LockIcon, label: 'Lock synced chats' },
 }
 
 const menuItemClass = 'flex cursor-default items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-zinc-300 outline-none select-none data-[disabled]:opacity-50 data-[highlighted]:bg-white/[0.06] data-[highlighted]:text-white [&>svg]:size-4 [&>svg]:text-zinc-400'
@@ -17,6 +25,7 @@ const menuItemClass = 'flex cursor-default items-center gap-2 rounded-lg px-2 py
 export default function SidebarAccount({ account }: { account?: WorkspaceAccount }) {
   const [copied, setCopied] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
+  const { isMobile, setOpenMobile } = useSidebar()
 
   useEffect(() => {
     if (!copied) return
@@ -33,7 +42,8 @@ export default function SidebarAccount({ account }: { account?: WorkspaceAccount
     )
   }
 
-  const { address, onSignOut, onLock } = account
+  const { address, onSignOut, sync } = account
+  const syncItem = sync && syncItems[sync.status]
 
   const signOut = async () => {
     setSigningOut(true)
@@ -75,10 +85,18 @@ export default function SidebarAccount({ account }: { account?: WorkspaceAccount
             {copied ? <CheckIcon className="text-emerald-300!" /> : <CopyIcon />}
             {copied ? 'Copied' : 'Copy address'}
           </DropdownMenu.Item>
-          {onLock && (
-            <DropdownMenu.Item className={menuItemClass} onSelect={onLock}>
-              <LockIcon />
-              Lock chats
+          {sync && syncItem && (
+            <DropdownMenu.Item
+              className={menuItemClass}
+              onSelect={() => {
+                // Sync setup and unlock open a dialog, which the mobile sidebar
+                // sheet would block.
+                if (isMobile && sync.status !== 'unlocked') setOpenMobile(false)
+                sync.onAction()
+              }}
+            >
+              <syncItem.icon />
+              {syncItem.label}
             </DropdownMenu.Item>
           )}
           <DropdownMenu.Separator className="my-1 h-px bg-white/10" />

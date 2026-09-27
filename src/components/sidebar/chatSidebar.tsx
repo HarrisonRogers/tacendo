@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { SquarePenIcon } from 'lucide-react'
+import { LockOpenIcon, SquarePenIcon } from 'lucide-react'
 import {
   Sidebar,
   SidebarContent,
@@ -25,18 +25,28 @@ export type ChatSummary = {
   title: string
 }
 
-type ChatSidebarProps = {
+export type ChatSection = {
+  id: string
+  label: string
   chats: ChatSummary[]
+  emptyText: string
+  onLoadMore?: () => void
+  // Shown after the chats, e.g. to unlock a locked section. Closes the
+  // mobile sidebar first, since it may open a dialog.
+  action?: { label: string, onClick: () => void }
+}
+
+type ChatSidebarProps = {
+  sections: ChatSection[]
   activeChatId: string | null
   account?: WorkspaceAccount
   newChatDisabled?: boolean
   chatsDisabled?: boolean
   onNewChat: () => void
   onSelectChat: (id: string) => void
-  onLoadMore?: () => void
 }
 
-export default function ChatSidebar({ chats, activeChatId, account, newChatDisabled, chatsDisabled, onNewChat, onSelectChat, onLoadMore }: ChatSidebarProps) {
+export default function ChatSidebar({ sections, activeChatId, account, newChatDisabled, chatsDisabled, onNewChat, onSelectChat }: ChatSidebarProps) {
   const { isMobile, setOpenMobile } = useSidebar()
   const closeOnMobile = () => {
     if (isMobile) setOpenMobile(false)
@@ -67,41 +77,58 @@ export default function ChatSidebar({ chats, activeChatId, account, newChatDisab
       <SidebarContent>
         <SidebarGroup className="pt-0">
           <Accordion>
-            <AccordionItem defaultOpen>
-              <AccordionButton className="rounded-md px-2 py-2 text-xs leading-5 font-medium text-zinc-500 hover:text-zinc-300 hover:no-underline focus-visible:ring-2 focus-visible:ring-white/30">
-                Previous chats
-              </AccordionButton>
-              <AccordionPanel className="pt-1 pb-0">
-                {chats.length === 0 ? (
-                  <p className="px-2 py-2 text-sm text-zinc-500">No previous chats yet.</p>
-                ) : (
-                  <SidebarMenu>
-                    {chats.map(chat => (
-                      <SidebarMenuItem key={chat.id}>
-                        <SidebarMenuButton
-                          isActive={chat.id === activeChatId}
-                          disabled={chatsDisabled}
-                          title={chat.title}
-                          onClick={() => {
-                            onSelectChat(chat.id)
-                            closeOnMobile()
-                          }}
-                        >
-                          <span>{chat.title}</span>
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-                    ))}
-                    {onLoadMore && (
-                      <SidebarMenuItem>
-                        <SidebarMenuButton onClick={onLoadMore} className="text-zinc-500">
-                          <span>Show more</span>
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-                    )}
-                  </SidebarMenu>
-                )}
-              </AccordionPanel>
-            </AccordionItem>
+            {sections.map(section => (
+              <AccordionItem key={section.id} defaultOpen>
+                <AccordionButton className="rounded-md px-2 py-2 text-xs leading-5 font-medium text-zinc-500 hover:text-zinc-300 hover:no-underline focus-visible:ring-2 focus-visible:ring-white/30">
+                  {section.label}
+                </AccordionButton>
+                <AccordionPanel className="pt-1 pb-0">
+                  {section.chats.length === 0 && (
+                    <p className="px-2 py-2 text-sm text-zinc-500">{section.emptyText}</p>
+                  )}
+                  {(section.chats.length > 0 || section.action) && (
+                    <SidebarMenu>
+                      {section.chats.map(chat => (
+                        <SidebarMenuItem key={chat.id}>
+                          <SidebarMenuButton
+                            isActive={chat.id === activeChatId}
+                            disabled={chatsDisabled}
+                            title={chat.title}
+                            onClick={() => {
+                              onSelectChat(chat.id)
+                              closeOnMobile()
+                            }}
+                          >
+                            <span>{chat.title}</span>
+                          </SidebarMenuButton>
+                        </SidebarMenuItem>
+                      ))}
+                      {section.onLoadMore && (
+                        <SidebarMenuItem>
+                          <SidebarMenuButton onClick={section.onLoadMore} className="text-zinc-500">
+                            <span>Show more</span>
+                          </SidebarMenuButton>
+                        </SidebarMenuItem>
+                      )}
+                      {section.action && (
+                        <SidebarMenuItem>
+                          <SidebarMenuButton
+                            onClick={() => {
+                              closeOnMobile()
+                              section.action?.onClick()
+                            }}
+                            className="text-zinc-400"
+                          >
+                            <LockOpenIcon />
+                            <span>{section.action.label}</span>
+                          </SidebarMenuButton>
+                        </SidebarMenuItem>
+                      )}
+                    </SidebarMenu>
+                  )}
+                </AccordionPanel>
+              </AccordionItem>
+            ))}
           </Accordion>
         </SidebarGroup>
       </SidebarContent>

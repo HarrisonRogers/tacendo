@@ -6,7 +6,7 @@ import PromptBar from './promptBar'
 import ModelProviderIcon from './modelProviderIcon'
 import MessageMarkdown from './messageMarkdown'
 import ThoughtLine from './thoughtLine'
-import ChatSidebar, { type ChatSummary } from '../sidebar/chatSidebar'
+import ChatSidebar, { type ChatSection } from '../sidebar/chatSidebar'
 import type { WorkspaceAccount } from '../sidebar/sidebarAccount'
 import {
   SidebarInset,
@@ -22,13 +22,13 @@ import {
   MessageScrollerViewport,
 } from '../ui/messageScroller'
 import { getPhalaModels } from '../../functions/models'
-import type { ChatHistory } from '../../hooks/useEncryptedHistory'
+import type { WorkspaceHistory } from '../../hooks/useWorkspaceHistory'
 
 const EFFORTS = ['Low', 'Medium', 'High']
 const NO_EFFORTS: string[] = []
 
 // Without history (preview mode), chats live only in memory.
-const NO_CHATS: ChatSummary[] = []
+const NO_HISTORY: ChatSection[] = [{ id: 'none', label: 'Previous chats', chats: [], emptyText: 'No previous chats yet.' }]
 
 type WorkspaceProps = {
   description: string
@@ -37,8 +37,9 @@ type WorkspaceProps = {
   account?: WorkspaceAccount
   // When set, sending is disabled and this reason is shown above the composer.
   chatDisabledReason?: string
-  // Encrypted history; each message is saved before it's sent for inference.
-  history?: ChatHistory
+  // Saved history, synced or on this device; each message is saved before
+  // it's sent for inference.
+  history?: WorkspaceHistory
 }
 
 export default function Workspace({ description, inferenceConnected, getAccessToken, account, chatDisabledReason, history }: WorkspaceProps) {
@@ -71,7 +72,7 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
         try {
           await current.sync(chatId, messages)
         } catch {
-          throw new Error('Your message couldn’t be saved securely, so it wasn’t sent. Please retry.')
+          throw new Error('Your message couldn’t be saved, so it wasn’t sent. Please retry.')
         }
         setActiveChatId(chatId)
       }
@@ -194,14 +195,13 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
   return (
     <SidebarProvider ref={pageRef} inert={exiting} aria-busy={exiting} className="chat-enter h-dvh bg-[#120f17] text-zinc-100">
       <ChatSidebar
-        chats={history?.chats ?? NO_CHATS}
+        sections={history?.sections ?? NO_HISTORY}
         activeChatId={activeChatId}
         account={account}
         newChatDisabled={busy || (messages.length === 0 && activeChatId === null && !loadingChat)}
         chatsDisabled={busy}
         onNewChat={newChat}
         onSelectChat={chatId => { void selectChat(chatId) }}
-        onLoadMore={history?.loadMore}
       />
       <SidebarInset className="h-dvh min-w-0 overflow-hidden bg-[#120f17]">
         <WorkspaceHeader />
@@ -306,9 +306,11 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
             }}
           />
           <p className="mt-3 text-center text-xs text-zinc-500">
-            {history
-              ? 'Chats are encrypted in your browser before they’re saved. Messages still pass through our server to reach Phala.'
-              : 'Chats aren’t saved. Refreshing clears this conversation.'}
+            {!history
+              ? 'Chats aren’t saved. Refreshing clears this conversation.'
+              : history.isSynced(activeChatId)
+                ? 'This chat is encrypted in your browser and synced to your devices. Messages still pass through our server to reach Phala.'
+                : 'This chat is saved on this device only. Messages still pass through our server to reach Phala.'}
           </p>
         </footer>
       </SidebarInset>

@@ -28,7 +28,7 @@ export type DocsGroup = {
 
 // Keep every claim here in sync with the code it describes: src/server/chat.server.ts,
 // src/server/auth.server.ts, src/components/chat/workspace.tsx, src/lib/vaultCrypto.ts,
-// src/hooks/useEncryptedHistory.ts and convex/schema.ts.
+// src/hooks/useEncryptedHistory.ts, src/lib/deviceHistoryStore.ts and convex/schema.ts.
 // Do not describe the app as end-to-end encrypted or as verifying attestation itself.
 // Encrypted storage covers saved history only, not the inference request path.
 
@@ -289,17 +289,19 @@ export const docsGroups: DocsGroup[] = [
         body: (
           <>
             <p>
-              Your chats are saved so you can open them on any device, but they’re encrypted
-              in your browser first. Our database only stores ciphertext it can’t read.
+              By default, your chats are saved only in this browser. You can turn on sync to
+              open new chats on your other devices; synced chats are encrypted in your browser
+              first, and our database only stores ciphertext it can’t read.
             </p>
             <List>
-              <li>When you first open the workspace, you create a <strong className="font-medium text-zinc-100">passkey</strong> for your chats. Your browser asks it for a secret (through the WebAuthn PRF extension) that never leaves your device. It’s separate from your wallet and isn’t used to sign in.</li>
-              <li>Your browser creates a random key for your history and a separate key for each chat. Messages and titles are encrypted with AES-256-GCM, and each one is tied to your account, its chat and its position, so it can’t be moved or swapped without failing to decrypt.</li>
-              <li>Your history key is stored locked with each of your passkeys and, separately, with a <strong className="font-medium text-zinc-100">recovery key</strong> shown once during setup. Signing in with your wallet alone can’t unlock your chats.</li>
-              <li>Your passkey provider (such as iCloud Keychain, Google Password Manager or a password manager) syncs it to your other devices. On a device without it, unlock with your recovery key and add a passkey there.</li>
-              <li>If you lose access to all your passkeys and your recovery key, we can’t recover your chats.</li>
-              <li>Keys and decrypted chats are kept in memory only, never in your browser’s storage. Locking, signing out or closing the tab clears them.</li>
-              <li>The model needs context, so each message you send includes the conversation so far. The server passes it to Phala, streams back the reply and keeps nothing. The saved copy is separate and encrypted.</li>
+              <li><strong className="font-medium text-zinc-100">On this device:</strong> chats are stored in your browser, encrypted with a key your browser creates and keeps next to them. That keeps readable text out of the stored files, but it doesn’t protect against someone with access to your device or browser profile. They stay after you sign out, don’t appear on other devices, and are deleted if you clear this site’s data. Some browsers, like Safari, may delete them after a week without a visit.</li>
+              <li><strong className="font-medium text-zinc-100">Synced:</strong> turning on sync creates a <strong className="font-medium text-zinc-100">passkey</strong> for your chats. Your browser asks it for a secret (through the WebAuthn PRF extension) that never leaves your device. It’s separate from your wallet and isn’t used to sign in. Only chats you start after turning on sync, while it’s unlocked, are synced; chats already on this device stay there.</li>
+              <li>For synced chats, your browser creates a random key for your history and a separate key for each chat. Messages and titles are encrypted with AES-256-GCM, and each one is tied to your account, its chat and its position, so it can’t be moved or swapped without failing to decrypt.</li>
+              <li>Your synced history key is stored locked with each of your passkeys and, separately, with a <strong className="font-medium text-zinc-100">recovery key</strong> shown once during setup. Signing in with your wallet alone can’t unlock synced chats.</li>
+              <li>Your passkey provider (such as iCloud Keychain, Google Password Manager or a password manager) syncs it to your other devices. On a device without it, unlock with your recovery key and add a passkey there, or continue with that device’s chats only.</li>
+              <li>If you lose access to all your passkeys and your recovery key, we can’t recover your synced chats.</li>
+              <li>The synced history key and decrypted synced chats are kept in memory only, never in your browser’s storage. Locking, signing out or closing the tab clears them.</li>
+              <li>The model needs context, so each message you send includes the conversation so far. The server passes it to Phala, streams back the reply and keeps nothing. The saved copy is separate.</li>
             </List>
           </>
         ),
