@@ -1,19 +1,33 @@
 import { useEffect, useState } from 'react'
-import { CheckIcon, CopyIcon, LogOutIcon } from 'lucide-react'
+import { DropdownMenu } from 'radix-ui'
+import { CheckIcon, CloudIcon, CopyIcon, EllipsisIcon, LockIcon, LockOpenIcon, LogOutIcon } from 'lucide-react'
+import { useSidebar } from '../animate-ui/components/radix/sidebar'
 import WalletAvatar, { shortAddress } from './walletAvatar'
 
 export type WorkspaceAccount = {
   address: string
   onSignOut: () => Promise<void>
+  // Synced history, when available: turned on or unlocked from the menu, or
+  // locked, clearing decrypted synced chats from memory.
+  sync?: { status: 'off' | 'locked' | 'unlocked', onAction: () => void }
 }
 
-const iconButtonClass = 'grid size-8 shrink-0 place-items-center rounded-lg text-zinc-400 outline-none hover:bg-white/[0.06] hover:text-white focus-visible:ring-2 focus-visible:ring-white/30 disabled:opacity-50 [&>svg]:size-4'
+const syncItems = {
+  off: { icon: CloudIcon, label: 'Turn on sync' },
+  locked: { icon: LockOpenIcon, label: 'Unlock synced chats' },
+  unlocked: { icon: LockIcon, label: 'Lock synced chats' },
+}
 
-// Inline actions rather than a dropdown: on mobile the sidebar is a modal
-// Radix sheet, which blocks pointer events on popups portalled outside it.
-export default function SidebarAccount({ account }: { account?: WorkspaceAccount }) {
+const menuItemClass = 'flex cursor-default items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-zinc-300 outline-none select-none data-[disabled]:opacity-50 data-[highlighted]:bg-white/[0.06] data-[highlighted]:text-white [&>svg]:size-4 [&>svg]:text-zinc-400'
+
+// The menu content isn't portalled: on mobile the sidebar is a modal Radix
+// sheet, which blocks pointer events on popups rendered outside it.
+// `syncDisabled` holds the sync action while a reply is running, since locking
+// or unlocking remounts the workspace and would drop the reply.
+export default function SidebarAccount({ account, syncDisabled }: { account?: WorkspaceAccount, syncDisabled?: boolean }) {
   const [copied, setCopied] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
+  const { isMobile, setOpenMobile } = useSidebar()
 
   useEffect(() => {
     if (!copied) return
@@ -30,7 +44,8 @@ export default function SidebarAccount({ account }: { account?: WorkspaceAccount
     )
   }
 
-  const { address, onSignOut } = account
+  const { address, onSignOut, sync } = account
+  const syncItem = sync && syncItems[sync.status]
 
   const signOut = async () => {
     setSigningOut(true)
@@ -48,27 +63,52 @@ export default function SidebarAccount({ account }: { account?: WorkspaceAccount
         <p className="truncate font-mono text-sm text-zinc-200" title={address}>{shortAddress(address)}</p>
         <p className="text-xs text-zinc-500">Solana wallet</p>
       </div>
-      <button
-        type="button"
-        aria-label="Copy address"
-        title={copied ? 'Copied' : 'Copy address'}
-        className={iconButtonClass}
-        onClick={() => {
-          void navigator.clipboard.writeText(address).then(() => setCopied(true)).catch(() => {})
-        }}
-      >
-        {copied ? <CheckIcon className="text-emerald-300" /> : <CopyIcon />}
-      </button>
-      <button
-        type="button"
-        aria-label={signingOut ? 'Signing out…' : 'Sign out'}
-        title="Sign out"
-        disabled={signingOut}
-        className={iconButtonClass}
-        onClick={() => { void signOut() }}
-      >
-        <LogOutIcon />
-      </button>
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger
+          aria-label="Account actions"
+          className="grid size-8 shrink-0 place-items-center rounded-lg text-zinc-400 outline-none hover:bg-white/[0.06] hover:text-white focus-visible:ring-2 focus-visible:ring-white/30 data-[state=open]:bg-white/[0.06] data-[state=open]:text-white [&>svg]:size-4"
+        >
+          <EllipsisIcon />
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Content
+          side="top"
+          align="end"
+          sideOffset={8}
+          className="z-50 min-w-44 rounded-xl border border-white/10 bg-[#1c1920] p-1 shadow-lg shadow-black/40"
+        >
+          <DropdownMenu.Item
+            className={menuItemClass}
+            onSelect={event => {
+              // Stay open so the confirmation is visible.
+              event.preventDefault()
+              void navigator.clipboard.writeText(address).then(() => setCopied(true)).catch(() => {})
+            }}
+          >
+            {copied ? <CheckIcon className="text-emerald-300!" /> : <CopyIcon />}
+            {copied ? 'Copied' : 'Copy address'}
+          </DropdownMenu.Item>
+          {sync && syncItem && (
+            <DropdownMenu.Item
+              className={menuItemClass}
+              disabled={syncDisabled}
+              onSelect={() => {
+                // Sync setup and unlock open a dialog, which the mobile sidebar
+                // sheet would block.
+                if (isMobile && sync.status !== 'unlocked') setOpenMobile(false)
+                sync.onAction()
+              }}
+            >
+              <syncItem.icon />
+              {syncItem.label}
+            </DropdownMenu.Item>
+          )}
+          <DropdownMenu.Separator className="my-1 h-px bg-white/10" />
+          <DropdownMenu.Item className={menuItemClass} disabled={signingOut} onSelect={() => { void signOut() }}>
+            <LogOutIcon />
+            {signingOut ? 'Signing out…' : 'Sign out'}
+          </DropdownMenu.Item>
+        </DropdownMenu.Content>
+      </DropdownMenu.Root>
       <span role="status" className="sr-only">{copied ? 'Address copied' : ''}</span>
     </div>
   )

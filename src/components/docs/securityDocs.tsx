@@ -6,7 +6,7 @@ import {
   CheckmarkBadge01Icon,
   Chip02Icon,
   FileSearchIcon,
-  NoteRemoveIcon,
+  LockedIcon,
   Route01Icon,
   Shield01Icon,
   UserIcon,
@@ -27,8 +27,10 @@ export type DocsGroup = {
 }
 
 // Keep every claim here in sync with the code it describes: src/server/chat.server.ts,
-// src/server/auth.server.ts, src/components/chat/workspace.tsx and convex/schema.ts.
+// src/server/auth.server.ts, src/components/chat/workspace.tsx, src/lib/vaultCrypto.ts,
+// src/hooks/useEncryptedHistory.ts, src/lib/deviceHistoryStore.ts and convex/schema.ts.
 // Do not describe the app as end-to-end encrypted or as verifying attestation itself.
+// Encrypted storage covers saved history only, not the inference request path.
 
 function List({ children }: { children: ReactNode }) {
   return <ul className="list-disc space-y-2 pl-5 marker:text-zinc-600">{children}</ul>
@@ -95,8 +97,12 @@ const TRUSTED_PARTIES = [
     role: 'Runs our server and may record request details such as IP addresses and timing.',
   },
   {
-    name: 'Privy and Convex',
-    role: 'Handle sign-in and store your account record. They never receive what you write in chats.',
+    name: 'Privy',
+    role: 'Handles sign-in. It never receives what you write in chats.',
+  },
+  {
+    name: 'Convex',
+    role: 'Stores your account record and encrypted chat history. It can’t read your messages or chat titles, but can see how many chats and messages you have, their sizes and when they were saved.',
   },
 ]
 
@@ -121,9 +127,9 @@ export const docsGroups: DocsGroup[] = [
             <List>
               <li>Every connection between your browser, our server and Phala uses HTTPS.</li>
               <li>You can only choose models that Phala lists as running in a TEE.</li>
-              <li>We don’t store your conversations. They stay in your browser tab until you refresh or start a new chat.</li>
+              <li>Saved chats are encrypted in your browser with a key only you can unlock, so our database can’t read them.</li>
               <li>We don’t intentionally log what you write or what the model replies.</li>
-              <li>You sign in with a Solana wallet. We don’t ask for an email address, name or password.</li>
+              <li>You sign in with a Solana wallet. We don’t ask for an email address or name.</li>
             </List>
             <RequestPath />
           </>
@@ -146,6 +152,16 @@ export const docsGroups: DocsGroup[] = [
                 Our server decrypts each request so it can check your sign-in and forward the
                 message to Phala. While it does this, the message exists in the server’s memory
                 in readable form.
+              </li>
+              <li>
+                <strong className="font-medium text-zinc-100">Encrypted history doesn’t cover sending.</strong>{' '}
+                Saved chats are encrypted before they’re stored, but each message you send
+                still reaches our server and Phala as described above.
+              </li>
+              <li>
+                <strong className="font-medium text-zinc-100">Your unlocked browser is trusted.</strong>{' '}
+                Chats are decrypted in your browser, so malicious code running on the page or
+                your device could read them while they’re unlocked.
               </li>
               <li>
                 <strong className="font-medium text-zinc-100">Your browser doesn’t check attestation.</strong>{' '}
@@ -269,17 +285,23 @@ export const docsGroups: DocsGroup[] = [
         id: 'chat-history',
         label: 'Chat history',
         title: 'Your chat history',
-        icon: NoteRemoveIcon,
+        icon: LockedIcon,
         body: (
           <>
             <p>
-              Conversations only exist in your browser tab’s memory. They aren’t saved to a
-              database, your browser’s storage or the page address.
+              By default, your chats are saved only in this browser. You can turn on sync to
+              open new chats on your other devices; synced chats are encrypted in your browser
+              first, and our database only stores ciphertext it can’t read.
             </p>
             <List>
-              <li>Refreshing the page, leaving the chat or choosing <strong className="font-medium text-zinc-100">New chat</strong> clears the conversation.</li>
-              <li>The model needs context, so each message you send includes the conversation so far. The server passes it to Phala, streams back the reply and keeps nothing.</li>
-              <li>Because nothing is stored, we can’t restore a conversation you’ve lost.</li>
+              <li><strong className="font-medium text-zinc-100">On this device:</strong> chats are stored in your browser, encrypted with a key your browser creates and keeps next to them. That keeps readable text out of the stored files, but it doesn’t protect against someone with access to your device or browser profile. They stay after you sign out, don’t appear on other devices, and are deleted if you clear this site’s data. Some browsers, like Safari, may delete them after a week without a visit.</li>
+              <li><strong className="font-medium text-zinc-100">Synced:</strong> turning on sync creates a <strong className="font-medium text-zinc-100">passkey</strong> for your chats. Your browser asks it for a secret (through the WebAuthn PRF extension) that never leaves your device. It’s separate from your wallet and isn’t used to sign in. Only chats you start after turning on sync, while it’s unlocked, are synced; chats already on this device stay there.</li>
+              <li>For synced chats, your browser creates a random key for your history and a separate key for each chat. Messages and titles are encrypted with AES-256-GCM, and each one is tied to your account, its chat and its position, so it can’t be moved or swapped without failing to decrypt.</li>
+              <li>Your synced history key is stored locked with each of your passkeys and, separately, with a <strong className="font-medium text-zinc-100">recovery key</strong> shown once during setup. Signing in with your wallet alone can’t unlock synced chats.</li>
+              <li>Your passkey provider (such as iCloud Keychain, Google Password Manager or a password manager) syncs it to your other devices. On a device without it, unlock with your recovery key and add a passkey there, or continue with that device’s chats only.</li>
+              <li>If you lose access to all your passkeys and your recovery key, we can’t recover your synced chats.</li>
+              <li>The synced history key and decrypted synced chats are kept in memory only, never in your browser’s storage. Locking, signing out or closing the tab clears them.</li>
+              <li>The model needs context, so each message you send includes the conversation so far. The server passes it to Phala, streams back the reply and keeps nothing. The saved copy is separate.</li>
             </List>
           </>
         ),
@@ -311,7 +333,8 @@ export const docsGroups: DocsGroup[] = [
           <>
             <p>
               You sign in with a Solana wallet you already have, through Privy. We don’t create
-              wallets for you or ask for an email address or password.
+              wallets for you or ask for an email address. Your chat passkey only
+              unlocks your chats in your browser; it isn’t used to sign in.
             </p>
             <p>Your account record only holds what we need to confirm it’s you:</p>
             <List>
@@ -320,7 +343,8 @@ export const docsGroups: DocsGroup[] = [
               <li>When the record was last updated</li>
             </List>
             <p>
-              Your chats aren’t stored with your account. For every message, the server checks
+              Your encrypted chats are linked to your account, and only your account can read
+              or change them. For every message, the server checks
               that your sign-in token is valid and that your account is active. If either check
               fails, nothing is sent to Phala.
             </p>
@@ -363,9 +387,9 @@ export const docsGroups: DocsGroup[] = [
           <>
             <p>You don’t have to take our word for some of this. You can check it in your browser:</p>
             <List>
-              <li>Open your browser’s developer tools and go to the Network tab. When you chat, you should only see requests to <Code>/api/chat</Code>.</li>
-              <li>Look under Application → Storage. You won’t find your conversation there.</li>
-              <li>Refresh the page during a chat and confirm the conversation is gone.</li>
+              <li>Open your browser’s developer tools and go to the Network tab. When you chat, you should see requests to <Code>/api/chat</Code> and a Convex connection. The messages sent to Convex contain only encrypted bytes, never your text.</li>
+              <li>Look under Application → Storage. You won’t find your conversation or keys there.</li>
+              <li>Lock your chats from the sidebar and confirm the conversation disappears until you unlock again.</li>
             </List>
             <p>To learn how the confidential servers are verified, see Phala’s documentation:</p>
             <List>

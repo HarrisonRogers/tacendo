@@ -1,5 +1,7 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
+import { chatsSchema } from "./chats/schemas/chatsSchema";
+import { vaultsSchema } from "./vaults/schemas/vaultsSchema";
 
 export const userStatus = v.union(
   v.literal("active"),
@@ -29,4 +31,7 @@ export default defineSchema({
   privyWebhookEvents: defineTable({
     eventId: v.string(),
   }).index("by_eventId", ["eventId"]),
+
+  ...vaultsSchema(),
+  ...chatsSchema(),
 });

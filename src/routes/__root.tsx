@@ -1,8 +1,14 @@
-import type { ReactNode } from 'react'
-import { createRootRoute, HeadContent, Outlet, Scripts } from '@tanstack/react-router'
-import AuthProvider from '../components/auth/authProvider'
+import type { ReactNode } from 'react';
+import {
+  createRootRoute,
+  HeadContent,
+  Outlet,
+  Scripts,
+} from '@tanstack/react-router';
+import AuthProvider from '../components/auth/authProvider';
+import { Toaster } from '../components/ui/toast';
 
-import '../styles.css'
+import '../styles.css';
 
 export const Route = createRootRoute({
   head: () => ({
@@ -22,13 +28,20 @@ export const Route = createRootRoute({
       <button onClick={reset}>Try again</button>
     </div>
   ),
-})
+});
 
 function RootDocument({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
-      <head><HeadContent /></head>
-      <body><AuthProvider>{children}</AuthProvider><Scripts /></body>
+      <head>
+        <HeadContent />
+      </head>
+      <body>
+        <AuthProvider>
+          <Toaster>{children}</Toaster>
+        </AuthProvider>
+        <Scripts />
+      </body>
     </html>
-  )
+  );
 }

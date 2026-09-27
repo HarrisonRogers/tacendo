@@ -6,8 +6,13 @@ import { createFileRoute } from '@tanstack/react-router'
 import { api } from '../../convex/_generated/api'
 import AuthGate from '../components/auth/authGate'
 import Workspace from '../components/chat/workspace'
+import { toast } from '../components/ui/toast'
 import type { WorkspaceAccount } from '../components/sidebar/sidebarAccount'
+import VaultGate, { useSync } from '../components/vault/vaultGate'
 import { getWorkspaceInfo } from '../functions/site'
+import { useDeviceHistory } from '../hooks/useDeviceHistory'
+import { useEncryptedHistory } from '../hooks/useEncryptedHistory'
+import { useWorkspaceHistory, type WorkspaceHistory } from '../hooks/useWorkspaceHistory'
 
 export const Route = createFileRoute('/chat')({
   ssr: 'data-only',
@@ -21,22 +26,58 @@ function ProtectedWorkspace() {
 }
 
 function SignedInWorkspace() {
-  const { description, inferenceConnected } = Route.useLoaderData()
   const user = useQuery(api.users.current)
+  if (!user) return <main className="h-dvh bg-[#120f17]" aria-busy />
+  // Keyed so switching accounts never reuses another account's unlocked key.
+  return (
+    <VaultGate key={user._id} userId={user._id}>
+      <HistoryWorkspace address={user.walletAddress} />
+    </VaultGate>
+  )
+}
+
+// Separate components so locking or unlocking remounts the workspace,
+// discarding decrypted synced chats and any open conversation.
+function HistoryWorkspace({ address }: { address: string }) {
+  const { status } = useSync()
+  return status === 'unlocked'
+    ? <SyncedWorkspace address={address} />
+    : <DeviceWorkspace address={address} />
+}
+
+function SyncedWorkspace({ address }: { address: string }) {
+  const { userId } = useSync()
+  const device = useDeviceHistory(userId)
+  const synced = useEncryptedHistory()
+  const history = useWorkspaceHistory(device, synced)
+  return <SignedInWorkspaceView address={address} history={history} />
+}
+
+function DeviceWorkspace({ address }: { address: string }) {
+  const { userId, status, openSync } = useSync()
+  const device = useDeviceHistory(userId)
+  const history = useWorkspaceHistory(device, undefined, status === 'locked' ? openSync : undefined)
+  return <SignedInWorkspaceView address={address} history={history} />
+}
+
+function SignedInWorkspaceView({ address, history }: { address: string, history: WorkspaceHistory }) {
+  const { description, inferenceConnected } = Route.useLoaderData()
   const { getAccessToken, logout } = usePrivy()
   const { wallets } = useWallets()
+  const { status, openSync, lock } = useSync()
 
   const signOut = useCallback(async () => {
     // Disconnect the wallet too, so the next sign-in asks which wallet to use.
     // Some wallets ignore programmatic disconnects; the Privy logout still applies.
     await Promise.allSettled(wallets.map(wallet => wallet.disconnect()))
     await logout()
+    // Account-specific toasts, like the sync prompt, don't apply once signed out.
+    toast.close()
   }, [wallets, logout])
 
-  const address = user?.walletAddress
-  const account = useMemo<WorkspaceAccount | undefined>(
-    () => address ? { address, onSignOut: signOut } : undefined,
-    [address, signOut],
+  const account = useMemo<WorkspaceAccount>(
+    () => ({ address, onSignOut: signOut, sync: { status, onAction: status === 'unlocked' ? lock : openSync } }),
+    [address, signOut, status, lock, openSync],
   )
 
   return (
@@ -45,6 +86,7 @@ function SignedInWorkspace() {
       inferenceConnected={inferenceConnected}
       getAccessToken={getAccessToken}
       account={account}
+      history={history}
     />
   )
 }
