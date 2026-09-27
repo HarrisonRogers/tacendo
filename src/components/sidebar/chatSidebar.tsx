@@ -30,11 +30,13 @@ type ChatSidebarProps = {
   activeChatId: string | null
   account?: WorkspaceAccount
   newChatDisabled?: boolean
+  chatsDisabled?: boolean
   onNewChat: () => void
   onSelectChat: (id: string) => void
+  onLoadMore?: () => void
 }
 
-export default function ChatSidebar({ chats, activeChatId, account, newChatDisabled, onNewChat, onSelectChat }: ChatSidebarProps) {
+export default function ChatSidebar({ chats, activeChatId, account, newChatDisabled, chatsDisabled, onNewChat, onSelectChat, onLoadMore }: ChatSidebarProps) {
   const { isMobile, setOpenMobile } = useSidebar()
   const closeOnMobile = () => {
     if (isMobile) setOpenMobile(false)
@@ -78,6 +80,7 @@ export default function ChatSidebar({ chats, activeChatId, account, newChatDisab
                       <SidebarMenuItem key={chat.id}>
                         <SidebarMenuButton
                           isActive={chat.id === activeChatId}
+                          disabled={chatsDisabled}
                           title={chat.title}
                           onClick={() => {
                             onSelectChat(chat.id)
@@ -88,6 +91,13 @@ export default function ChatSidebar({ chats, activeChatId, account, newChatDisab
                         </SidebarMenuButton>
                       </SidebarMenuItem>
                     ))}
+                    {onLoadMore && (
+                      <SidebarMenuItem>
+                        <SidebarMenuButton onClick={onLoadMore} className="text-zinc-500">
+                          <span>Show more</span>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    )}
                   </SidebarMenu>
                 )}
               </AccordionPanel>

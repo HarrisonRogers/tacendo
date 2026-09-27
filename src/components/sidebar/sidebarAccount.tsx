@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
-import { CheckIcon, CopyIcon, LogOutIcon } from 'lucide-react'
+import { CheckIcon, CopyIcon, LockIcon, LogOutIcon } from 'lucide-react'
 import WalletAvatar, { shortAddress } from './walletAvatar'
 
 export type WorkspaceAccount = {
   address: string
   onSignOut: () => Promise<void>
+  // Locks encrypted history, clearing decrypted chats from memory.
+  onLock?: () => void
 }
 
 const iconButtonClass = 'grid size-8 shrink-0 place-items-center rounded-lg text-zinc-400 outline-none hover:bg-white/[0.06] hover:text-white focus-visible:ring-2 focus-visible:ring-white/30 disabled:opacity-50 [&>svg]:size-4'
@@ -30,7 +32,7 @@ export default function SidebarAccount({ account }: { account?: WorkspaceAccount
     )
   }
 
-  const { address, onSignOut } = account
+  const { address, onSignOut, onLock } = account
 
   const signOut = async () => {
     setSigningOut(true)
@@ -59,6 +61,11 @@ export default function SidebarAccount({ account }: { account?: WorkspaceAccount
       >
         {copied ? <CheckIcon className="text-emerald-300" /> : <CopyIcon />}
       </button>
+      {onLock && (
+        <button type="button" aria-label="Lock chats" title="Lock chats" className={iconButtonClass} onClick={onLock}>
+          <LockIcon />
+        </button>
+      )}
       <button
         type="button"
         aria-label={signingOut ? 'Signing out…' : 'Sign out'}

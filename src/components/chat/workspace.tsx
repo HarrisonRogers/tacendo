@@ -22,11 +22,12 @@ import {
   MessageScrollerViewport,
 } from '../ui/messageScroller'
 import { getPhalaModels } from '../../functions/models'
+import type { ChatHistory } from '../../hooks/useEncryptedHistory'
 
 const EFFORTS = ['Low', 'Medium', 'High']
 const NO_EFFORTS: string[] = []
 
-// Chats aren't persisted yet, so there is no history to list.
+// Without history (preview mode), chats live only in memory.
 const NO_CHATS: ChatSummary[] = []
 
 type WorkspaceProps = {
@@ -36,13 +37,23 @@ type WorkspaceProps = {
   account?: WorkspaceAccount
   // When set, sending is disabled and this reason is shown above the composer.
   chatDisabledReason?: string
+  // Encrypted history; each message is saved before it's sent for inference.
+  history?: ChatHistory
 }
 
-export default function Workspace({ description, inferenceConnected, getAccessToken, account, chatDisabledReason }: WorkspaceProps) {
+export default function Workspace({ description, inferenceConnected, getAccessToken, account, chatDisabledReason, history }: WorkspaceProps) {
   const pageRef = useRef<HTMLDivElement>(null)
   const exitAnimationsRef = useRef<Animation[]>([])
   const exitingRef = useRef(false)
   const [exiting, setExiting] = useState(false)
+  const historyRef = useRef(history)
+  historyRef.current = history
+  // The chat being saved to; set when its first message is saved.
+  const chatIdRef = useRef<string | null>(null)
+  const loadTokenRef = useRef(0)
+  const [activeChatId, setActiveChatId] = useState<string | null>(null)
+  const [loadingChat, setLoadingChat] = useState(false)
+  const [historyError, setHistoryError] = useState<string | null>(null)
   const [transport] = useState(() => new DefaultChatTransport({
     api: '/api/chat',
     // Fetch per request so Privy can refresh an expiring token.
@@ -50,15 +61,42 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
       const token = await getAccessToken()
       return token ? { Authorization: `Bearer ${token}` } : {}
     },
+    // Save the prompt (encrypted) before it's sent, so nothing is sent that
+    // isn't in history. A failed save fails the request instead.
+    prepareSendMessagesRequest: async ({ id, messages, body, trigger, messageId }) => {
+      const current = historyRef.current
+      if (current) {
+        chatIdRef.current ??= crypto.randomUUID()
+        const chatId = chatIdRef.current
+        try {
+          await current.sync(chatId, messages)
+        } catch {
+          throw new Error('Your message couldn’t be saved securely, so it wasn’t sent. Please retry.')
+        }
+        setActiveChatId(chatId)
+      }
+      return { body: { ...body, id, messages, trigger, messageId } }
+    },
   }))
-  const { messages, sendMessage, status, error, stop, regenerate, setMessages, clearError } = useChat({ transport })
+  const { messages, sendMessage, status, error, stop, regenerate, setMessages, clearError } = useChat({
+    transport,
+    // Save the reply once it finishes, including a stopped partial reply.
+    // Failed saves are retried with the next message.
+    onFinish: ({ messages, isError }) => {
+      const chatId = chatIdRef.current
+      if (isError || !chatId || !historyRef.current) return
+      historyRef.current.sync(chatId, messages).then(
+        () => setHistoryError(null),
+        () => setHistoryError('This reply couldn’t be saved yet. It will be saved when you send your next message in this chat.'),
+      )
+    },
+  })
   const [composerKey, setComposerKey] = useState(0)
   const [models, setModels] = useState<Awaited<ReturnType<typeof getPhalaModels>>['models']>([])
   const composerModels = useMemo(() => models.map(model => ({
     ...model,
     icon: <ModelProviderIcon modelId={model.key} />,
   })), [models])
-  const [activeChatId, setActiveChatId] = useState<string | null>(null)
   const [selectedModel, setSelectedModel] = useState('')
   const [selectedEffort, setSelectedEffort] = useState('Low')
   const [modelsLoading, setModelsLoading] = useState(true)
@@ -114,7 +152,7 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
     return () => { cancelled = true }
   }, [modelsRetry])
 
-  const canSend = !chatDisabledReason && inferenceConnected && !modelsLoading && !modelsError && Boolean(selectedModel)
+  const canSend = !chatDisabledReason && !loadingChat && inferenceConnected && !modelsLoading && !modelsError && Boolean(selectedModel)
   const supportsEffort = models.find(model => model.key === selectedModel)?.supportsReasoningEffort ?? false
   const requestOptions = {
     model: selectedModel,
@@ -123,21 +161,47 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
 
   const newChat = () => {
     if (busy) return
+    loadTokenRef.current++
+    chatIdRef.current = null
     setMessages([])
     setActiveChatId(null)
+    setLoadingChat(false)
+    setHistoryError(null)
     clearError()
     setComposerKey(key => key + 1)
+  }
+
+  const selectChat = async (chatId: string) => {
+    if (busy || !history || chatId === activeChatId) return
+    const token = ++loadTokenRef.current
+    setLoadingChat(true)
+    setHistoryError(null)
+    try {
+      const loaded = await history.load(chatId)
+      if (token !== loadTokenRef.current) return
+      chatIdRef.current = chatId
+      setMessages(loaded)
+      setActiveChatId(chatId)
+      clearError()
+      setComposerKey(key => key + 1)
+    } catch {
+      if (token === loadTokenRef.current) setHistoryError('This chat couldn’t be decrypted. It may be damaged or from another account.')
+    } finally {
+      if (token === loadTokenRef.current) setLoadingChat(false)
+    }
   }
 
   return (
     <SidebarProvider ref={pageRef} inert={exiting} aria-busy={exiting} className="chat-enter h-dvh bg-[#120f17] text-zinc-100">
       <ChatSidebar
-        chats={NO_CHATS}
+        chats={history?.chats ?? NO_CHATS}
         activeChatId={activeChatId}
         account={account}
-        newChatDisabled={busy || (messages.length === 0 && activeChatId === null)}
+        newChatDisabled={busy || (messages.length === 0 && activeChatId === null && !loadingChat)}
+        chatsDisabled={busy}
         onNewChat={newChat}
-        onSelectChat={setActiveChatId}
+        onSelectChat={chatId => { void selectChat(chatId) }}
+        onLoadMore={history?.loadMore}
       />
       <SidebarInset className="h-dvh min-w-0 overflow-hidden bg-[#120f17]">
         <WorkspaceHeader />
@@ -197,6 +261,9 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
               >Retry</button>
             </div>
           )}
+          {historyError && (
+            <p role="alert" className="mb-3 text-center text-sm text-red-200">{historyError}</p>
+          )}
           {chatDisabledReason && (
             <p role="status" className="mb-3 text-center text-sm text-amber-200">{chatDisabledReason}</p>
           )}
@@ -238,7 +305,11 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
               })
             }}
           />
-          <p className="mt-3 text-center text-xs text-zinc-500">Chats aren’t saved. Refreshing clears this conversation.</p>
+          <p className="mt-3 text-center text-xs text-zinc-500">
+            {history
+              ? 'Chats are encrypted in your browser before they’re saved. Messages still pass through our server to reach Phala.'
+              : 'Chats aren’t saved. Refreshing clears this conversation.'}
+          </p>
         </footer>
       </SidebarInset>
     </SidebarProvider>

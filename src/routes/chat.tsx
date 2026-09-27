@@ -7,7 +7,9 @@ import { api } from '../../convex/_generated/api'
 import AuthGate from '../components/auth/authGate'
 import Workspace from '../components/chat/workspace'
 import type { WorkspaceAccount } from '../components/sidebar/sidebarAccount'
+import VaultGate, { useVault } from '../components/vault/vaultGate'
 import { getWorkspaceInfo } from '../functions/site'
+import { useEncryptedHistory } from '../hooks/useEncryptedHistory'
 
 export const Route = createFileRoute('/chat')({
   ssr: 'data-only',
@@ -21,10 +23,22 @@ function ProtectedWorkspace() {
 }
 
 function SignedInWorkspace() {
-  const { description, inferenceConnected } = Route.useLoaderData()
   const user = useQuery(api.users.current)
+  if (!user) return <main className="h-dvh bg-[#120f17]" aria-busy />
+  // Keyed so switching accounts never reuses another account's unlocked key.
+  return (
+    <VaultGate key={user._id} userId={user._id}>
+      <UnlockedWorkspace address={user.walletAddress} />
+    </VaultGate>
+  )
+}
+
+function UnlockedWorkspace({ address }: { address: string }) {
+  const { description, inferenceConnected } = Route.useLoaderData()
   const { getAccessToken, logout } = usePrivy()
   const { wallets } = useWallets()
+  const { lock } = useVault()
+  const history = useEncryptedHistory()
 
   const signOut = useCallback(async () => {
     // Disconnect the wallet too, so the next sign-in asks which wallet to use.
@@ -33,10 +47,9 @@ function SignedInWorkspace() {
     await logout()
   }, [wallets, logout])
 
-  const address = user?.walletAddress
-  const account = useMemo<WorkspaceAccount | undefined>(
-    () => address ? { address, onSignOut: signOut } : undefined,
-    [address, signOut],
+  const account = useMemo<WorkspaceAccount>(
+    () => ({ address, onSignOut: signOut, onLock: lock }),
+    [address, signOut, lock],
   )
 
   return (
@@ -45,6 +58,7 @@ function SignedInWorkspace() {
       inferenceConnected={inferenceConnected}
       getAccessToken={getAccessToken}
       account={account}
+      history={history}
     />
   )
 }
