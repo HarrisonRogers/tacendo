@@ -4,9 +4,9 @@ import { usePrivy } from '@privy-io/react-auth'
 import { useWallets } from '@privy-io/react-auth/solana'
 import { createFileRoute } from '@tanstack/react-router'
 import { api } from '../../convex/_generated/api'
-import AuthGate from '../components/AuthGate'
-import Workspace from '../components/Workspace'
-import type { WorkspaceAccount } from '../components/SidebarAccount'
+import AuthGate from '../components/auth/authGate'
+import Workspace from '../components/chat/workspace'
+import type { WorkspaceAccount } from '../components/sidebar/sidebarAccount'
 import { getWorkspaceInfo } from '../functions/site'
 
 export const Route = createFileRoute('/chat')({

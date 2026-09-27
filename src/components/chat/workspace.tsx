@@ -2,26 +2,26 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useChat } from '@ai-sdk/react'
 import { DefaultChatTransport } from 'ai'
 import { Link, useBlocker, type ShouldBlockFn } from '@tanstack/react-router'
-import PromptBar from './PromptBar'
-import ModelProviderIcon from './ModelProviderIcon'
-import MessageMarkdown from './MessageMarkdown'
-import ThoughtLine from './ThoughtLine'
-import ChatSidebar, { type ChatSummary } from './ChatSidebar'
-import type { WorkspaceAccount } from './SidebarAccount'
+import PromptBar from './promptBar'
+import ModelProviderIcon from './modelProviderIcon'
+import MessageMarkdown from './messageMarkdown'
+import ThoughtLine from './thoughtLine'
+import ChatSidebar, { type ChatSummary } from '../sidebar/chatSidebar'
+import type { WorkspaceAccount } from '../sidebar/sidebarAccount'
 import {
   SidebarInset,
   SidebarProvider,
   SidebarTrigger,
   useSidebar,
-} from './animate-ui/components/radix/Sidebar'
+} from '../animate-ui/components/radix/sidebar'
 import {
   MessageScroller,
   MessageScrollerContent,
   MessageScrollerItem,
   MessageScrollerProvider,
   MessageScrollerViewport,
-} from './ui/MessageScroller'
-import { getPhalaModels } from '../functions/models'
+} from '../ui/messageScroller'
+import { getPhalaModels } from '../../functions/models'
 
 const EFFORTS = ['Low', 'Medium', 'High']
 const NO_EFFORTS: string[] = []

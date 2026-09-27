@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { ConvexProviderWithAuth, ConvexReactClient } from 'convex/react'
-import { usePrivyConvexAuth } from '../hooks/usePrivyConvexAuth'
+import { usePrivyConvexAuth } from '../../hooks/usePrivyConvexAuth'
 
 const CONVEX_URL = (import.meta.env.VITE_CONVEX_URL as string | undefined)?.trim()
 

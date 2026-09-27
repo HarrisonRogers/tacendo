@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { createRootRoute, HeadContent, Outlet, Scripts } from '@tanstack/react-router'
-import AuthProvider from '../components/AuthProvider'
+import AuthProvider from '../components/auth/authProvider'
 
 import '../styles.css'
 

@@ -1,0 +1,156 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Link } from '@tanstack/react-router'
+import { usePrivy } from '@privy-io/react-auth'
+import { useAction, useConvexAuth } from 'convex/react'
+import { ConvexError } from 'convex/values'
+import { api } from '../../../convex/_generated/api'
+import { authConfigured } from './authProvider'
+import ConvexAuthProvider, { convexConfigured } from './convexAuthProvider'
+import ShinyText from '../effects/shinyText'
+
+// Renders children only for a Privy session created with a Solana wallet and
+// an active, provisioned Convex user. This is a UX gate; /api/chat and Convex
+// functions enforce access independently.
+export default function AuthGate({ children }: { children: ReactNode }) {
+  if (!authConfigured || !convexConfigured) {
+    return <GateScreen message="Sign-in is not configured yet. Add VITE_PRIVY_APP_ID and VITE_CONVEX_URL to the environment." />
+  }
+  return (
+    <ConvexAuthProvider>
+      <PrivyGate>{children}</PrivyGate>
+    </ConvexAuthProvider>
+  )
+}
+
+const buttonClass = 'mt-8 rounded-full border border-white/15 bg-white/10 px-6 py-3 text-sm font-medium hover:bg-white/20'
+
+type SyncState = { status: 'syncing' | 'ready' } | { status: 'error', message: string }
+
+// Provisions the Convex user record once Convex accepts the session.
+function useUserSync(active: boolean) {
+  const sync = useAction(api.users.sync)
+  const [state, setState] = useState<SyncState>({ status: 'syncing' })
+  const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    // Reset while inactive so a later sign-in never sees a stale 'ready'.
+    setState({ status: 'syncing' })
+    if (!active) return
+    let cancelled = false
+    sync().then(() => {
+      if (!cancelled) setState({ status: 'ready' })
+    }).catch((error: unknown) => {
+      if (cancelled) return
+      const message = error instanceof ConvexError && typeof error.data === 'string'
+        ? error.data
+        : 'Unable to set up your account. Please retry.'
+      setState({ status: 'error', message })
+    })
+    return () => { cancelled = true }
+  }, [active, sync, attempt])
+
+  return { state, retry: () => setAttempt(value => value + 1) }
+}
+
+// All loading phases share one LoadingScreen so it fades in once and fades out
+// over whichever screen comes next.
+function PrivyGate({ children }: { children: ReactNode }) {
+  const { ready, authenticated, user, login, logout } = usePrivy()
+  const { isLoading, isAuthenticated } = useConvexAuth()
+  const signedIn = ready && authenticated && user?.wallet?.chainType === 'solana'
+  const { state, retry } = useUserSync(signedIn && isAuthenticated)
+  const loading = !ready || (signedIn && (isLoading || (isAuthenticated && state.status === 'syncing')))
+
+  let screen: ReactNode
+  if (loading) {
+    screen = null
+  } else if (!authenticated) {
+    screen = (
+      <GateScreen message="Sign in with your Solana wallet to start chatting.">
+        <button type="button" onClick={() => login()} className={buttonClass}>Sign in with Solana</button>
+      </GateScreen>
+    )
+  } else if (!signedIn) {
+    screen = (
+      <GateScreen message="This account has no linked Solana wallet. Sign out and sign in with a Solana wallet.">
+        <button type="button" onClick={() => { void logout() }} className={buttonClass}>Sign out</button>
+      </GateScreen>
+    )
+  } else if (!isAuthenticated) {
+    screen = (
+      <GateScreen message="Your session couldn’t be verified. Sign out and sign in again.">
+        <button type="button" onClick={() => { void logout() }} className={buttonClass}>Sign out</button>
+      </GateScreen>
+    )
+  } else if (state.status === 'error') {
+    screen = (
+      <GateScreen message={state.message}>
+        <div className="flex gap-3">
+          <button type="button" onClick={retry} className={buttonClass}>Retry</button>
+          <button type="button" onClick={() => { void logout() }} className={buttonClass}>Sign out</button>
+        </div>
+      </GateScreen>
+    )
+  } else {
+    screen = children
+  }
+
+  return (
+    <>
+      {screen}
+      <LoadingScreen show={loading} />
+    </>
+  )
+}
+
+// Fades the wordmark in on mount, then fades the whole overlay out once loading
+// ends so the next screen is revealed underneath.
+function LoadingScreen({ show }: { show: boolean }) {
+  const ref = useRef<HTMLElement>(null)
+  const [mounted, setMounted] = useState(show)
+  if (show && !mounted) setMounted(true)
+
+  useEffect(() => {
+    const overlay = ref.current
+    if (show || !overlay) return
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setMounted(false)
+      return
+    }
+    const fade = overlay.animate(
+      [{ opacity: getComputedStyle(overlay).opacity }, { opacity: 0 }],
+      { duration: 400, easing: 'ease-out', fill: 'forwards' },
+    )
+    fade.finished.then(() => setMounted(false), () => {})
+    return () => fade.cancel()
+  }, [show])
+
+  if (!mounted) return null
+  return (
+    <main
+      ref={ref}
+      aria-hidden={!show}
+      inert={!show}
+      className="fixed inset-0 z-50 grid place-items-center bg-[#120f17] data-[leaving]:pointer-events-none"
+      data-leaving={show ? undefined : ''}
+    >
+      <p role="status" aria-label="Loading Private AI" className="loading-enter font-heading text-4xl font-medium tracking-tight sm:text-5xl">
+        <ShinyText text="Private AI" speed={2} color="#6b6574" shineColor="#ffffff" />
+      </p>
+    </main>
+  )
+}
+
+function GateScreen({ message, children }: { message: string, children?: ReactNode }) {
+  return (
+    <main className="flex h-dvh flex-col bg-[#120f17] text-zinc-100">
+      <header className="flex shrink-0 items-center border-b border-white/5 px-5 py-4 sm:px-8">
+        <Link to="/" className="font-heading text-lg font-medium tracking-tight">Private AI</Link>
+      </header>
+      <div className="mx-auto flex max-w-md flex-1 flex-col items-center justify-center px-6 text-center">
+        <p role="status" className="text-zinc-400">{message}</p>
+        {children}
+      </div>
+    </main>
+  )
+}

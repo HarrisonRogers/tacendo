@@ -1,14 +1,14 @@
 import { SparklesIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
-import deepseek from '../assets/model-providers/deepseek.svg?url'
-import google from '../assets/model-providers/google.svg?url'
-import meta from '../assets/model-providers/meta.svg?url'
-import moonshot from '../assets/model-providers/moonshot.svg?url'
-import nvidia from '../assets/model-providers/nvidia.svg?url'
-import openai from '../assets/model-providers/openai.svg?url'
-import phala from '../assets/model-providers/phala.svg?url'
-import qwen from '../assets/model-providers/qwen.svg?url'
-import zai from '../assets/model-providers/zai.svg?url'
+import deepseek from '../../assets/model-providers/deepseek.svg?url'
+import google from '../../assets/model-providers/google.svg?url'
+import meta from '../../assets/model-providers/meta.svg?url'
+import moonshot from '../../assets/model-providers/moonshot.svg?url'
+import nvidia from '../../assets/model-providers/nvidia.svg?url'
+import openai from '../../assets/model-providers/openai.svg?url'
+import phala from '../../assets/model-providers/phala.svg?url'
+import qwen from '../../assets/model-providers/qwen.svg?url'
+import zai from '../../assets/model-providers/zai.svg?url'
 
 const providerLogos = new Map([
   ['deepseek', deepseek],

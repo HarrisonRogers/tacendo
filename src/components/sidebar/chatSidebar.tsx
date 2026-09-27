@@ -11,14 +11,14 @@ import {
   SidebarMenuItem,
   SidebarRail,
   useSidebar,
-} from './animate-ui/components/radix/Sidebar'
+} from '../animate-ui/components/radix/sidebar'
 import {
   Accordion,
   AccordionButton,
   AccordionItem,
   AccordionPanel,
-} from './animate-ui/components/headless/Accordion'
-import SidebarAccount, { type WorkspaceAccount } from './SidebarAccount'
+} from '../animate-ui/components/headless/accordion'
+import SidebarAccount, { type WorkspaceAccount } from './sidebarAccount'
 
 export type ChatSummary = {
   id: string

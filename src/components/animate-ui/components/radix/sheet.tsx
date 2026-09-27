@@ -20,7 +20,7 @@ import {
   type SheetFooterProps as SheetFooterPrimitiveProps,
   type SheetTitleProps as SheetTitlePrimitiveProps,
   type SheetDescriptionProps as SheetDescriptionPrimitiveProps,
-} from '@/components/animate-ui/primitives/radix/Sheet';
+} from '@/components/animate-ui/primitives/radix/sheet';
 import { cn } from '@/lib/utils';
 import { XIcon } from 'lucide-react';
 

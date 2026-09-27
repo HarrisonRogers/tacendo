@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { createFileRoute, notFound, useNavigate } from '@tanstack/react-router'
-import Workspace from '../components/Workspace'
-import type { WorkspaceAccount } from '../components/SidebarAccount'
+import Workspace from '../components/chat/workspace'
+import type { WorkspaceAccount } from '../components/sidebar/sidebarAccount'
 import { checkPreviewCode, unlockPreview } from '../functions/preview'
 
 // Dev-only preview of the workspace without wallet sign-in, for UI testing.

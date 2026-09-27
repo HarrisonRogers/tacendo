@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { CheckIcon, CopyIcon, LogOutIcon } from 'lucide-react'
-import WalletAvatar, { shortAddress } from './WalletAvatar'
+import WalletAvatar, { shortAddress } from './walletAvatar'
 
 export type WorkspaceAccount = {
   address: string

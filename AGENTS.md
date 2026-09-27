@@ -9,7 +9,8 @@
 
 ## Naming conventions
 
-- Prefer PascalCase (for example, `ModelSelector`) for new project-owned names, including components, types, and component files.
+- Use PascalCase for component and type names (for example, `ModelSelector`).
+- Use camelCase for project-owned file names, including component files (for example, `modelSelector.tsx`, `authProvider.tsx`). The component exported from the file stays PascalCase.
 - Respect framework, language, and external API naming requirements, including TanStack route filenames and React's `use` prefix for hooks.
 - Avoid unrelated renames when working on existing code.
 
@@ -27,6 +28,73 @@
 - Use pnpm when package-manager commands are authorized.
 - Keep changes focused on the requested task and preserve unrelated work.
 - Do not manually edit generated files such as `src/routeTree.gen.ts`.
+
+## Component structure
+
+- Group components in `src/components/` by feature. Do not add new components to the root of `src/components/`.
+
+  ```text
+  src/components/
+    ui/            # Generic, app-agnostic primitives (Button, Input, Skeleton)
+    animate-ui/    # Vendored registry code; do not reorganize
+    auth/          # Sign-in gate and auth providers
+    chat/          # Workspace, prompt bar, message rendering
+    sidebar/       # Chat sidebar and account menu
+    effects/       # Decorative visuals (ShapeWaves, ShinyText)
+  ```
+
+- Put a component used by only one feature in that feature's folder. When a second feature needs it, move it to `ui/` (or `effects/` if it is decorative).
+- Keep files flat inside a feature folder (`chat/promptBar.tsx`). Give a component its own subfolder (`chat/promptBar/promptBar.tsx`) only when it grows private subcomponents or hooks.
+- Add a new feature folder when a feature has several components of its own instead of overloading an existing folder.
+- When adding a component from a registry (shadcn, Animate UI, React Bits), rename the file to camelCase and update its imports.
+- Import components directly from their files. Do not add `index.ts` barrel files.
+
+## Convex structure
+
+- Organize `convex/` by domain (for example, `users`, `chats`). Each domain gets its own folder with the following subfolders, and only the ones it needs:
+
+  ```text
+  convex/
+    schema.ts              # Composes every domain schema
+    http.ts                # Must stay at the root (Convex requirement)
+    crons.ts               # Must stay at the root (Convex requirement)
+    auth.config.ts         # Must stay at the root (Convex requirement)
+    lib/                   # Shared helpers used across domains
+    users/
+      schemas/
+        usersSchema.ts     # Tables and shared validators for this domain
+      queries/
+        current.ts
+      mutations/
+        upsert.ts
+      actions/
+        sync.ts
+      lib/                 # Helpers used only by this domain
+  ```
+
+- Put `query`/`internalQuery` in `queries/`, `mutation`/`internalMutation` in `mutations/`, and `action`/`internalAction` in `actions/`. Group closely related functions in one file rather than creating one file per function when they share helpers.
+- File and folder paths become the function reference (`convex/users/queries/current.ts` → `api.users.queries.current.<export>`), so use camelCase for Convex file and folder names. Update every `api.*`/`internal.*` reference when moving a function.
+- Each domain defines its tables in `schemas/` as a function that returns a table map, and `convex/schema.ts` only composes them:
+
+  ```ts
+  // convex/users/schemas/usersSchema.ts
+  export const userStatus = v.union(v.literal("active"), v.literal("ineligible"));
+
+  export function usersSchema() {
+    return {
+      users: defineTable({ status: userStatus /* ... */ }).index("by_status", ["status"]),
+    };
+  }
+
+  // convex/schema.ts
+  export default defineSchema({
+    ...usersSchema(),
+    ...chatsSchema(),
+  });
+  ```
+
+- Table names must be unique across all domain schemas. Export shared validators from the owning domain's schema file instead of redefining them.
+- Schema files must only define tables and validators; never export Convex functions from them.
 
 <!-- convex-ai-start -->
 

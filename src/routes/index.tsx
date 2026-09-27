@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router';
-import ShapeWaves from '../components/ShapeWaves';
+import ShapeWaves from '../components/effects/shapeWaves';
 
 export const Route = createFileRoute('/')({
   ssr: true,
