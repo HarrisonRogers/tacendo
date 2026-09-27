@@ -55,6 +55,9 @@ export function useDeviceHistory(userId: string): DeviceHistory {
   const has = useCallback((chatId: string) => idsRef.current.has(chatId), [])
 
   const load = useCallback(async (chatId: string) => {
+    // A reply still saving would otherwise be missing, and the next message
+    // would take its place.
+    await queueRef.current.catch(() => {})
     const key = await deviceKey(userId)
     const records = await readDeviceMessages(userId, chatId)
     const messages: UIMessage[] = []

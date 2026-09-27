@@ -22,7 +22,9 @@ const menuItemClass = 'flex cursor-default items-center gap-2 rounded-lg px-2 py
 
 // The menu content isn't portalled: on mobile the sidebar is a modal Radix
 // sheet, which blocks pointer events on popups rendered outside it.
-export default function SidebarAccount({ account }: { account?: WorkspaceAccount }) {
+// `syncDisabled` holds the sync action while a reply is running, since locking
+// or unlocking remounts the workspace and would drop the reply.
+export default function SidebarAccount({ account, syncDisabled }: { account?: WorkspaceAccount, syncDisabled?: boolean }) {
   const [copied, setCopied] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const { isMobile, setOpenMobile } = useSidebar()
@@ -88,6 +90,7 @@ export default function SidebarAccount({ account }: { account?: WorkspaceAccount
           {sync && syncItem && (
             <DropdownMenu.Item
               className={menuItemClass}
+              disabled={syncDisabled}
               onSelect={() => {
                 // Sync setup and unlock open a dialog, which the mobile sidebar
                 // sheet would block.

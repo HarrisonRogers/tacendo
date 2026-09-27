@@ -134,7 +134,7 @@ export default function ChatSidebar({ sections, activeChatId, account, newChatDi
       </SidebarContent>
 
       <SidebarFooter className="border-t border-sidebar-border">
-        <SidebarAccount account={account} />
+        <SidebarAccount account={account} syncDisabled={chatsDisabled} />
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>

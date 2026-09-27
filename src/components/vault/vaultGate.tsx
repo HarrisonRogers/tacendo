@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQuery } from 'convex/react'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
@@ -15,7 +15,11 @@ type SyncControls = {
   masterKey: CryptoKey | null
   // Opens setup when sync is off, or unlock when it's locked.
   openSync: () => void
-  lock: () => void
+  // Waits for pending synced saves, then drops the master key.
+  lock: () => Promise<void>
+  // Synced history registers a function that resolves once its pending saves
+  // settle; returns an unregister function.
+  trackSaves: (flush: () => Promise<void>) => () => void
 }
 
 const SyncContext = createContext<SyncControls | null>(null)
@@ -27,9 +31,9 @@ export function useSync() {
 }
 
 export function useVault() {
-  const { userId, masterKey, lock } = useSync()
+  const { userId, masterKey, lock, trackSaves } = useSync()
   if (!masterKey) throw new Error('useVault needs unlocked synced history.')
-  return { userId, masterKey, lock }
+  return { userId, masterKey, lock, trackSaves }
 }
 
 // Sync is optional: without it, chats are saved only on this device. When the
@@ -51,12 +55,24 @@ export default function VaultGate({ userId, children }: { userId: Id<'users'>, c
   }, [])
   const close = useCallback(() => setScreen('closed'), [])
   const openSync = useCallback(() => setScreen(hasVault ? 'unlock' : 'setup'), [hasVault])
-  const lock = useCallback(() => setMasterKey(null), [])
+  const flushRef = useRef<(() => Promise<void>) | null>(null)
+  const trackSaves = useCallback((flush: () => Promise<void>) => {
+    flushRef.current = flush
+    return () => {
+      if (flushRef.current === flush) flushRef.current = null
+    }
+  }, [])
+  // Locking unmounts synced history, which discards anything still queued, so
+  // let pending saves finish first.
+  const lock = useCallback(async () => {
+    await flushRef.current?.()
+    setMasterKey(null)
+  }, [])
 
   const status: SyncStatus = masterKey ? 'unlocked' : hasVault ? 'locked' : 'off'
   const controls = useMemo(
-    () => ({ userId, status, masterKey, openSync, lock }),
-    [userId, status, masterKey, openSync, lock],
+    () => ({ userId, status, masterKey, openSync, lock, trackSaves }),
+    [userId, status, masterKey, openSync, lock, trackSaves],
   )
 
   useSyncPrompt(userId, vault === null && screen !== 'setup', openSync)

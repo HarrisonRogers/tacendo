@@ -10,12 +10,15 @@ const MAX_MESSAGE_BYTES = 512 * 1024;
 const MAX_TITLE_BYTES = 1024;
 const CHAT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MESSAGE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+// Error code for a save from an out-of-date copy; useEncryptedHistory checks it.
+const STALE_HISTORY = "staleHistory";
 
 // Saves one encrypted message at position `seq`, creating the chat on its
 // first message. The conversation then ends at `seq`: later messages are
 // removed, which is how regenerated replies replace old ones. Retrying with
-// the same arguments is idempotent. With two devices writing to one chat, the
-// last save wins from its position onwards.
+// the same arguments is idempotent. `prevMessageId` must name the message
+// saved at `seq - 1`, so a client whose copy is out of date (another device
+// changed the chat) can't leave gaps; it saves its whole copy again instead.
 export const saveMessage = mutation({
   args: {
     chatId: v.string(),
@@ -23,6 +26,8 @@ export const saveMessage = mutation({
     newChat: v.optional(v.object({ wrappedKey: encryptedBlob, title: encryptedBlob })),
     messageId: v.string(),
     seq: v.number(),
+    // Required when `seq` is above 0.
+    prevMessageId: v.optional(v.string()),
     payload: encryptedBlob,
   },
   returns: v.null(),
@@ -66,6 +71,16 @@ export const saveMessage = mutation({
         title: args.newChat.title,
         updatedAt: now,
       });
+    }
+
+    if (args.seq > 0) {
+      const prev = await ctx.db
+        .query("chatMessages")
+        .withIndex("by_chatId_and_seq", (q) => q.eq("chatId", chatId).eq("seq", args.seq - 1))
+        .unique();
+      if (!prev || prev.clientMessageId !== args.prevMessageId) {
+        throw new ConvexError({ code: STALE_HISTORY });
+      }
     }
 
     const replaced = await ctx.db
