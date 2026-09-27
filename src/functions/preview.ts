@@ -2,7 +2,10 @@ import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 
 const codeInput = z.object({ code: z.string().max(256) });
-const unlockInput = codeInput.extend({ password: z.string().max(256) });
+export const unlockPreviewForm = z.object({
+  password: z.string().min(1, 'Enter the preview password.').max(256),
+});
+const unlockInput = codeInput.extend(unlockPreviewForm.shape);
 
 export const checkPreviewCode = createServerFn({ method: 'GET' })
   .validator((data) => codeInput.parse(data))

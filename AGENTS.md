@@ -29,6 +29,12 @@
 - Keep changes focused on the requested task and preserve unrelated work.
 - Do not manually edit generated files such as `src/routeTree.gen.ts`.
 
+## Forms
+
+- Build forms with TanStack Form (`@tanstack/react-form`). Do not manage form fields, submission state, or errors with hand-rolled `useState`.
+- Validate forms with Zod schemas, passed to TanStack Form's `validators` (Zod implements Standard Schema, so no adapter is needed).
+- Reuse the same Zod schema for the server function's input validator when the form submits to one, so client and server validation stay in sync.
+
 ## Component structure
 
 - Group components in `src/components/` by feature. Do not add new components to the root of `src/components/`.
