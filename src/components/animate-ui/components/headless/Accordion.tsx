@@ -9,7 +9,7 @@ import {
   type DisclosureProps as DisclosurePrimitiveProps,
   type DisclosureButtonProps as DisclosureButtonPrimitiveProps,
   type DisclosurePanelProps as DisclosurePanelPrimitiveProps,
-} from '@/components/animate-ui/primitives/headless/disclosure';
+} from '@/components/animate-ui/primitives/headless/Disclosure';
 import { cn } from '@/lib/utils';
 
 type AccordionProps<TTag extends React.ElementType = 'div'> =

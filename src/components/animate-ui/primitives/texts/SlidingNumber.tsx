@@ -15,7 +15,7 @@ import useMeasure from 'react-use-measure';
 import {
   useIsInView,
   type UseIsInViewOptions,
-} from '@/hooks/use-is-in-view';
+} from '@/hooks/useIsInView';
 
 type SlidingNumberRollerProps = {
   prevValue: number;

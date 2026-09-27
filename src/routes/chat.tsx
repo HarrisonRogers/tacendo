@@ -1,26 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useChat } from '@ai-sdk/react'
-import { DefaultChatTransport } from 'ai'
+import { useCallback, useMemo } from 'react'
+import { useQuery } from 'convex/react'
 import { usePrivy } from '@privy-io/react-auth'
-import { createFileRoute, Link, useBlocker, type ShouldBlockFn } from '@tanstack/react-router'
-import PromptBar from '../components/PromptBar'
-import ModelProviderIcon from '../components/ModelProviderIcon'
-import MessageMarkdown from '../components/MessageMarkdown'
-import ThoughtLine from '../components/ThoughtLine'
+import { useWallets } from '@privy-io/react-auth/solana'
+import { createFileRoute } from '@tanstack/react-router'
+import { api } from '../../convex/_generated/api'
 import AuthGate from '../components/AuthGate'
-import AccountMenu from '../components/AccountMenu'
-import {
-  MessageScroller,
-  MessageScrollerContent,
-  MessageScrollerItem,
-  MessageScrollerProvider,
-  MessageScrollerViewport,
-} from '../components/ui/message-scroller'
+import Workspace from '../components/Workspace'
+import type { WorkspaceAccount } from '../components/SidebarAccount'
 import { getWorkspaceInfo } from '../functions/site'
-import { getPhalaModels } from '../functions/models'
-
-const EFFORTS = ['Low', 'Medium', 'High']
-const NO_EFFORTS: string[] = []
 
 export const Route = createFileRoute('/chat')({
   ssr: 'data-only',
@@ -30,212 +17,34 @@ export const Route = createFileRoute('/chat')({
 })
 
 function ProtectedWorkspace() {
-  return <AuthGate><Workspace /></AuthGate>
+  return <AuthGate><SignedInWorkspace /></AuthGate>
 }
 
-function Workspace() {
-  const pageRef = useRef<HTMLElement>(null)
-  const exitAnimationsRef = useRef<Animation[]>([])
-  const exitingRef = useRef(false)
-  const [exiting, setExiting] = useState(false)
+function SignedInWorkspace() {
   const { description, inferenceConnected } = Route.useLoaderData()
-  const { getAccessToken } = usePrivy()
-  const [transport] = useState(() => new DefaultChatTransport({
-    api: '/api/chat',
-    // Fetch per request so Privy can refresh an expiring token.
-    headers: async (): Promise<Record<string, string>> => {
-      const token = await getAccessToken()
-      return token ? { Authorization: `Bearer ${token}` } : {}
-    },
-  }))
-  const { messages, sendMessage, status, error, stop, regenerate, setMessages, clearError } = useChat({ transport })
-  const [composerKey, setComposerKey] = useState(0)
-  const [models, setModels] = useState<Awaited<ReturnType<typeof getPhalaModels>>['models']>([])
-  const composerModels = useMemo(() => models.map(model => ({
-    ...model,
-    icon: <ModelProviderIcon modelId={model.key} />,
-  })), [models])
-  const [selectedModel, setSelectedModel] = useState('')
-  const [selectedEffort, setSelectedEffort] = useState('Low')
-  const [modelsLoading, setModelsLoading] = useState(true)
-  const [modelsError, setModelsError] = useState<string | null>(null)
-  const [modelsRetry, setModelsRetry] = useState(0)
-  const busy = status === 'submitted' || status === 'streaming'
-  const lastMessage = messages.at(-1)
-  const waitingForText = busy && (
-    lastMessage?.role !== 'assistant' ||
-    !lastMessage.parts.some(part => part.type === 'text' && part.text.trim())
+  const user = useQuery(api.users.current)
+  const { getAccessToken, logout } = usePrivy()
+  const { wallets } = useWallets()
+
+  const signOut = useCallback(async () => {
+    // Disconnect the wallet too, so the next sign-in asks which wallet to use.
+    // Some wallets ignore programmatic disconnects; the Privy logout still applies.
+    await Promise.allSettled(wallets.map(wallet => wallet.disconnect()))
+    await logout()
+  }, [wallets, logout])
+
+  const address = user?.walletAddress
+  const account = useMemo<WorkspaceAccount | undefined>(
+    () => address ? { address, onSignOut: signOut } : undefined,
+    [address, signOut],
   )
 
-  useEffect(() => () => { void stop() }, [stop])
-
-  useEffect(() => () => {
-    exitAnimationsRef.current.forEach(animation => animation.cancel())
-  }, [])
-
-  useBlocker({
-    enableBeforeUnload: false,
-    shouldBlockFn: useCallback<ShouldBlockFn>(async ({ current, next }) => {
-      if (exitingRef.current) return true
-      if (current.routeId !== '/chat' || next.routeId !== '/') return false
-      const page = pageRef.current
-      if (!page || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false
-
-      exitingRef.current = true
-      setExiting(true)
-      // Fade the content into the shared dark background before the route unmounts.
-      exitAnimationsRef.current = Array.from(page.children).map(child => child.animate(
-        [{ opacity: getComputedStyle(child).opacity }, { opacity: 0 }],
-        { duration: 300, easing: 'ease-out', fill: 'forwards' },
-      ))
-      await Promise.allSettled(exitAnimationsRef.current.map(animation => animation.finished))
-      return false
-    }, []),
-  })
-
-  useEffect(() => {
-    let cancelled = false
-    setModelsLoading(true)
-    setModelsError(null)
-    void getPhalaModels().then(catalog => {
-      if (cancelled) return
-      setModelsError(catalog.error)
-      setModels(catalog.models)
-      setSelectedModel(current => catalog.models.some(model => model.key === current) ? current : catalog.defaultModel)
-    }).catch(() => {
-      if (!cancelled) setModelsError('Unable to load Phala models. Please retry.')
-    }).finally(() => {
-      if (!cancelled) setModelsLoading(false)
-    })
-    return () => { cancelled = true }
-  }, [modelsRetry])
-
-  const canSend = inferenceConnected && !modelsLoading && !modelsError && Boolean(selectedModel)
-  const supportsEffort = models.find(model => model.key === selectedModel)?.supportsReasoningEffort ?? false
-  const requestOptions = {
-    model: selectedModel,
-    ...(supportsEffort ? { effort: selectedEffort.toLowerCase() } : {}),
-  }
-
-  const newChat = () => {
-    if (busy) return
-    setMessages([])
-    clearError()
-    setComposerKey(key => key + 1)
-  }
-
   return (
-    <main ref={pageRef} inert={exiting} aria-busy={exiting} className="chat-enter flex h-dvh flex-col bg-[#120f17] text-zinc-100">
-      <header className="flex shrink-0 items-center justify-between border-b border-white/5 px-5 py-4 sm:px-8">
-        <Link to="/" className="font-heading text-lg font-medium tracking-tight">Private AI</Link>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={newChat}
-            disabled={busy || messages.length === 0}
-            className="rounded-lg px-3 py-2 text-sm text-zinc-400 hover:bg-white/5 hover:text-white disabled:cursor-default disabled:opacity-40"
-          >
-            New chat
-          </button>
-          <AccountMenu />
-        </div>
-      </header>
-
-      {messages.length === 0 ? (
-        <div className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-12 text-center">
-          <p className="mb-4 text-xs tracking-[0.2em] text-zinc-500 uppercase">A fresh conversation</p>
-          <h1 className="font-heading text-3xl font-medium tracking-tight sm:text-4xl">What’s on your mind?</h1>
-          <p className="mt-4 text-zinc-400">{description}</p>
-        </div>
-      ) : (
-        <MessageScrollerProvider key={composerKey} autoScroll>
-          <MessageScroller className="flex-1">
-            <MessageScrollerViewport aria-label="Conversation">
-              <MessageScrollerContent className="mx-auto max-w-3xl px-5 py-8 sm:px-8" aria-busy={busy}>
-                {messages.map(message => {
-                  const text = message.parts.flatMap(part => part.type === 'text' ? [part.text] : []).join('')
-                  if (!text) return null
-                  return (
-                    <MessageScrollerItem key={message.id} messageId={message.id} scrollAnchor={message.role === 'user'}>
-                      <article className={message.role === 'user' ? 'ml-auto min-w-0 max-w-[90%] rounded-2xl bg-white/[0.06] px-5 py-4' : 'min-w-0 px-1'}>
-                        {message.role !== 'user' && (
-                          <p className="mb-2 text-xs font-medium text-zinc-500">Private AI</p>
-                        )}
-                        <MessageMarkdown text={text} />
-                      </article>
-                    </MessageScrollerItem>
-                  )
-                })}
-                {busy && (
-                  <MessageScrollerItem messageId="reply-progress" className="px-1">
-                    <ThoughtLine
-                      working={busy}
-                      label={waitingForText ? 'Working on your reply…' : 'Writing your reply…'}
-                      collapsible={false}
-                      fontSize={14}
-                      color="#a1a1aa"
-                      glyphColor="#b39dff"
-                    />
-                  </MessageScrollerItem>
-                )}
-              </MessageScrollerContent>
-            </MessageScrollerViewport>
-          </MessageScroller>
-        </MessageScrollerProvider>
-      )}
-
-      <footer className="mx-auto w-full max-w-3xl shrink-0 px-5 pt-3 pb-5 sm:px-8">
-        {modelsError && (
-          <div role="alert" className="mb-3 flex items-center justify-between gap-3 text-sm text-red-200">
-            <p>{modelsError}</p>
-            <button
-              type="button"
-              disabled={modelsLoading || busy}
-              onClick={() => setModelsRetry(value => value + 1)}
-              className="shrink-0 rounded-md px-2 py-1 underline underline-offset-4 disabled:opacity-40"
-            >Retry</button>
-          </div>
-        )}
-        {!inferenceConnected && (
-          <p role="status" className="mb-3 text-center text-sm text-amber-200">Chat is not connected yet. Add the Phala API key to get started.</p>
-        )}
-        {error && (
-          <div role="alert" className="mb-3 flex items-center justify-between gap-4 rounded-xl bg-red-400/10 px-4 py-3 text-sm text-red-200">
-            <p>{error.message || 'Unable to connect. Please retry.'}</p>
-            <button type="button" disabled={busy || !canSend} onClick={() => {
-              void regenerate({ body: requestOptions })
-            }} className="shrink-0 rounded-md px-2 py-1 font-medium underline underline-offset-4 disabled:opacity-40">Retry</button>
-          </div>
-        )}
-        <PromptBar
-          key={composerKey}
-          width={704}
-          background="#242129"
-          menuBackground="#302c36"
-          placeholder={modelsLoading ? 'Loading models…' : 'Ask anything…'}
-          sources={[]}
-          commands={[]}
-          models={composerModels}
-          selectedModel={selectedModel}
-          onModelChange={setSelectedModel}
-          efforts={supportsEffort ? EFFORTS : NO_EFFORTS}
-          selectedEffort={selectedEffort}
-          onEffortChange={setSelectedEffort}
-          busy={busy}
-          sendDisabled={!canSend}
-          onStop={() => { void stop() }}
-          onSend={(text, detail) => {
-            if (!text.trim() || busy || !canSend || !detail.model) return
-            void sendMessage({ text }, {
-              body: {
-                model: detail.model.key,
-                ...(supportsEffort && detail.effort ? { effort: detail.effort.toLowerCase() } : {}),
-              },
-            })
-          }}
-        />
-        <p className="mt-3 text-center text-xs text-zinc-500">Chats aren’t saved. Refreshing clears this conversation.</p>
-      </footer>
-    </main>
+    <Workspace
+      description={description}
+      inferenceConnected={inferenceConnected}
+      getAccessToken={getAccessToken}
+      account={account}
+    />
   )
 }
