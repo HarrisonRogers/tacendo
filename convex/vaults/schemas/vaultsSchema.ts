@@ -9,24 +9,26 @@ export const encryptedBlob = v.object({
   ct: v.bytes(),
 });
 
-export const passwordKdf = v.object({
-  name: v.literal("PBKDF2-SHA256"),
-  iterations: v.number(),
-  salt: v.bytes(),
+// A passkey's copy of the master key, wrapped under its PRF output.
+export const vaultPasskey = v.object({
+  credentialId: v.bytes(),
+  wrappedKey: encryptedBlob,
 });
 
 export function vaultsSchema() {
   return {
-    // One per user. Both wrapped keys hold the same master key; neither can be
-    // opened without the user's encryption password or recovery key.
+    // One per user. The recovery-wrapped key is written once at setup and
+    // never changes, so history stays recoverable if every passkey is lost.
     userVaults: defineTable({
       ownerId: v.id("users"),
-      // Incremented on every write so stale devices can't overwrite newer keys.
-      version: v.number(),
-      kdf: passwordKdf,
-      passwordWrappedKey: encryptedBlob,
       recoveryWrappedKey: encryptedBlob,
-      updatedAt: v.number(),
+    }).index("by_ownerId", ["ownerId"]),
+
+    // Each holds the same master key as the vault; none can be opened without
+    // the matching passkey.
+    vaultPasskeys: defineTable({
+      ownerId: v.id("users"),
+      ...vaultPasskey.fields,
     }).index("by_ownerId", ["ownerId"]),
   };
 }

@@ -20,6 +20,7 @@ import type * as lib_svix from "../lib/svix.js";
 import type * as lib_userRecords from "../lib/userRecords.js";
 import type * as privyWebhooks from "../privyWebhooks.js";
 import type * as users from "../users.js";
+import type * as vaults_lib_passkeys from "../vaults/lib/passkeys.js";
 import type * as vaults_mutations_vault from "../vaults/mutations/vault.js";
 import type * as vaults_queries_current from "../vaults/queries/current.js";
 import type * as vaults_schemas_vaultsSchema from "../vaults/schemas/vaultsSchema.js";
@@ -43,6 +44,7 @@ declare const fullApi: ApiFromModules<{
   "lib/userRecords": typeof lib_userRecords;
   privyWebhooks: typeof privyWebhooks;
   users: typeof users;
+  "vaults/lib/passkeys": typeof vaults_lib_passkeys;
   "vaults/mutations/vault": typeof vaults_mutations_vault;
   "vaults/queries/current": typeof vaults_queries_current;
   "vaults/schemas/vaultsSchema": typeof vaults_schemas_vaultsSchema;

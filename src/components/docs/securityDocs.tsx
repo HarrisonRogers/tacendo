@@ -293,10 +293,11 @@ export const docsGroups: DocsGroup[] = [
               in your browser first. Our database only stores ciphertext it can’t read.
             </p>
             <List>
-              <li>When you first open the workspace, you choose an <strong className="font-medium text-zinc-100">encryption password</strong>. It’s separate from your wallet and never leaves your browser.</li>
+              <li>When you first open the workspace, you create a <strong className="font-medium text-zinc-100">passkey</strong> for your chats. Your browser asks it for a secret (through the WebAuthn PRF extension) that never leaves your device. It’s separate from your wallet and isn’t used to sign in.</li>
               <li>Your browser creates a random key for your history and a separate key for each chat. Messages and titles are encrypted with AES-256-GCM, and each one is tied to your account, its chat and its position, so it can’t be moved or swapped without failing to decrypt.</li>
-              <li>Your history key is stored locked with your password (via PBKDF2 with 600,000 iterations) and, separately, with a <strong className="font-medium text-zinc-100">recovery key</strong> shown once during setup. Signing in with your wallet alone can’t unlock your chats.</li>
-              <li>If you lose both your password and your recovery key, we can’t recover your chats.</li>
+              <li>Your history key is stored locked with each of your passkeys and, separately, with a <strong className="font-medium text-zinc-100">recovery key</strong> shown once during setup. Signing in with your wallet alone can’t unlock your chats.</li>
+              <li>Your passkey provider (such as iCloud Keychain, Google Password Manager or a password manager) syncs it to your other devices. On a device without it, unlock with your recovery key and add a passkey there.</li>
+              <li>If you lose access to all your passkeys and your recovery key, we can’t recover your chats.</li>
               <li>Keys and decrypted chats are kept in memory only, never in your browser’s storage. Locking, signing out or closing the tab clears them.</li>
               <li>The model needs context, so each message you send includes the conversation so far. The server passes it to Phala, streams back the reply and keeps nothing. The saved copy is separate and encrypted.</li>
             </List>
@@ -330,7 +331,7 @@ export const docsGroups: DocsGroup[] = [
           <>
             <p>
               You sign in with a Solana wallet you already have, through Privy. We don’t create
-              wallets for you or ask for an email address. Your encryption password only
+              wallets for you or ask for an email address. Your chat passkey only
               unlocks your chats in your browser; it isn’t used to sign in.
             </p>
             <p>Your account record only holds what we need to confirm it’s you:</p>

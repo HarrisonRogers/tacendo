@@ -6,54 +6,52 @@ import { z } from 'zod'
 import { api } from '../../../convex/_generated/api'
 import {
   contexts,
-  derivePasswordKey,
+  derivePasskeyKey,
   deriveRecoveryKey,
   generateKey,
   generateRecoveryKey,
-  newPasswordKdf,
   parseRecoveryKey,
   unwrapKey,
   wrapKey,
   type EncryptedBlob,
-  type PasswordKdf,
 } from '../../lib/vaultCrypto'
+import { createPasskey, getPasskeySecret, PasskeyError, type PasskeySecret } from '../../lib/vaultPasskey'
+
+type StoredPasskey = { credentialId: ArrayBuffer, wrappedKey: EncryptedBlob }
 
 export type StoredVault = {
-  version: number
-  kdf: PasswordKdf
-  passwordWrappedKey: EncryptedBlob
   recoveryWrappedKey: EncryptedBlob
+  passkeys: StoredPasskey[]
 }
 
 type VaultFormProps = { userId: string, onUnlock: (masterKey: CryptoKey) => void }
 
 const MASTER_KEY_USAGES: KeyUsage[] = ['wrapKey', 'unwrapKey']
 
-const newPassword = z.string().min(12, 'Use at least 12 characters.').max(256)
-const matchingPasswords = <T extends { password: string, confirm: string }>(value: T) => value.password === value.confirm
-const passwordsMatch = { message: 'The passwords don’t match.', path: ['confirm'] }
-
-const setupForm = z.object({ password: newPassword, confirm: z.string() }).refine(matchingPasswords, passwordsMatch)
 const savedForm = z.object({ saved: z.boolean().refine(Boolean, 'Confirm you’ve saved your recovery key.') })
-const unlockForm = z.object({ password: z.string().min(1, 'Enter your encryption password.').max(256) })
 const recoverForm = z.object({
   recoveryKey: z.string().refine(value => parseRecoveryKey(value) !== null, 'Enter the 64-character recovery key.'),
-  password: newPassword,
-  confirm: z.string(),
-}).refine(matchingPasswords, passwordsMatch)
+})
 
 function errorMessage(error: unknown, fallback: string) {
+  if (error instanceof PasskeyError) return error.message
   return error instanceof ConvexError && typeof error.data === 'string' ? error.data : fallback
 }
 
-// Wraps the master key under a newly derived password key, and returns the
+function sameBytes(a: ArrayBuffer, b: ArrayBuffer) {
+  if (a.byteLength !== b.byteLength) return false
+  const x = new Uint8Array(a)
+  const y = new Uint8Array(b)
+  return x.every((byte, i) => byte === y[i])
+}
+
+// Wraps the master key under a passkey's PRF output, and returns the
 // non-extractable copy used while unlocked.
-async function wrapForPassword(userId: string, masterKey: CryptoKey, password: string) {
-  const kdf = newPasswordKdf()
-  const passwordKey = await derivePasswordKey(password, kdf)
-  const passwordWrappedKey = await wrapKey(masterKey, passwordKey, contexts.passwordWrap(userId))
-  const sessionKey = await unwrapKey(passwordWrappedKey, passwordKey, contexts.passwordWrap(userId), MASTER_KEY_USAGES)
-  return { kdf, passwordWrappedKey, sessionKey }
+async function wrapForPasskey(userId: string, masterKey: CryptoKey, secret: PasskeySecret) {
+  const passkeyKey = await derivePasskeyKey(secret.prfOutput)
+  const wrappedKey = await wrapKey(masterKey, passkeyKey, contexts.passkeyWrap(userId))
+  const sessionKey = await unwrapKey(wrappedKey, passkeyKey, contexts.passkeyWrap(userId), MASTER_KEY_USAGES)
+  return { passkey: { credentialId: secret.credentialId, wrappedKey }, sessionKey }
 }
 
 export function SetupVault({ userId, onUnlock }: VaultFormProps) {
@@ -62,22 +60,25 @@ export function SetupVault({ userId, onUnlock }: VaultFormProps) {
   const [pending, setPending] = useState<{
     recoveryKey: string
     sessionKey: CryptoKey
-    args: { kdf: PasswordKdf, passwordWrappedKey: EncryptedBlob, recoveryWrappedKey: EncryptedBlob }
+    args: { recoveryWrappedKey: EncryptedBlob, passkey: StoredPasskey }
   } | null>(null)
 
   const form = useForm({
-    defaultValues: { password: '', confirm: '' },
+    defaultValues: {},
     validators: {
-      onSubmit: setupForm,
-      onSubmitAsync: async ({ value }) => {
+      onSubmitAsync: async () => {
         try {
+          const secret = await createPasskey(userId)
+          // The master key is created here, once per user, in this browser:
+          // 256 random bits from the OS's secure random generator. It's only
+          // ever uploaded wrapped (below), never in readable form.
           const masterKey = await generateKey(MASTER_KEY_USAGES)
           const recovery = generateRecoveryKey()
           const recoveryWrappedKey = await wrapKey(masterKey, await deriveRecoveryKey(recovery.bytes), contexts.recoveryWrap(userId))
-          const { kdf, passwordWrappedKey, sessionKey } = await wrapForPassword(userId, masterKey, value.password)
-          setPending({ recoveryKey: recovery.text, sessionKey, args: { kdf, passwordWrappedKey, recoveryWrappedKey } })
-        } catch {
-          return 'Unable to set up encryption in this browser.'
+          const { passkey, sessionKey } = await wrapForPasskey(userId, masterKey, secret)
+          setPending({ recoveryKey: recovery.text, sessionKey, args: { recoveryWrappedKey, passkey } })
+        } catch (error) {
+          return errorMessage(error, 'Unable to set up encryption in this browser.')
         }
       },
     },
@@ -98,19 +99,13 @@ export function SetupVault({ userId, onUnlock }: VaultFormProps) {
   return (
     <VaultScreen
       title="Protect your chat history"
-      description="Your chats are encrypted in this browser before they’re saved. Choose an encryption password to unlock them on any device. It’s separate from your wallet and we can’t reset it."
+      description="Your chats are encrypted in this browser before they’re saved. Create a passkey to unlock them with Face ID, Touch ID or your device PIN on any device that has it. It’s separate from your wallet, and we can’t reset it."
       onSubmit={() => form.handleSubmit()}
     >
-      <form.Field name="password">
-        {field => <PasswordField field={field} label="Encryption password" autoComplete="new-password" autoFocus />}
-      </form.Field>
-      <form.Field name="confirm">
-        {field => <PasswordField field={field} label="Confirm password" autoComplete="new-password" />}
-      </form.Field>
       <form.Subscribe selector={state => [state.isSubmitting, state.errors] as const}>
         {([isSubmitting, errors]) => (
           <SubmitRow error={errors.find(e => typeof e === 'string')} disabled={isSubmitting}>
-            {isSubmitting ? 'Generating keys…' : 'Continue'}
+            {isSubmitting ? 'Waiting for passkey…' : 'Create passkey'}
           </SubmitRow>
         )}
       </form.Subscribe>
@@ -137,7 +132,7 @@ function SaveRecoveryKey({ recoveryKey, onSaved }: { recoveryKey: string, onSave
   return (
     <VaultScreen
       title="Save your recovery key"
-      description="If you forget your encryption password, this key is the only way to recover your chats. Store it somewhere safe, like a password manager. It won’t be shown again."
+      description="If you lose access to your passkey, or use a device that doesn’t have it, this key is the only way to unlock your chats. Store it somewhere safe, like a password manager. It won’t be shown again."
       onSubmit={() => form.handleSubmit()}
     >
       <p className="mt-6 rounded-lg border border-white/10 bg-[#242129] px-3 py-3 font-mono text-sm break-all text-zinc-100 select-all">{recoveryKey}</p>
@@ -177,72 +172,124 @@ function SaveRecoveryKey({ recoveryKey, onSaved }: { recoveryKey: string, onSave
 export function UnlockVault({ userId, vault, onUnlock }: VaultFormProps & { vault: StoredVault }) {
   const [recovering, setRecovering] = useState(false)
   const form = useForm({
-    defaultValues: { password: '' },
+    defaultValues: {},
     validators: {
-      onSubmit: unlockForm,
-      onSubmitAsync: async ({ value }) => {
+      onSubmitAsync: async () => {
+        let secret: PasskeySecret
+        try {
+          secret = await getPasskeySecret(vault.passkeys.map(passkey => passkey.credentialId))
+        } catch (error) {
+          return errorMessage(error, 'Unable to use your passkey.')
+        }
+        const stored = vault.passkeys.find(passkey => sameBytes(passkey.credentialId, secret.credentialId))
         let masterKey: CryptoKey
         try {
-          const passwordKey = await derivePasswordKey(value.password, vault.kdf)
-          masterKey = await unwrapKey(vault.passwordWrappedKey, passwordKey, contexts.passwordWrap(userId), MASTER_KEY_USAGES)
+          if (!stored) throw new Error('Unknown passkey.')
+          masterKey = await unwrapKey(stored.wrappedKey, await derivePasskeyKey(secret.prfOutput), contexts.passkeyWrap(userId), MASTER_KEY_USAGES)
         } catch {
-          return 'Incorrect encryption password.'
+          return 'That passkey can’t unlock your chats. Use your recovery key instead.'
         }
         onUnlock(masterKey)
       },
     },
   })
 
-  if (recovering) {
-    return <RecoverVault userId={userId} vault={vault} onUnlock={onUnlock} onCancel={() => setRecovering(false)} />
+  if (recovering || vault.passkeys.length === 0) {
+    return (
+      <RecoverVault
+        userId={userId}
+        vault={vault}
+        onUnlock={onUnlock}
+        onCancel={vault.passkeys.length > 0 ? () => setRecovering(false) : undefined}
+      />
+    )
   }
 
   return (
     <VaultScreen
       title="Unlock your chats"
-      description="Enter your encryption password. Your chats are decrypted in this browser and stay locked on our servers."
+      description="Use your passkey. Your chats are decrypted in this browser and stay locked on our servers."
       onSubmit={() => form.handleSubmit()}
     >
-      <form.Field name="password">
-        {field => <PasswordField field={field} label="Encryption password" autoComplete="current-password" autoFocus />}
-      </form.Field>
       <form.Subscribe selector={state => [state.isSubmitting, state.errors] as const}>
         {([isSubmitting, errors]) => (
           <SubmitRow error={errors.find(e => typeof e === 'string')} disabled={isSubmitting}>
-            {isSubmitting ? 'Unlocking…' : 'Unlock'}
+            {isSubmitting ? 'Waiting for passkey…' : 'Unlock with passkey'}
           </SubmitRow>
         )}
       </form.Subscribe>
-      <button type="button" onClick={() => setRecovering(true)} className="mt-4 w-full text-center text-xs text-zinc-400 underline underline-offset-4 hover:text-zinc-200">
-        Forgot your password? Use your recovery key
-      </button>
+      <LinkButton onClick={() => setRecovering(true)}>
+        Don’t have your passkey here? Use your recovery key
+      </LinkButton>
     </VaultScreen>
   )
 }
 
-// Unwraps the same master key with the recovery key and rewraps it under a new
-// password, so existing history stays readable.
-function RecoverVault({ userId, vault, onUnlock, onCancel }: VaultFormProps & { vault: StoredVault, onCancel: () => void }) {
-  const setPassword = useMutation(api.vaults.mutations.vault.setPassword)
+// Unwraps the master key with the recovery key, then offers to add a passkey
+// for this device so it doesn't need the recovery key next time.
+function RecoverVault({ userId, vault, onUnlock, onCancel }: VaultFormProps & { vault: StoredVault, onCancel?: () => void }) {
+  const [recovered, setRecovered] = useState<{ masterKey: CryptoKey, sessionKey: CryptoKey } | null>(null)
   const form = useForm({
-    defaultValues: { recoveryKey: '', password: '', confirm: '' },
+    defaultValues: { recoveryKey: '' },
     validators: {
       onSubmit: recoverForm,
       onSubmitAsync: async ({ value }) => {
-        let masterKey: CryptoKey
         try {
           const recoveryKey = await deriveRecoveryKey(parseRecoveryKey(value.recoveryKey)!)
-          // Extractable only for this rewrap; the session uses a non-extractable copy.
-          masterKey = await unwrapKey(vault.recoveryWrappedKey, recoveryKey, contexts.recoveryWrap(userId), MASTER_KEY_USAGES, true)
+          const unwrap = (extractable: boolean) =>
+            unwrapKey(vault.recoveryWrappedKey, recoveryKey, contexts.recoveryWrap(userId), MASTER_KEY_USAGES, extractable)
+          // Extractable only so a new passkey can wrap it; the session uses a
+          // non-extractable copy.
+          setRecovered({ masterKey: await unwrap(true), sessionKey: await unwrap(false) })
         } catch {
           return 'That recovery key doesn’t match this account.'
         }
+      },
+    },
+  })
+
+  if (recovered) {
+    return <AddPasskey userId={userId} vault={vault} {...recovered} onUnlock={onUnlock} />
+  }
+
+  return (
+    <VaultScreen
+      title="Recover your chats"
+      description="Enter the recovery key you saved when you set up encryption."
+      onSubmit={() => form.handleSubmit()}
+    >
+      <form.Field name="recoveryKey">
+        {field => <PasswordField field={field} label="Recovery key" autoComplete="off" autoFocus />}
+      </form.Field>
+      <form.Subscribe selector={state => [state.isSubmitting, state.errors] as const}>
+        {([isSubmitting, errors]) => (
+          <SubmitRow error={errors.find(e => typeof e === 'string')} disabled={isSubmitting}>
+            {isSubmitting ? 'Checking…' : 'Continue'}
+          </SubmitRow>
+        )}
+      </form.Subscribe>
+      {onCancel && <LinkButton onClick={onCancel}>Back to passkey unlock</LinkButton>}
+    </VaultScreen>
+  )
+}
+
+function AddPasskey({ userId, vault, masterKey, sessionKey, onUnlock }: VaultFormProps & {
+  vault: StoredVault
+  masterKey: CryptoKey
+  sessionKey: CryptoKey
+}) {
+  const addPasskey = useMutation(api.vaults.mutations.vault.addPasskey)
+  const form = useForm({
+    defaultValues: {},
+    validators: {
+      onSubmitAsync: async () => {
         try {
-          const { kdf, passwordWrappedKey, sessionKey } = await wrapForPassword(userId, masterKey, value.password)
-          await setPassword({ expectedVersion: vault.version, kdf, passwordWrappedKey })
+          const secret = await createPasskey(userId, vault.passkeys.map(passkey => passkey.credentialId))
+          const { passkey } = await wrapForPasskey(userId, masterKey, secret)
+          await addPasskey(passkey)
           onUnlock(sessionKey)
         } catch (error) {
-          return errorMessage(error, 'Unable to set your new password. Please retry.')
+          return errorMessage(error, 'Unable to add a passkey. You can skip this for now.')
         }
       },
     },
@@ -250,29 +297,18 @@ function RecoverVault({ userId, vault, onUnlock, onCancel }: VaultFormProps & { 
 
   return (
     <VaultScreen
-      title="Recover your chats"
-      description="Enter your recovery key and choose a new encryption password. Your existing chats stay readable."
+      title="Add a passkey for this device"
+      description="Next time, unlock with Face ID, Touch ID or your device PIN instead of your recovery key. Your existing chats stay readable."
       onSubmit={() => form.handleSubmit()}
     >
-      <form.Field name="recoveryKey">
-        {field => <PasswordField field={field} label="Recovery key" autoComplete="off" autoFocus />}
-      </form.Field>
-      <form.Field name="password">
-        {field => <PasswordField field={field} label="New encryption password" autoComplete="new-password" />}
-      </form.Field>
-      <form.Field name="confirm">
-        {field => <PasswordField field={field} label="Confirm new password" autoComplete="new-password" />}
-      </form.Field>
       <form.Subscribe selector={state => [state.isSubmitting, state.errors] as const}>
         {([isSubmitting, errors]) => (
           <SubmitRow error={errors.find(e => typeof e === 'string')} disabled={isSubmitting}>
-            {isSubmitting ? 'Recovering…' : 'Recover and unlock'}
+            {isSubmitting ? 'Waiting for passkey…' : 'Add passkey'}
           </SubmitRow>
         )}
       </form.Subscribe>
-      <button type="button" onClick={onCancel} className="mt-4 w-full text-center text-xs text-zinc-400 underline underline-offset-4 hover:text-zinc-200">
-        Back to password unlock
-      </button>
+      <LinkButton onClick={() => onUnlock(sessionKey)}>Not now</LinkButton>
     </VaultScreen>
   )
 }
@@ -343,5 +379,13 @@ function SubmitRow({ error, disabled, children }: { error?: unknown, disabled: b
         className="mt-6 h-10 w-full rounded-full border border-white/15 bg-white/10 text-sm font-medium hover:bg-white/20 disabled:opacity-40"
       >{children}</button>
     </>
+  )
+}
+
+function LinkButton({ onClick, children }: { onClick: () => void, children: ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} className="mt-4 w-full text-center text-xs text-zinc-400 underline underline-offset-4 hover:text-zinc-200">
+      {children}
+    </button>
   )
 }
