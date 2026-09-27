@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type SubmitEvent } from 'react'
 import { createFileRoute, notFound, useNavigate } from '@tanstack/react-router'
 import Workspace from '../components/chat/workspace'
 import type { WorkspaceAccount } from '../components/sidebar/sidebarAccount'
@@ -53,7 +53,7 @@ function PreviewUnlock({ code, onUnlock }: { code: string, onUnlock: (info: Work
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
+  const submit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault()
     setPending(true)
     setError(null)
