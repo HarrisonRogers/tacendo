@@ -30,7 +30,7 @@ const EFFORTS = ['Low', 'Medium', 'High']
 const NO_EFFORTS: string[] = []
 
 // Without history (preview mode), chats live only in memory.
-const NO_HISTORY: ChatSection[] = [{ id: 'none', label: 'Previous chats', chats: [], emptyText: 'No previous chats yet.' }]
+const NO_HISTORY: ChatSection[] = [{ id: 'none', label: 'Recent', chats: [], emptyText: 'No recent chats yet.', receivesNewChats: true }]
 
 type WorkspaceProps = {
   description: string

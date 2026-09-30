@@ -41,7 +41,7 @@ export function useEncryptedHistory(): ChatHistory {
   const { userId, masterKey, trackSaves } = useVault()
   const convex = useConvex()
   const saveMessage = useMutation(api.chats.mutations.save.saveMessage)
-  const { results, status, loadMore } = usePaginatedQuery(api.chats.queries.list.chats, {}, { initialNumItems: 30 })
+  const { results, status, loadMore } = usePaginatedQuery(api.chats.queries.list.chats, {}, { initialNumItems: 10 })
   const [titles, setTitles] = useState(new Map<string, string | null>())
 
   const aliveRef = useRef(true)
@@ -197,7 +197,7 @@ export function useEncryptedHistory(): ChatHistory {
 
   return useMemo(() => ({
     chats,
-    loadMore: status === 'CanLoadMore' ? () => loadMore(30) : undefined,
+    loadMore: status === 'CanLoadMore' ? () => loadMore(10) : undefined,
     load,
     sync,
   }), [chats, status, loadMore, load, sync])

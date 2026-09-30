@@ -37,23 +37,23 @@ export function useWorkspaceHistory(
   const sections = useMemo<ChatSection[]>(() => {
     const deviceSection: ChatSection = {
       id: 'device',
-      label: 'Previous chats',
+      label: 'Recent',
       chats: device.chats,
-      emptyText: 'No previous chats yet.',
+      emptyText: 'No recent chats yet.',
     }
     if (synced) {
       return [
-        { id: 'synced', label: 'Synced', chats: synced.chats, emptyText: 'New chats will sync to your devices.', onLoadMore: synced.loadMore },
+        { id: 'synced', label: 'Synced', chats: synced.chats, emptyText: 'New chats will sync to your devices.', onLoadMore: synced.loadMore, receivesNewChats: true },
         { ...deviceSection, label: 'On this device', emptyText: 'No chats saved only on this device.' },
       ]
     }
     if (onUnlockSynced) {
       return [
         { id: 'synced', label: 'Synced', chats: [], emptyText: 'Synced chats are locked.', action: { label: 'Unlock synced chats', onClick: onUnlockSynced } },
-        { ...deviceSection, label: 'On this device' },
+        { ...deviceSection, label: 'On this device', receivesNewChats: true },
       ]
     }
-    return [deviceSection]
+    return [{ ...deviceSection, receivesNewChats: true }]
   }, [device.chats, synced, onUnlockSynced])
 
   return useMemo(() => ({ sections, isSynced, load, sync }), [sections, isSynced, load, sync])
