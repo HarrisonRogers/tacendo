@@ -2,10 +2,10 @@ const PRIVY_API_URL = "https://api.privy.io/v1";
 
 export type PrivyProfile =
   | { found: false }
-  | { found: true; solanaWallets: string[] };
+  | { found: true; solanaWallets: string[]; ethereumWallets: string[] };
 
-// External (non-embedded) Solana wallets linked to a Privy user profile.
-function externalSolanaWallets(profile: unknown): string[] {
+// External (non-embedded) wallets of one chain linked to a Privy user profile.
+function externalWallets(profile: unknown, chainType: "solana" | "ethereum"): string[] {
   if (!profile || typeof profile !== "object") return [];
   const accounts = (profile as { linked_accounts?: unknown }).linked_accounts;
   if (!Array.isArray(accounts)) return [];
@@ -16,7 +16,7 @@ function externalSolanaWallets(profile: unknown): string[] {
     const embedded =
       wallet_client_type === "privy" || connector_type === "embedded";
     return type === "wallet" &&
-      chain_type === "solana" &&
+      chain_type === chainType &&
       typeof address === "string" &&
       !embedded
       ? [address]
@@ -46,7 +46,13 @@ export async function fetchPrivyProfile(privyUserId: string): Promise<PrivyProfi
   if (!response.ok) {
     throw new Error(`Privy user lookup failed (${response.status}).`);
   }
-  return { found: true, solanaWallets: externalSolanaWallets(await response.json()) };
+  const profile: unknown = await response.json();
+  return {
+    found: true,
+    solanaWallets: externalWallets(profile, "solana"),
+    // Linked for billing only; sign-in stays Solana-only.
+    ethereumWallets: externalWallets(profile, "ethereum"),
+  };
 }
 
 // The single wallet an account may use, or null if it has none or several.

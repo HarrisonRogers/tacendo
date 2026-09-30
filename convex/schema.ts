@@ -1,5 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
+import { billingSchema } from "./billing/schemas/billingSchema";
 import { chatsSchema } from "./chats/schemas/chatsSchema";
 import { usersSchema } from "./users/schemas/usersSchema";
 import { vaultsSchema } from "./vaults/schemas/vaultsSchema";
@@ -15,4 +16,5 @@ export default defineSchema({
 
   ...vaultsSchema(),
   ...chatsSchema(),
+  ...billingSchema(),
 });
