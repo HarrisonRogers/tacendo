@@ -25,6 +25,7 @@ export type ChatHistory = {
   // Saves every unsaved message, then the last one, which makes it the end of
   // the saved conversation (replacing a regenerated reply).
   sync: (chatId: string, messages: UIMessage[]) => Promise<void>
+  remove: (chatId: string) => Promise<void>
 }
 
 const CHAT_KEY_USAGES: KeyUsage[] = ['encrypt', 'decrypt']
@@ -41,6 +42,7 @@ export function useEncryptedHistory(): ChatHistory {
   const { userId, masterKey, trackSaves } = useVault()
   const convex = useConvex()
   const saveMessage = useMutation(api.chats.mutations.save.saveMessage)
+  const deleteChat = useMutation(api.chats.mutations.remove.deleteChat)
   const { results, status, loadMore } = usePaginatedQuery(api.chats.queries.list.chats, {}, { initialNumItems: 10 })
   const [titles, setTitles] = useState(new Map<string, string | null>())
 
@@ -195,10 +197,27 @@ export function useEncryptedHistory(): ChatHistory {
     return run
   }, [createChat, saveOne, assertAlive])
 
+  const remove = useCallback((chatId: string) => {
+    // Queued after any save still in progress, which would otherwise bring the
+    // chat back.
+    const run = queueRef.current.catch(() => {}).then(async () => {
+      assertAlive()
+      await deleteChat({ chatId })
+      keysRef.current.delete(chatId)
+      newChatsRef.current.delete(chatId)
+      for (const saved of savedRef.current) {
+        if (saved.startsWith(`${chatId}:`)) savedRef.current.delete(saved)
+      }
+    })
+    queueRef.current = run
+    return run
+  }, [deleteChat, assertAlive])
+
   return useMemo(() => ({
     chats,
     loadMore: status === 'CanLoadMore' ? () => loadMore(10) : undefined,
     load,
     sync,
-  }), [chats, status, loadMore, load, sync])
+    remove,
+  }), [chats, status, loadMore, load, sync, remove])
 }

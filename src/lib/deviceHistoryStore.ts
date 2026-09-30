@@ -121,6 +121,15 @@ export async function writeDeviceChat(chat: DeviceChatRecord, messages: DeviceMe
   await committed(tx)
 }
 
+// Deletes a chat and all its messages in one transaction.
+export async function deleteDeviceChat(userId: string, chatId: string) {
+  const db = await openDb()
+  const tx = db.transaction(['chats', 'messages'], 'readwrite')
+  tx.objectStore('chats').delete([userId, chatId])
+  tx.objectStore('messages').delete(IDBKeyRange.bound([userId, chatId, 0], [userId, chatId, Infinity]))
+  await committed(tx)
+}
+
 // Asks the browser not to evict this site's storage when space runs low. Best
 // effort: browsers may decline, and Safari may still delete it after seven
 // days without a visit unless the site is added to the Home Screen.

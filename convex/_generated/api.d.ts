@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as chats_mutations_remove from "../chats/mutations/remove.js";
 import type * as chats_mutations_save from "../chats/mutations/save.js";
 import type * as chats_queries_list from "../chats/queries/list.js";
 import type * as chats_schemas_chatsSchema from "../chats/schemas/chatsSchema.js";
@@ -37,6 +38,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  "chats/mutations/remove": typeof chats_mutations_remove;
   "chats/mutations/save": typeof chats_mutations_save;
   "chats/queries/list": typeof chats_queries_list;
   "chats/schemas/chatsSchema": typeof chats_schemas_chatsSchema;

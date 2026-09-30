@@ -11,6 +11,7 @@ export type WorkspaceHistory = {
   isSynced: (chatId: string | null) => boolean
   load: (chatId: string) => Promise<UIMessage[]>
   sync: (chatId: string, messages: UIMessage[]) => Promise<void>
+  remove: (chatId: string) => Promise<void>
 }
 
 // Combines chats on this device with synced chats when they're unlocked. New
@@ -34,6 +35,10 @@ export function useWorkspaceHistory(
     return isSynced(chatId) ? synced!.sync(chatId, messages) : device.sync(chatId, messages)
   }, [device, synced, isSynced])
 
+  const remove = useCallback((chatId: string) => {
+    return device.has(chatId) || !synced ? device.remove(chatId) : synced.remove(chatId)
+  }, [device, synced])
+
   const sections = useMemo<ChatSection[]>(() => {
     const deviceSection: ChatSection = {
       id: 'device',
@@ -56,5 +61,5 @@ export function useWorkspaceHistory(
     return [{ ...deviceSection, receivesNewChats: true }]
   }, [device.chats, synced, onUnlockSynced])
 
-  return useMemo(() => ({ sections, isSynced, load, sync }), [sections, isSynced, load, sync])
+  return useMemo(() => ({ sections, isSynced, load, sync, remove }), [sections, isSynced, load, sync, remove])
 }

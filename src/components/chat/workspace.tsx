@@ -215,6 +215,16 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
     }
   }
 
+  const deleteChat = async (chatId: string) => {
+    if (busy || !history) return
+    try {
+      await history.remove(chatId)
+      if (chatId === chatIdRef.current) newChat()
+    } catch {
+      setHistoryError('This chat couldn’t be deleted. Please retry.')
+    }
+  }
+
   return (
     <SidebarProvider ref={pageRef} inert={exiting} aria-busy={exiting} className="chat-enter h-dvh bg-background text-foreground">
       <ChatSidebar
@@ -225,6 +235,7 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
         chatsDisabled={busy}
         onNewChat={newChat}
         onSelectChat={chatId => { void selectChat(chatId) }}
+        onDeleteChat={history ? chatId => { void deleteChat(chatId) } : undefined}
       />
       <SidebarInset className="h-dvh min-w-0 overflow-hidden bg-background">
         <WorkspaceHeader />

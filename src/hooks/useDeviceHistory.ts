@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { UIMessage } from 'ai'
 import type { ChatSummary } from '../components/sidebar/chatSidebar'
 import {
+  deleteDeviceChat,
   deviceKey,
   listDeviceChats,
   readDeviceMessages,
@@ -17,6 +18,7 @@ export type DeviceHistory = {
   has: (chatId: string) => boolean
   load: (chatId: string) => Promise<UIMessage[]>
   sync: (chatId: string, messages: UIMessage[]) => Promise<void>
+  remove: (chatId: string) => Promise<void>
 }
 
 // Chats saved only in this browser; see src/lib/deviceHistoryStore.ts.
@@ -98,5 +100,17 @@ export function useDeviceHistory(userId: string): DeviceHistory {
     return run
   }, [userId])
 
-  return useMemo(() => ({ chats, has, load, sync }), [chats, has, load, sync])
+  const remove = useCallback((chatId: string) => {
+    // Queued after any save still in progress, which would otherwise bring the
+    // chat back.
+    const run = queueRef.current.catch(() => {}).then(async () => {
+      await deleteDeviceChat(userId, chatId)
+      idsRef.current.delete(chatId)
+      setChats(current => current.filter(chat => chat.id !== chatId))
+    })
+    queueRef.current = run
+    return run
+  }, [userId])
+
+  return useMemo(() => ({ chats, has, load, sync, remove }), [chats, has, load, sync, remove])
 }
