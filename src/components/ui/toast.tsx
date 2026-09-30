@@ -204,8 +204,7 @@ function Toaster({
     <ToastProvider toastManager={toastManager} {...props}>
       {children}
       <ToastPortal>
-        {/* The app is dark-only and doesn't set `.dark` on the page. */}
-        <ToastViewport className="dark">
+        <ToastViewport>
           <ToastList />
         </ToastViewport>
       </ToastPortal>

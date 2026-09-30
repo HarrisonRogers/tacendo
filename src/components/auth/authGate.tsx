@@ -22,7 +22,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   )
 }
 
-const buttonClass = 'mt-8 rounded-full border border-white/15 bg-white/10 px-6 py-3 text-sm font-medium hover:bg-white/20'
+const buttonClass = 'mt-8 rounded-full border border-input bg-foreground/10 px-6 py-3 text-sm font-medium hover:bg-foreground/20'
 
 type SyncState = { status: 'syncing' | 'ready' } | { status: 'error', message: string }
 
@@ -131,11 +131,16 @@ function LoadingScreen({ show }: { show: boolean }) {
       ref={ref}
       aria-hidden={!show}
       inert={!show}
-      className="fixed inset-0 z-50 grid place-items-center bg-[#120f17] data-[leaving]:pointer-events-none"
+      className="fixed inset-0 z-50 grid place-items-center bg-background data-[leaving]:pointer-events-none"
       data-leaving={show ? undefined : ''}
     >
       <p role="status" aria-label="Loading Private AI" className="loading-enter font-heading text-4xl font-medium tracking-tight sm:text-5xl">
-        <ShinyText text="Private AI" speed={2} color="#6b6574" shineColor="#ffffff" />
+        <ShinyText
+          text="Private AI"
+          speed={2}
+          color="color-mix(in oklab, var(--foreground) 40%, var(--background))"
+          shineColor="var(--foreground)"
+        />
       </p>
     </main>
   )
@@ -143,12 +148,12 @@ function LoadingScreen({ show }: { show: boolean }) {
 
 function GateScreen({ message, children }: { message: string, children?: ReactNode }) {
   return (
-    <main className="flex h-dvh flex-col bg-[#120f17] text-zinc-100">
-      <header className="flex shrink-0 items-center border-b border-white/5 px-5 py-4 sm:px-8">
+    <main className="flex h-dvh flex-col bg-background text-foreground">
+      <header className="flex shrink-0 items-center border-b border-border/50 px-5 py-4 sm:px-8">
         <Link to="/" className="font-heading text-lg font-medium tracking-tight">Private AI</Link>
       </header>
       <div className="mx-auto flex max-w-md flex-1 flex-col items-center justify-center px-6 text-center">
-        <p role="status" className="text-zinc-400">{message}</p>
+        <p role="status" className="text-muted-foreground">{message}</p>
         {children}
       </div>
     </main>

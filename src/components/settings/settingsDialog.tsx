@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import DefaultModelForm from './defaultModelForm'
+import ThemeTabs from './themeTabs'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog'
 import { getPhalaModels } from '../../functions/models'
 
@@ -13,11 +14,16 @@ type SettingsDialogProps = {
 export default function SettingsDialog({ open, onOpenChange, savedModel }: SettingsDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="dark max-h-[calc(100dvh-2rem)] overflow-y-auto bg-[#1a1720] text-zinc-100 ring-white/10 sm:max-w-md">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
         <div>
-          <DialogTitle className="pr-8 text-xl tracking-tight text-zinc-100">Settings</DialogTitle>
-          <DialogDescription className="mt-2 text-zinc-400">Preferences saved to your account.</DialogDescription>
+          <DialogTitle className="pr-8 text-xl tracking-tight">Settings</DialogTitle>
+          <DialogDescription className="mt-2 text-muted-foreground">Your preferences for Private AI.</DialogDescription>
         </div>
+        <section aria-labelledby="theme-heading">
+          <h3 id="theme-heading" className="text-sm font-medium text-foreground/90">Theme</h3>
+          <p className="mt-1 text-sm text-muted-foreground">Saved on this device.</p>
+          <ThemeTabs labelledBy="theme-heading" />
+        </section>
         <DefaultModelSection savedModel={savedModel} />
       </DialogContent>
     </Dialog>
@@ -45,14 +51,14 @@ function DefaultModelSection({ savedModel }: { savedModel: string | null }) {
 
   return (
     <section aria-labelledby="default-model-heading">
-      <h3 id="default-model-heading" className="text-sm font-medium text-zinc-200">Default model</h3>
-      <p className="mt-1 text-sm text-zinc-400">
-        Selected for new sessions. You can still switch models for any chat in the composer.
+      <h3 id="default-model-heading" className="text-sm font-medium text-foreground/90">Default model</h3>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Saved to your account and selected for new sessions. You can still switch models for any chat in the composer.
       </p>
       {!catalog ? (
-        <div className="mt-6 h-10 animate-pulse rounded-lg bg-white/[0.06]" aria-busy />
+        <div className="mt-6 h-10 animate-pulse rounded-lg bg-accent" aria-busy />
       ) : catalog.error ? (
-        <div role="alert" className="mt-6 flex items-center justify-between gap-3 text-sm text-red-200">
+        <div role="alert" className="mt-6 flex items-center justify-between gap-3 text-sm text-red-700 dark:text-red-200">
           <p>{catalog.error}</p>
           <button
             type="button"

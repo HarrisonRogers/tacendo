@@ -141,22 +141,22 @@ function SaveRecoveryKey({ recoveryKey, onSaved }: { recoveryKey: string, onSave
       description="If you lose access to your passkey, or use a device that doesn’t have it, this key is the only way to unlock your chats. Store it somewhere safe, like a password manager. It won’t be shown again."
       onSubmit={() => form.handleSubmit()}
     >
-      <p className="mt-6 rounded-lg border border-white/10 bg-[#242129] px-3 py-3 font-mono text-sm break-all text-zinc-100 select-all">{recoveryKey}</p>
+      <p className="mt-6 rounded-lg border border-border bg-secondary px-3 py-3 font-mono text-sm break-all text-foreground select-all">{recoveryKey}</p>
       <button
         type="button"
-        className="mt-2 text-xs text-zinc-400 underline underline-offset-4 hover:text-zinc-200"
+        className="mt-2 text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground/90"
         onClick={() => { void navigator.clipboard.writeText(recoveryKey).then(() => setCopied(true)).catch(() => {}) }}
       >{copied ? 'Copied' : 'Copy recovery key'}</button>
       <form.Field name="saved">
         {field => (
           <>
-            <label className="mt-6 flex items-center gap-3 text-sm text-zinc-300">
+            <label className="mt-6 flex items-center gap-3 text-sm text-foreground/80">
               <input
                 type="checkbox"
                 name={field.name}
                 checked={field.state.value}
                 onChange={event => field.handleChange(event.target.checked)}
-                className="size-4 accent-[#b39dff]"
+                className="size-4 accent-brand"
               />
               I’ve saved my recovery key
             </label>
@@ -349,20 +349,20 @@ export function VaultScreen({ title, description, onSubmit, children }: {
     >
       {inDialog ? (
         <>
-          <DialogTitle className="pr-8 text-xl tracking-tight text-zinc-100">{title}</DialogTitle>
-          <DialogDescription className="mt-2 text-zinc-400">{description}</DialogDescription>
+          <DialogTitle className="pr-8 text-xl tracking-tight text-foreground">{title}</DialogTitle>
+          <DialogDescription className="mt-2 text-muted-foreground">{description}</DialogDescription>
         </>
       ) : (
         <>
           <h1 className="font-heading text-2xl font-medium tracking-tight">{title}</h1>
-          <p className="mt-2 text-sm text-zinc-400">{description}</p>
+          <p className="mt-2 text-sm text-muted-foreground">{description}</p>
         </>
       )}
       {children}
     </form>
   )
   if (inDialog) return form
-  return <main className="grid min-h-dvh place-items-center bg-[#120f17] px-6 py-12 text-zinc-100">{form}</main>
+  return <main className="grid min-h-dvh place-items-center bg-background px-6 py-12 text-foreground">{form}</main>
 }
 
 function PasswordField({ field, label, autoComplete, autoFocus }: {
@@ -373,7 +373,7 @@ function PasswordField({ field, label, autoComplete, autoFocus }: {
 }) {
   return (
     <>
-      <label htmlFor={field.name} className="mt-6 block text-xs font-medium text-zinc-500">{label}</label>
+      <label htmlFor={field.name} className="mt-6 block text-xs font-medium text-muted-foreground/75">{label}</label>
       <input
         id={field.name}
         name={field.name}
@@ -384,7 +384,7 @@ function PasswordField({ field, label, autoComplete, autoFocus }: {
         value={field.state.value}
         onBlur={field.handleBlur}
         onChange={event => field.handleChange(event.target.value)}
-        className="mt-2 h-10 w-full rounded-lg border border-white/10 bg-[#242129] px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-white/30"
+        className="mt-2 h-10 w-full rounded-lg border border-border bg-secondary px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
       />
       <FieldError field={field} />
     </>
@@ -394,17 +394,17 @@ function PasswordField({ field, label, autoComplete, autoFocus }: {
 function FieldError({ field }: { field: AnyFieldApi }) {
   const error: unknown = field.state.meta.errors[0]
   const message = typeof error === 'string' ? error : (error as { message?: string } | undefined)?.message
-  return message ? <p role="alert" className="mt-2 text-sm text-red-200">{message}</p> : null
+  return message ? <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-200">{message}</p> : null
 }
 
 function SubmitRow({ error, disabled, children }: { error?: unknown, disabled: boolean, children: ReactNode }) {
   return (
     <>
-      {typeof error === 'string' && <p role="alert" className="mt-4 text-sm text-red-200">{error}</p>}
+      {typeof error === 'string' && <p role="alert" className="mt-4 text-sm text-red-700 dark:text-red-200">{error}</p>}
       <button
         type="submit"
         disabled={disabled}
-        className="mt-6 h-10 w-full rounded-full border border-white/15 bg-white/10 text-sm font-medium hover:bg-white/20 disabled:opacity-40"
+        className="mt-6 h-10 w-full rounded-full border border-input bg-foreground/10 text-sm font-medium hover:bg-foreground/20 disabled:opacity-40"
       >{children}</button>
     </>
   )
@@ -412,7 +412,7 @@ function SubmitRow({ error, disabled, children }: { error?: unknown, disabled: b
 
 function LinkButton({ onClick, disabled, children }: { onClick: () => void, disabled?: boolean, children: ReactNode }) {
   return (
-    <button type="button" onClick={onClick} disabled={disabled} className="mt-4 w-full text-center text-xs text-zinc-400 underline underline-offset-4 hover:text-zinc-200 disabled:opacity-40">
+    <button type="button" onClick={onClick} disabled={disabled} className="mt-4 w-full text-center text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground/90 disabled:opacity-40">
       {children}
     </button>
   )

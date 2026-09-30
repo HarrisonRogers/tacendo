@@ -41,13 +41,13 @@ function Docs() {
   }
 
   return (
-    <div className="min-h-dvh bg-[#120f17] text-zinc-300">
-      <header className="border-b border-white/5">
+    <div className="min-h-dvh bg-background text-foreground/80">
+      <header className="border-b border-border/50">
         <div className="mx-auto flex h-15 max-w-5xl items-center justify-between px-4 sm:px-6">
-          <Link to="/" className="font-heading text-lg font-medium tracking-tight text-zinc-100">Private AI</Link>
+          <Link to="/" className="font-heading text-lg font-medium tracking-tight text-foreground">Private AI</Link>
           <Link
             to="/chat"
-            className="rounded-full border border-white/15 bg-white/10 px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white/30 focus-visible:outline-none"
+            className="rounded-full border border-input bg-foreground/10 px-4 py-1.5 text-sm font-medium text-foreground transition-colors hover:bg-foreground/20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           >
             Start a chat
           </Link>
@@ -56,25 +56,25 @@ function Docs() {
 
       <div className="mx-auto grid max-w-5xl gap-10 px-4 py-10 sm:px-6 md:grid-cols-[15rem_1fr] md:gap-14 md:py-14">
         <aside className="md:sticky md:top-10 md:self-start">
-          <p className="mb-4 text-xs font-medium tracking-wide text-zinc-500 uppercase">Security & privacy</p>
+          <p className="mb-4 text-xs font-medium tracking-wide text-muted-foreground/75 uppercase">Security & privacy</p>
           <BranchedMenu
             items={menuItems}
             defaultOpen={allGroupsOpen}
             defaultActive={section.id}
             onSelect={selectSection}
-            color="#d4d4d8"
-            accentColor="#b39dff"
-            lineColor="rgb(255 255 255 / 12%)"
+            color="color-mix(in oklab, var(--foreground) 85%, transparent)"
+            accentColor="var(--brand)"
+            lineColor="color-mix(in oklab, var(--foreground) 12%, transparent)"
             width={240}
           />
         </aside>
 
         <article ref={articleRef} aria-labelledby="docs-section-title" className="min-w-0 scroll-mt-6">
           <div key={section.id} className="loading-enter space-y-5 text-[15px] leading-7">
-            <span className="inline-flex text-[#b39dff]" aria-hidden="true">
+            <span className="inline-flex text-brand" aria-hidden="true">
               <HugeiconsIcon icon={section.icon} size={22} strokeWidth={1.8} />
             </span>
-            <h1 id="docs-section-title" className="font-heading text-2xl font-semibold tracking-tight text-zinc-50 sm:text-3xl">
+            <h1 id="docs-section-title" className="font-heading text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
               {section.title}
             </h1>
             {section.body}

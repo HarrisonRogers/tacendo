@@ -17,7 +17,7 @@ export default function WalletAvatar({ address, size = 28 }: { address: string, 
   return (
     <span
       aria-hidden
-      className="inline-block shrink-0 rounded-full ring-1 ring-white/15"
+      className="inline-block shrink-0 rounded-full ring-1 ring-foreground/15"
       style={{
         width: size,
         height: size,

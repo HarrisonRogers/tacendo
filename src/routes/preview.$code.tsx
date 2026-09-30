@@ -69,7 +69,7 @@ function PreviewUnlock({ code, onUnlock }: { code: string, onUnlock: (info: Work
   })
 
   return (
-    <main className="grid h-dvh place-items-center bg-[#120f17] px-6 text-zinc-100">
+    <main className="grid h-dvh place-items-center bg-background px-6 text-foreground">
       <form
         onSubmit={event => {
           event.preventDefault()
@@ -78,11 +78,11 @@ function PreviewUnlock({ code, onUnlock }: { code: string, onUnlock: (info: Work
         className="w-full max-w-sm"
       >
         <h1 className="font-heading text-2xl font-medium tracking-tight">Workspace preview</h1>
-        <p className="mt-2 text-sm text-zinc-400">Development only. Enter the preview password to continue.</p>
+        <p className="mt-2 text-sm text-muted-foreground">Development only. Enter the preview password to continue.</p>
         <form.Field name="password">
           {field => (
             <>
-              <label htmlFor={field.name} className="mt-6 block text-xs font-medium text-zinc-500">Password</label>
+              <label htmlFor={field.name} className="mt-6 block text-xs font-medium text-muted-foreground/75">Password</label>
               <input
                 id={field.name}
                 name={field.name}
@@ -93,10 +93,10 @@ function PreviewUnlock({ code, onUnlock }: { code: string, onUnlock: (info: Work
                 value={field.state.value}
                 onBlur={field.handleBlur}
                 onChange={event => field.handleChange(event.target.value)}
-                className="mt-2 h-10 w-full rounded-lg border border-white/10 bg-[#242129] px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-white/30"
+                className="mt-2 h-10 w-full rounded-lg border border-border bg-secondary px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
               {field.state.meta.errors[0] && (
-                <p role="alert" className="mt-3 text-sm text-red-200">{field.state.meta.errors[0].message}</p>
+                <p role="alert" className="mt-3 text-sm text-red-700 dark:text-red-200">{field.state.meta.errors[0].message}</p>
               )}
             </>
           )}
@@ -106,11 +106,11 @@ function PreviewUnlock({ code, onUnlock }: { code: string, onUnlock: (info: Work
             const error = errors.find(e => typeof e === 'string')
             return (
               <>
-                {error && <p role="alert" className="mt-3 text-sm text-red-200">{error}</p>}
+                {error && <p role="alert" className="mt-3 text-sm text-red-700 dark:text-red-200">{error}</p>}
                 <button
                   type="submit"
                   disabled={isSubmitting || !password}
-                  className="mt-6 h-10 w-full rounded-full border border-white/15 bg-white/10 text-sm font-medium hover:bg-white/20 disabled:opacity-40"
+                  className="mt-6 h-10 w-full rounded-full border border-input bg-foreground/10 text-sm font-medium hover:bg-foreground/20 disabled:opacity-40"
                 >
                   {isSubmitting ? 'Checking…' : 'Open preview'}
                 </button>

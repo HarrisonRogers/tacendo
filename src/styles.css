@@ -35,15 +35,16 @@
 }
 
 .message-markdown a {
-  color: #c4b5fd;
+  color: var(--link);
   text-decoration: underline;
+  text-decoration-color: var(--link-underline);
   text-underline-offset: 3px;
 }
 
 .message-markdown blockquote {
-  border-left: 3px solid #b39dff;
+  border-left: 3px solid var(--brand);
   padding-left: 1rem;
-  color: #d4d4d8;
+  color: color-mix(in oklab, var(--foreground) 80%, transparent);
 }
 
 .message-markdown blockquote > * + * {
@@ -52,7 +53,7 @@
 
 .message-markdown code {
   border-radius: 0.25rem;
-  background: rgb(255 255 255 / 7%);
+  background: color-mix(in oklab, var(--foreground) 7%, transparent);
   padding: 0.15em 0.35em;
   font-size: 0.875em;
 }
@@ -61,10 +62,14 @@
   max-width: 100%;
   overflow-x: auto;
   border-radius: 0.75rem;
-  background: rgb(0 0 0 / 25%);
+  background: color-mix(in oklab, var(--foreground) 5%, transparent);
   padding: 1rem;
   white-space: pre;
   overflow-wrap: normal;
+}
+
+.dark .message-markdown pre {
+  background: rgb(0 0 0 / 25%);
 }
 
 .message-markdown pre code {
@@ -73,7 +78,7 @@
 }
 
 .message-markdown hr {
-  border-color: rgb(255 255 255 / 15%);
+  border-color: var(--input);
 }
 
 @keyframes chat-enter {
@@ -92,78 +97,96 @@
 }
 
 :root {
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
+    /* Light theme. Canvas effects can't read CSS variables, so the colors they
+       use are mirrored in src/lib/theme.ts. */
+    --background: #fafafa;
+    --foreground: #0a0a0a;
+    --card: #ffffff;
+    --card-foreground: #0a0a0a;
+    --popover: #ffffff;
+    --popover-foreground: #0a0a0a;
+    --primary: #0a0a0a;
+    --primary-foreground: #fafafa;
+    --secondary: #efefef;
+    --secondary-foreground: #0a0a0a;
+    --muted: #efefef;
+    --muted-foreground: #5c5c5c;
+    --accent: rgb(0 0 0 / 5%);
+    --accent-foreground: #0a0a0a;
     --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
+    --border: rgb(0 0 0 / 10%);
+    --input: rgb(0 0 0 / 15%);
+    --ring: rgb(0 0 0 / 25%);
+    --brand: #6d4ae8;
+    --brand-foreground: #ffffff;
+    /* Links stay dark in light mode, where a readable purple would look like a
+       visited link; the underline carries the brand color instead. */
+    --link: #0a0a0a;
+    --link-underline: #6d4ae8;
+    /* Floating menus above the composer. */
+    --composer-menu: #ffffff;
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
     --radius: 0.625rem;
-    /* The app is dark-only; sidebar tokens match the workspace palette. */
-    --sidebar: #17141c;
-    --sidebar-foreground: #d4d4d8;
+    --sidebar: #f4f4f4;
+    --sidebar-foreground: #404040;
+    --sidebar-primary: #6d4ae8;
+    --sidebar-primary-foreground: #ffffff;
+    --sidebar-accent: rgb(0 0 0 / 5%);
+    --sidebar-accent-foreground: #0a0a0a;
+    --sidebar-border: rgb(0 0 0 / 6%);
+    --sidebar-ring: rgb(0 0 0 / 25%);
+}
+
+.dark {
+    --background: #0a0a0a;
+    --foreground: #fafafa;
+    --card: #141414;
+    --card-foreground: #fafafa;
+    --popover: #171717;
+    --popover-foreground: #fafafa;
+    --primary: #fafafa;
+    --primary-foreground: #0a0a0a;
+    --secondary: #1f1f1f;
+    --secondary-foreground: #fafafa;
+    --muted: #1f1f1f;
+    --muted-foreground: #a3a3a3;
+    --accent: rgb(255 255 255 / 6%);
+    --accent-foreground: #ffffff;
+    --destructive: oklch(0.704 0.191 22.216);
+    --border: rgb(255 255 255 / 10%);
+    --input: rgb(255 255 255 / 15%);
+    --ring: rgb(255 255 255 / 30%);
+    --brand: #b39dff;
+    --brand-foreground: #0a0a0a;
+    --link: #b39dff;
+    --link-underline: #b39dff;
+    --composer-menu: #262626;
+    --chart-1: oklch(0.87 0 0);
+    --chart-2: oklch(0.556 0 0);
+    --chart-3: oklch(0.439 0 0);
+    --chart-4: oklch(0.371 0 0);
+    --chart-5: oklch(0.269 0 0);
+    --sidebar: #111111;
+    --sidebar-foreground: #d4d4d4;
     --sidebar-primary: #b39dff;
-    --sidebar-primary-foreground: #120f17;
+    --sidebar-primary-foreground: #0a0a0a;
     --sidebar-accent: rgb(255 255 255 / 6%);
     --sidebar-accent-foreground: #ffffff;
     --sidebar-border: rgb(255 255 255 / 5%);
     --sidebar-ring: rgb(255 255 255 / 30%);
 }
 
-.dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
-}
-
 @theme inline {
     --font-sans: 'Outfit Variable', sans-serif;
     --font-heading: 'Raleway Variable', sans-serif;
+    --color-brand: var(--brand);
+    --color-brand-foreground: var(--brand-foreground);
+    --color-link: var(--link);
+    --color-link-underline: var(--link-underline);
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);

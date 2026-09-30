@@ -56,7 +56,7 @@ export default function ChatSidebar({ sections, activeChatId, account, newChatDi
     <Sidebar className="border-sidebar-border">
       <SidebarHeader className="gap-0 p-0">
         <div className="flex h-15 shrink-0 items-center border-b border-sidebar-border px-4">
-          <Link to="/" className="font-heading text-lg font-medium tracking-tight text-zinc-100">Private AI</Link>
+          <Link to="/" className="font-heading text-lg font-medium tracking-tight text-foreground">Private AI</Link>
         </div>
         <SidebarMenu className="p-2">
           <SidebarMenuItem>
@@ -79,12 +79,12 @@ export default function ChatSidebar({ sections, activeChatId, account, newChatDi
           <Accordion>
             {sections.map(section => (
               <AccordionItem key={section.id} defaultOpen>
-                <AccordionButton className="rounded-md px-2 py-2 text-xs leading-5 font-medium text-zinc-500 hover:text-zinc-300 hover:no-underline focus-visible:ring-2 focus-visible:ring-white/30">
+                <AccordionButton className="rounded-md px-2 py-2 text-xs leading-5 font-medium text-muted-foreground/75 hover:text-foreground/80 hover:no-underline focus-visible:ring-2 focus-visible:ring-ring">
                   {section.label}
                 </AccordionButton>
                 <AccordionPanel className="pt-1 pb-0">
                   {section.chats.length === 0 && (
-                    <p className="px-2 py-2 text-sm text-zinc-500">{section.emptyText}</p>
+                    <p className="px-2 py-2 text-sm text-muted-foreground/75">{section.emptyText}</p>
                   )}
                   {(section.chats.length > 0 || section.action) && (
                     <SidebarMenu>
@@ -105,7 +105,7 @@ export default function ChatSidebar({ sections, activeChatId, account, newChatDi
                       ))}
                       {section.onLoadMore && (
                         <SidebarMenuItem>
-                          <SidebarMenuButton onClick={section.onLoadMore} className="text-zinc-500">
+                          <SidebarMenuButton onClick={section.onLoadMore} className="text-muted-foreground/75">
                             <span>Show more</span>
                           </SidebarMenuButton>
                         </SidebarMenuItem>
@@ -117,7 +117,7 @@ export default function ChatSidebar({ sections, activeChatId, account, newChatDi
                               closeOnMobile()
                               section.action?.onClick()
                             }}
-                            className="text-zinc-400"
+                            className="text-muted-foreground"
                           >
                             <LockOpenIcon />
                             <span>{section.action.label}</span>

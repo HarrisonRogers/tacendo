@@ -33,16 +33,16 @@ export type DocsGroup = {
 // Encrypted storage covers saved history only, not the inference request path.
 
 function List({ children }: { children: ReactNode }) {
-  return <ul className="list-disc space-y-2 pl-5 marker:text-zinc-600">{children}</ul>
+  return <ul className="list-disc space-y-2 pl-5 marker:text-muted-foreground/50">{children}</ul>
 }
 
 function Code({ children }: { children: ReactNode }) {
-  return <code className="rounded bg-white/7 px-1.5 py-0.5 text-[0.875em] text-zinc-200">{children}</code>
+  return <code className="rounded bg-foreground/7 px-1.5 py-0.5 text-[0.875em] text-foreground/90">{children}</code>
 }
 
 function Note({ children }: { children: ReactNode }) {
   return (
-    <aside className="rounded-xl border border-[#b39dff]/20 bg-[#b39dff]/5 px-4 py-3 text-zinc-300">
+    <aside className="rounded-xl border border-brand/20 bg-brand/5 px-4 py-3 text-foreground/80">
       {children}
     </aside>
   )
@@ -50,7 +50,7 @@ function Note({ children }: { children: ReactNode }) {
 
 function ExternalLink({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <a href={href} target="_blank" rel="noreferrer" className="text-[#c4b5fd] underline underline-offset-3 hover:text-white">
+    <a href={href} target="_blank" rel="noreferrer" className="text-link underline decoration-link-underline underline-offset-3 hover:text-foreground">
       {children}
     </a>
   )
@@ -68,14 +68,14 @@ function RequestPath() {
     <figure className="space-y-3">
       <ol className="grid gap-2 sm:grid-cols-4">
         {REQUEST_PATH.map((step, index) => (
-          <li key={step.name} className="relative rounded-xl border border-white/8 bg-white/3 px-3 py-3">
-            <span className="block text-xs text-zinc-500">Step {index + 1}</span>
-            <span className="block text-sm font-medium text-zinc-100">{step.name}</span>
-            <span className="mt-1 block text-xs leading-5 text-zinc-400">{step.detail}</span>
+          <li key={step.name} className="relative rounded-xl border border-border/80 bg-foreground/3 px-3 py-3">
+            <span className="block text-xs text-muted-foreground/75">Step {index + 1}</span>
+            <span className="block text-sm font-medium text-foreground">{step.name}</span>
+            <span className="mt-1 block text-xs leading-5 text-muted-foreground">{step.detail}</span>
           </li>
         ))}
       </ol>
-      <figcaption className="text-xs text-zinc-500">
+      <figcaption className="text-xs text-muted-foreground/75">
         Each hop uses HTTPS (TLS). Each hop also decrypts what it receives, so the TEE is the
         only step that keeps your messages hidden from the people running it.
       </figcaption>
@@ -119,7 +119,7 @@ export const docsGroups: DocsGroup[] = [
           <>
             <p>
               Private AI runs open-weight models on{' '}
-              <strong className="font-medium text-zinc-100">confidential computing hardware</strong>{' '}
+              <strong className="font-medium text-foreground">confidential computing hardware</strong>{' '}
               through Phala. Models run inside trusted execution environments (TEEs). These are
               areas of the processor whose memory is encrypted, which keeps it hidden from the
               machine’s operating system and from the people who run the servers.
@@ -148,33 +148,33 @@ export const docsGroups: DocsGroup[] = [
             </p>
             <List>
               <li>
-                <strong className="font-medium text-zinc-100">It is not end-to-end encrypted.</strong>{' '}
+                <strong className="font-medium text-foreground">It is not end-to-end encrypted.</strong>{' '}
                 Our server decrypts each request so it can check your sign-in and forward the
                 message to Phala. While it does this, the message exists in the server’s memory
                 in readable form.
               </li>
               <li>
-                <strong className="font-medium text-zinc-100">Encrypted history doesn’t cover sending.</strong>{' '}
+                <strong className="font-medium text-foreground">Encrypted history doesn’t cover sending.</strong>{' '}
                 Saved chats are encrypted before they’re stored, but each message you send
                 still reaches our server and Phala as described above.
               </li>
               <li>
-                <strong className="font-medium text-zinc-100">Your unlocked browser is trusted.</strong>{' '}
+                <strong className="font-medium text-foreground">Your unlocked browser is trusted.</strong>{' '}
                 Chats are decrypted in your browser, so malicious code running on the page or
                 your device could read them while they’re unlocked.
               </li>
               <li>
-                <strong className="font-medium text-zinc-100">Your browser doesn’t check attestation.</strong>{' '}
+                <strong className="font-medium text-foreground">Your browser doesn’t check attestation.</strong>{' '}
                 We ask Phala to use only verified confidential servers. The app doesn’t yet
                 show you the hardware’s evidence or check it for you.
               </li>
               <li>
-                <strong className="font-medium text-zinc-100">We don’t set other companies’ policies.</strong>{' '}
+                <strong className="font-medium text-foreground">We don’t set other companies’ policies.</strong>{' '}
                 Phala’s data retention and our hosting provider’s logging are covered by their
                 own terms.
               </li>
               <li>
-                <strong className="font-medium text-zinc-100">TEEs are strong, but they have had flaws.</strong>{' '}
+                <strong className="font-medium text-foreground">TEEs are strong, but they have had flaws.</strong>{' '}
                 Researchers have found side-channel attacks and firmware bugs in them before.
                 They make it much harder to see your data, not impossible.
               </li>
@@ -200,12 +200,12 @@ export const docsGroups: DocsGroup[] = [
             </p>
             <List>
               <li>
-                <strong className="font-medium text-zinc-100">Browser to Private AI:</strong> your
+                <strong className="font-medium text-foreground">Browser to Private AI:</strong> your
                 conversation and a short-lived sign-in token go to <Code>/api/chat</Code>. The
                 server checks the token on every request.
               </li>
               <li>
-                <strong className="font-medium text-zinc-100">Private AI to Phala:</strong> the
+                <strong className="font-medium text-foreground">Private AI to Phala:</strong> the
                 server forwards the conversation to <Code>inference.phala.com</Code> using an
                 API key that stays on the server. Your browser never receives it.
               </li>
@@ -237,7 +237,7 @@ export const docsGroups: DocsGroup[] = [
               A TEE fixes this with hardware. The processor and GPU encrypt the memory the model
               uses, so the operating system, the hypervisor and the server’s operators can’t
               read it. The hardware can also produce a signed{' '}
-              <strong className="font-medium text-zinc-100">attestation report</strong> that proves
+              <strong className="font-medium text-foreground">attestation report</strong> that proves
               what software is running and that it’s on genuine confidential hardware.
             </p>
             <List>
@@ -294,10 +294,10 @@ export const docsGroups: DocsGroup[] = [
               first, and our database only stores ciphertext it can’t read.
             </p>
             <List>
-              <li><strong className="font-medium text-zinc-100">On this device:</strong> chats are stored in your browser, encrypted with a key your browser creates and keeps next to them. That keeps readable text out of the stored files, but it doesn’t protect against someone with access to your device or browser profile. They stay after you sign out, don’t appear on other devices, and are deleted if you clear this site’s data. Some browsers, like Safari, may delete them after a week without a visit.</li>
-              <li><strong className="font-medium text-zinc-100">Synced:</strong> turning on sync creates a <strong className="font-medium text-zinc-100">passkey</strong> for your chats. Your browser asks it for a secret (through the WebAuthn PRF extension) that never leaves your device. It’s separate from your wallet and isn’t used to sign in. Only chats you start after turning on sync, while it’s unlocked, are synced; chats already on this device stay there.</li>
+              <li><strong className="font-medium text-foreground">On this device:</strong> chats are stored in your browser, encrypted with a key your browser creates and keeps next to them. That keeps readable text out of the stored files, but it doesn’t protect against someone with access to your device or browser profile. They stay after you sign out, don’t appear on other devices, and are deleted if you clear this site’s data. Some browsers, like Safari, may delete them after a week without a visit.</li>
+              <li><strong className="font-medium text-foreground">Synced:</strong> turning on sync creates a <strong className="font-medium text-foreground">passkey</strong> for your chats. Your browser asks it for a secret (through the WebAuthn PRF extension) that never leaves your device. It’s separate from your wallet and isn’t used to sign in. Only chats you start after turning on sync, while it’s unlocked, are synced; chats already on this device stay there.</li>
               <li>For synced chats, your browser creates a random key for your history and a separate key for each chat. Messages and titles are encrypted with AES-256-GCM, and each one is tied to your account, its chat and its position, so it can’t be moved or swapped without failing to decrypt.</li>
-              <li>Your synced history key is stored locked with each of your passkeys and, separately, with a <strong className="font-medium text-zinc-100">recovery key</strong> shown once during setup. Signing in with your wallet alone can’t unlock synced chats.</li>
+              <li>Your synced history key is stored locked with each of your passkeys and, separately, with a <strong className="font-medium text-foreground">recovery key</strong> shown once during setup. Signing in with your wallet alone can’t unlock synced chats.</li>
               <li>Your passkey provider (such as iCloud Keychain, Google Password Manager or a password manager) syncs it to your other devices. On a device without it, unlock with your recovery key and add a passkey there, or continue with that device’s chats only.</li>
               <li>If you lose access to all your passkeys and your recovery key, we can’t recover your synced chats.</li>
               <li>The synced history key and decrypted synced chats are kept in memory only, never in your browser’s storage. Locking, signing out or closing the tab clears them.</li>
@@ -367,11 +367,11 @@ export const docsGroups: DocsGroup[] = [
               No system can remove trust entirely. What we can do is be clear about who is
               involved and what each of them can see:
             </p>
-            <dl className="divide-y divide-white/6 rounded-xl border border-white/8">
+            <dl className="divide-y divide-border/60 rounded-xl border border-border/80">
               {TRUSTED_PARTIES.map(party => (
                 <div key={party.name} className="grid gap-1 px-4 py-3 sm:grid-cols-[12rem_1fr] sm:gap-4">
-                  <dt className="font-medium text-zinc-100">{party.name}</dt>
-                  <dd className="text-zinc-400">{party.role}</dd>
+                  <dt className="font-medium text-foreground">{party.name}</dt>
+                  <dd className="text-muted-foreground">{party.role}</dd>
                 </div>
               ))}
             </dl>

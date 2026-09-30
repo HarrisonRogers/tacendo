@@ -20,7 +20,7 @@ const syncItems = {
   unlocked: { icon: LockIcon, label: 'Lock synced chats' },
 }
 
-const menuItemClass = 'flex cursor-default items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-zinc-300 outline-none select-none data-[disabled]:opacity-50 data-[highlighted]:bg-white/[0.06] data-[highlighted]:text-white [&>svg]:size-4 [&>svg]:text-zinc-400'
+const menuItemClass = 'flex cursor-default items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-foreground/80 outline-none select-none data-[disabled]:opacity-50 data-[highlighted]:bg-accent data-[highlighted]:text-foreground [&>svg]:size-4 [&>svg]:text-muted-foreground'
 
 // The menu content isn't portalled: on mobile the sidebar is a modal Radix
 // sheet, which blocks pointer events on popups rendered outside it.
@@ -40,8 +40,8 @@ export default function SidebarAccount({ account, syncDisabled }: { account?: Wo
   if (!account) {
     return (
       <div className="flex items-center gap-3 p-2" aria-hidden>
-        <span className="size-8 shrink-0 animate-pulse rounded-full bg-white/[0.06]" />
-        <span className="h-3 w-24 animate-pulse rounded bg-white/[0.06]" />
+        <span className="size-8 shrink-0 animate-pulse rounded-full bg-accent" />
+        <span className="h-3 w-24 animate-pulse rounded bg-accent" />
       </div>
     )
   }
@@ -62,13 +62,13 @@ export default function SidebarAccount({ account, syncDisabled }: { account?: Wo
     <div className="flex items-center gap-2 p-2">
       <WalletAvatar address={address} size={32} />
       <div className="min-w-0 flex-1">
-        <p className="truncate font-mono text-sm text-zinc-200" title={address}>{shortAddress(address)}</p>
-        <p className="text-xs text-zinc-500">Solana wallet</p>
+        <p className="truncate font-mono text-sm text-foreground/90" title={address}>{shortAddress(address)}</p>
+        <p className="text-xs text-muted-foreground/75">Solana wallet</p>
       </div>
       <DropdownMenu.Root>
         <DropdownMenu.Trigger
           aria-label="Account actions"
-          className="grid size-8 shrink-0 place-items-center rounded-lg text-zinc-400 outline-none hover:bg-white/[0.06] hover:text-white focus-visible:ring-2 focus-visible:ring-white/30 data-[state=open]:bg-white/[0.06] data-[state=open]:text-white [&>svg]:size-4"
+          className="grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-accent data-[state=open]:text-foreground [&>svg]:size-4"
         >
           <EllipsisIcon />
         </DropdownMenu.Trigger>
@@ -76,7 +76,7 @@ export default function SidebarAccount({ account, syncDisabled }: { account?: Wo
           side="top"
           align="end"
           sideOffset={8}
-          className="z-50 min-w-44 rounded-xl border border-white/10 bg-[#1c1920] p-1 shadow-lg shadow-black/40"
+          className="z-50 min-w-44 rounded-xl border border-border bg-popover p-1 shadow-lg shadow-black/10 dark:shadow-black/40"
         >
           <DropdownMenu.Item
             className={menuItemClass}
@@ -86,7 +86,7 @@ export default function SidebarAccount({ account, syncDisabled }: { account?: Wo
               void navigator.clipboard.writeText(address).then(() => setCopied(true)).catch(() => {})
             }}
           >
-            {copied ? <CheckIcon className="text-emerald-300!" /> : <CopyIcon />}
+            {copied ? <CheckIcon className="text-emerald-600! dark:text-emerald-300!" /> : <CopyIcon />}
             {copied ? 'Copied' : 'Copy address'}
           </DropdownMenu.Item>
           {sync && syncItem && (
@@ -117,7 +117,7 @@ export default function SidebarAccount({ account, syncDisabled }: { account?: Wo
               Settings
             </DropdownMenu.Item>
           )}
-          <DropdownMenu.Separator className="my-1 h-px bg-white/10" />
+          <DropdownMenu.Separator className="my-1 h-px bg-foreground/10" />
           <DropdownMenu.Item className={menuItemClass} disabled={signingOut} onSelect={() => { void signOut() }}>
             <LogOutIcon />
             {signingOut ? 'Signing out…' : 'Sign out'}

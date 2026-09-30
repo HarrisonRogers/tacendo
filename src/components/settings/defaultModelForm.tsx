@@ -53,7 +53,7 @@ export default function DefaultModelForm({ models, appDefault, saved }: DefaultM
       <form.Field name="model">
         {field => (
           <>
-            <label htmlFor={field.name} className="block text-xs font-medium text-zinc-500">Model</label>
+            <label htmlFor={field.name} className="block text-xs font-medium text-muted-foreground/75">Model</label>
             <Select
               items={items}
               value={field.state.value}
@@ -62,24 +62,24 @@ export default function DefaultModelForm({ models, appDefault, saved }: DefaultM
             >
               <SelectTrigger
                 id={field.name}
-                className="mt-2 h-10! w-full rounded-lg border-white/10 bg-[#242129]! px-3 text-zinc-100 hover:bg-[#2b2731]! focus-visible:border-white/10 focus-visible:ring-2 focus-visible:ring-white/30 [&>svg]:text-zinc-400!"
+                className="mt-2 h-10! w-full rounded-lg border-border bg-secondary! px-3 text-foreground hover:bg-secondary/80! focus-visible:border-border focus-visible:ring-2 focus-visible:ring-ring [&>svg]:text-muted-foreground!"
               >
                 <SelectValue />
               </SelectTrigger>
               {/* Opens below the trigger and scrolls natively, without scroll arrows. */}
               <SelectContent
                 alignItemWithTrigger={false}
-                className="dark max-h-72 rounded-xl border border-white/10 bg-[#1c1920]! text-zinc-100 shadow-lg shadow-black/40 ring-0 [&_[data-slot^=select-scroll]]:hidden"
+                className="max-h-72 rounded-xl border border-border bg-popover! text-foreground shadow-lg shadow-black/10 dark:shadow-black/40 ring-0 [&_[data-slot^=select-scroll]]:hidden"
               >
                 {items.map(item => (
-                  <SelectItem key={item.value} value={item.value} className="rounded-lg text-zinc-300">
+                  <SelectItem key={item.value} value={item.value} className="rounded-lg text-foreground/80">
                     {item.label}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
             {field.state.meta.errors[0] && (
-              <p role="alert" className="mt-3 text-sm text-red-200">{field.state.meta.errors[0].message}</p>
+              <p role="alert" className="mt-3 text-sm text-red-700 dark:text-red-200">{field.state.meta.errors[0].message}</p>
             )}
           </>
         )}
@@ -90,16 +90,16 @@ export default function DefaultModelForm({ models, appDefault, saved }: DefaultM
           const unchanged = model === current
           return (
             <>
-              {error && <p role="alert" className="mt-3 text-sm text-red-200">{error}</p>}
+              {error && <p role="alert" className="mt-3 text-sm text-red-700 dark:text-red-200">{error}</p>}
               <div className="mt-6 flex items-center gap-4">
                 <button
                   type="submit"
                   disabled={isSubmitting || unchanged}
-                  className="h-10 rounded-full border border-white/15 bg-white/10 px-6 text-sm font-medium hover:bg-white/20 disabled:opacity-40"
+                  className="h-10 rounded-full border border-input bg-foreground/10 px-6 text-sm font-medium hover:bg-foreground/20 disabled:opacity-40"
                 >
                   {isSubmitting ? 'Saving…' : 'Save'}
                 </button>
-                <p role="status" className="text-sm text-zinc-400">
+                <p role="status" className="text-sm text-muted-foreground">
                   {isSubmitSuccessful && unchanged && !isSubmitting ? 'Saved.' : ''}
                 </p>
               </div>

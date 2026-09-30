@@ -77,7 +77,7 @@ export default function VaultGate({ userId, children }: { userId: Id<'users'>, c
 
   useSyncPrompt(userId, vault === null && screen !== 'setup', openSync)
 
-  if (vault === undefined) return <main className="h-dvh bg-[#120f17]" aria-busy />
+  if (vault === undefined) return <main className="h-dvh bg-background" aria-busy />
   // Each visit to an account with sync starts at the unlock page.
   if (!masterKey && vault && screen === 'initial') {
     return <UnlockVault userId={userId} vault={vault} onUnlock={unlock} onSkip={close} />
@@ -94,7 +94,7 @@ export default function VaultGate({ userId, children }: { userId: Id<'users'>, c
       {children}
       {/* A stray click outside shouldn't discard an unsaved recovery key. */}
       <Dialog open={dialog !== null} disablePointerDismissal onOpenChange={open => { if (!open) close() }}>
-        <DialogContent className="dark max-h-[calc(100dvh-2rem)] overflow-y-auto bg-[#1a1720] text-zinc-100 ring-white/10 sm:max-w-md">
+        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
           <VaultDialogScreens>{dialog}</VaultDialogScreens>
         </DialogContent>
       </Dialog>

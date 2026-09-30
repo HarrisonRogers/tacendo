@@ -28,7 +28,7 @@ function ProtectedWorkspace() {
 
 function SignedInWorkspace() {
   const user = useQuery(api.users.queries.current.get)
-  if (!user) return <main className="h-dvh bg-[#120f17]" aria-busy />
+  if (!user) return <main className="h-dvh bg-background" aria-busy />
   // Keyed so switching accounts never reuses another account's unlocked key.
   return (
     <VaultGate key={user._id} userId={user._id}>

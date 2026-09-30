@@ -6,7 +6,9 @@ import {
   Scripts,
 } from '@tanstack/react-router';
 import AuthProvider from '../components/auth/authProvider';
+import ThemeProvider from '../components/theme/themeProvider';
 import { Toaster } from '../components/ui/toast';
+import { themeScript } from '../lib/theme';
 
 import '../styles.css';
 
@@ -32,14 +34,18 @@ export const Route = createRootRoute({
 
 function RootDocument({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    // The theme script sets the class and color scheme on <html> before hydration.
+    <html lang="en" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         <HeadContent />
       </head>
       <body>
-        <AuthProvider>
-          <Toaster>{children}</Toaster>
-        </AuthProvider>
+        <ThemeProvider>
+          <AuthProvider>
+            <Toaster>{children}</Toaster>
+          </AuthProvider>
+        </ThemeProvider>
         <Scripts />
       </body>
     </html>

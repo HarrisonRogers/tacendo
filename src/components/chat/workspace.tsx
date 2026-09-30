@@ -21,6 +21,8 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport,
 } from '../ui/messageScroller'
+import { useTheme } from '../theme/themeProvider'
+import { canvasColors } from '../../lib/theme'
 import { getPhalaModels } from '../../functions/models'
 import type { WorkspaceHistory } from '../../hooks/useWorkspaceHistory'
 
@@ -98,6 +100,7 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
     },
   })
   const [composerKey, setComposerKey] = useState(0)
+  const { resolvedTheme } = useTheme()
   const [models, setModels] = useState<Awaited<ReturnType<typeof getPhalaModels>>['models']>([])
   const composerModels = useMemo(() => models.map(model => ({
     ...model,
@@ -132,7 +135,7 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
 
       exitingRef.current = true
       setExiting(true)
-      // Fade the content into the shared dark background before the route unmounts.
+      // Fade the content into the shared background before the route unmounts.
       exitAnimationsRef.current = Array.from(page.children).map(child => child.animate(
         [{ opacity: getComputedStyle(child).opacity }, { opacity: 0 }],
         { duration: 300, easing: 'ease-out', fill: 'forwards' },
@@ -213,7 +216,7 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
   }
 
   return (
-    <SidebarProvider ref={pageRef} inert={exiting} aria-busy={exiting} className="chat-enter h-dvh bg-[#120f17] text-zinc-100">
+    <SidebarProvider ref={pageRef} inert={exiting} aria-busy={exiting} className="chat-enter h-dvh bg-background text-foreground">
       <ChatSidebar
         sections={history?.sections ?? NO_HISTORY}
         activeChatId={activeChatId}
@@ -223,14 +226,14 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
         onNewChat={newChat}
         onSelectChat={chatId => { void selectChat(chatId) }}
       />
-      <SidebarInset className="h-dvh min-w-0 overflow-hidden bg-[#120f17]">
+      <SidebarInset className="h-dvh min-w-0 overflow-hidden bg-background">
         <WorkspaceHeader />
 
         {messages.length === 0 ? (
           <div className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-12 text-center">
-            <p className="mb-4 text-xs tracking-[0.2em] text-zinc-500 uppercase">A fresh conversation</p>
+            <p className="mb-4 text-xs tracking-[0.2em] text-muted-foreground/75 uppercase">A fresh conversation</p>
             <h1 className="font-heading text-3xl font-medium tracking-tight sm:text-4xl">What’s on your mind?</h1>
-            <p className="mt-4 text-zinc-400">{description}</p>
+            <p className="mt-4 text-muted-foreground">{description}</p>
           </div>
         ) : (
           <MessageScrollerProvider key={composerKey} autoScroll>
@@ -242,9 +245,9 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
                     if (!text) return null
                     return (
                       <MessageScrollerItem key={message.id} messageId={message.id} scrollAnchor={message.role === 'user'}>
-                        <article className={message.role === 'user' ? 'ml-auto min-w-0 max-w-[90%] rounded-2xl bg-white/[0.06] px-5 py-4' : 'min-w-0 px-1'}>
+                        <article className={message.role === 'user' ? 'ml-auto min-w-0 max-w-[90%] rounded-2xl bg-accent px-5 py-4' : 'min-w-0 px-1'}>
                           {message.role !== 'user' && (
-                            <p className="mb-2 text-xs font-medium text-zinc-500">Private AI</p>
+                            <p className="mb-2 text-xs font-medium text-muted-foreground/75">Private AI</p>
                           )}
                           <MessageMarkdown text={text} />
                         </article>
@@ -258,8 +261,8 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
                         label={waitingForText ? 'Working on your reply…' : 'Writing your reply…'}
                         collapsible={false}
                         fontSize={14}
-                        color="#a1a1aa"
-                        glyphColor="#b39dff"
+                        color="var(--muted-foreground)"
+                        glyphColor="var(--brand)"
                       />
                     </MessageScrollerItem>
                   )}
@@ -271,7 +274,7 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
 
         <footer className="mx-auto w-full max-w-3xl shrink-0 px-5 pt-3 pb-5 sm:px-8">
           {modelsError && (
-            <div role="alert" className="mb-3 flex items-center justify-between gap-3 text-sm text-red-200">
+            <div role="alert" className="mb-3 flex items-center justify-between gap-3 text-sm text-red-700 dark:text-red-200">
               <p>{modelsError}</p>
               <button
                 type="button"
@@ -282,16 +285,16 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
             </div>
           )}
           {historyError && (
-            <p role="alert" className="mb-3 text-center text-sm text-red-200">{historyError}</p>
+            <p role="alert" className="mb-3 text-center text-sm text-red-700 dark:text-red-200">{historyError}</p>
           )}
           {chatDisabledReason && (
-            <p role="status" className="mb-3 text-center text-sm text-amber-200">{chatDisabledReason}</p>
+            <p role="status" className="mb-3 text-center text-sm text-amber-700 dark:text-amber-200">{chatDisabledReason}</p>
           )}
           {!chatDisabledReason && !inferenceConnected && (
-            <p role="status" className="mb-3 text-center text-sm text-amber-200">Chat is not connected yet. Add the Phala API key to get started.</p>
+            <p role="status" className="mb-3 text-center text-sm text-amber-700 dark:text-amber-200">Chat is not connected yet. Add the Phala API key to get started.</p>
           )}
           {error && (
-            <div role="alert" className="mb-3 flex items-center justify-between gap-4 rounded-xl bg-red-400/10 px-4 py-3 text-sm text-red-200">
+            <div role="alert" className="mb-3 flex items-center justify-between gap-4 rounded-xl bg-red-400/10 px-4 py-3 text-sm text-red-700 dark:text-red-200">
               <p>{error.message || 'Unable to connect. Please retry.'}</p>
               <button type="button" disabled={busy || !canSend} onClick={() => {
                 void regenerate({ body: requestOptions })
@@ -301,8 +304,11 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
           <PromptBar
             key={composerKey}
             width={704}
-            background="#242129"
-            menuBackground="#302c36"
+            background="var(--secondary)"
+            color="var(--foreground)"
+            menuBackground="var(--composer-menu)"
+            // The spark canvas can't read CSS variables.
+            sparkColor={canvasColors[resolvedTheme].brand}
             placeholder={modelsLoading ? 'Loading models…' : 'Ask anything…'}
             sources={[]}
             commands={[]}
@@ -325,7 +331,7 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
               })
             }}
           />
-          <p className="mt-3 text-center text-xs text-zinc-500">
+          <p className="mt-3 text-center text-xs text-muted-foreground/75">
             {!history
               ? 'Chats aren’t saved. Refreshing clears this conversation.'
               : history.isSynced(activeChatId)
@@ -341,8 +347,8 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
 function WorkspaceHeader() {
   const { isMobile, state } = useSidebar()
   return (
-    <header className="flex h-15 shrink-0 items-center gap-3 border-b border-white/5 px-4 sm:px-6">
-      <SidebarTrigger className="text-zinc-400 hover:bg-white/5 hover:text-white" />
+    <header className="flex h-15 shrink-0 items-center gap-3 border-b border-border/50 px-4 sm:px-6">
+      <SidebarTrigger className="text-muted-foreground hover:bg-accent hover:text-foreground" />
       {(isMobile || state === 'collapsed') && (
         <Link to="/" className="font-heading text-lg font-medium tracking-tight">Private AI</Link>
       )}
