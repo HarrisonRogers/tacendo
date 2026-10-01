@@ -11,11 +11,12 @@ export async function findAccount(ctx: QueryCtx | MutationCtx, ownerId: Id<"user
 // Applies balance and reservation changes. Call only from the mutation that
 // writes the payment or usage row causing the change. The balance may go
 // slightly negative when a reply costs more than its estimate; the next
-// reservation is then refused until the user tops up.
+// reservation is then refused until the user tops up. `topUp` marks a
+// credited payment, resetting the usage bar's full mark to the new balance.
 export async function adjustAccount(
   ctx: MutationCtx,
   ownerId: Id<"users">,
-  change: { balance?: bigint; reserved?: bigint },
+  change: { balance?: bigint; reserved?: bigint; topUp?: boolean },
 ) {
   const account = await findAccount(ctx, ownerId);
   const balance = (account?.balanceUsdNanos ?? 0n) + (change.balance ?? 0n);
@@ -23,6 +24,7 @@ export async function adjustAccount(
   const fields = {
     balanceUsdNanos: balance,
     reservedUsdNanos: reserved > 0n ? reserved : 0n,
+    ...(change.topUp ? { topUpBalanceUsdNanos: balance } : {}),
     updatedAt: Date.now(),
   };
   if (account) {

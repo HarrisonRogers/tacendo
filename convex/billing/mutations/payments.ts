@@ -99,7 +99,7 @@ export const resolve = internalMutation({
         creditedAt: now,
         updatedAt: now,
       });
-      await adjustAccount(ctx, payment.ownerId, { balance: creditUsdNanos });
+      await adjustAccount(ctx, payment.ownerId, { balance: creditUsdNanos, topUp: true });
       return null;
     }
 

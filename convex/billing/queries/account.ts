@@ -5,6 +5,7 @@ import { findAccount } from "../lib/accounts";
 import { usdNanos } from "../schemas/billingSchema";
 
 // The caller's credit, in USD nanos. Zero until their first payment.
+// topUpBalanceUsdNanos is the balance right after the latest top-up, or null.
 export const get = query({
   args: {},
   returns: v.union(
@@ -13,6 +14,7 @@ export const get = query({
       balanceUsdNanos: usdNanos,
       reservedUsdNanos: usdNanos,
       availableUsdNanos: usdNanos,
+      topUpBalanceUsdNanos: v.union(usdNanos, v.null()),
     }),
   ),
   handler: async (ctx) => {
@@ -25,6 +27,7 @@ export const get = query({
       balanceUsdNanos: balance,
       reservedUsdNanos: reserved,
       availableUsdNanos: balance - reserved,
+      topUpBalanceUsdNanos: account?.topUpBalanceUsdNanos ?? null,
     };
   },
 });

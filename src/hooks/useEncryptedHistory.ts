@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useConvex, useMutation, usePaginatedQuery } from 'convex/react'
+import type { FunctionReturnType } from 'convex/server'
 import { ConvexError } from 'convex/values'
 import type { UIMessage } from 'ai'
 import { api } from '../../convex/_generated/api'
@@ -125,7 +126,8 @@ export function useEncryptedHistory(): ChatHistory {
     let cursor: string | null = null
     do {
       assertAlive()
-      const result = await convex.query(api.chats.queries.list.messages, { chatId, paginationOpts: { numItems: 100, cursor } })
+      // Annotated: `cursor` feeds the arguments, which TypeScript can't infer through.
+      const result: FunctionReturnType<typeof api.chats.queries.list.messages> = await convex.query(api.chats.queries.list.messages, { chatId, paginationOpts: { numItems: 100, cursor } })
       for (const item of result.page) {
         // The context binds each message to this account, chat, ID and
         // position, so a moved or swapped message fails to decrypt.

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useChat } from '@ai-sdk/react'
-import { DefaultChatTransport } from 'ai'
+import { APICallError, DefaultChatTransport } from 'ai'
 import { Link, useBlocker, type ShouldBlockFn } from '@tanstack/react-router'
 import PromptBar from './promptBar'
 import ModelProviderIcon from './modelProviderIcon'
@@ -45,9 +45,14 @@ type WorkspaceProps = {
   // The user's saved default model, selected when the catalog loads or the
   // default changes, if it's available. Otherwise the app default is used.
   defaultModel?: string | null
+  // When set, sending is disabled until the user tops up. The server still
+  // refuses replies the remaining credit can't cover.
+  outOfCredit?: boolean
+  // Opens the credits dialog, when billing is available.
+  onTopUp?: () => void
 }
 
-export default function Workspace({ description, inferenceConnected, getAccessToken, account, chatDisabledReason, history, defaultModel }: WorkspaceProps) {
+export default function Workspace({ description, inferenceConnected, getAccessToken, account, chatDisabledReason, history, defaultModel, outOfCredit, onTopUp }: WorkspaceProps) {
   const pageRef = useRef<HTMLDivElement>(null)
   const exitAnimationsRef = useRef<Animation[]>([])
   const exitingRef = useRef(false)
@@ -176,7 +181,9 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
     if (models.some(model => model.key === preferred)) setSelectedModel(preferred)
   }, [defaultModel, appDefaultModel, models])
 
-  const canSend = !chatDisabledReason && !loadingChat && inferenceConnected && !modelsLoading && !modelsError && Boolean(selectedModel)
+  // /api/chat answers 402 when the credit can't cover the reply's worst case.
+  const creditError = APICallError.isInstance(error) && error.statusCode === 402
+  const canSend = !chatDisabledReason && !outOfCredit && !loadingChat && inferenceConnected && !modelsLoading && !modelsError && Boolean(selectedModel)
   const supportsEffort = models.find(model => model.key === selectedModel)?.supportsReasoningEffort ?? false
   const requestOptions = {
     model: selectedModel,
@@ -301,15 +308,28 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
           {chatDisabledReason && (
             <p role="status" className="mb-3 text-center text-sm text-amber-700 dark:text-amber-200">{chatDisabledReason}</p>
           )}
+          {!chatDisabledReason && outOfCredit && !creditError && (
+            <div role="status" className="mb-3 flex items-center justify-between gap-4 rounded-xl bg-amber-400/10 px-4 py-3 text-sm text-amber-800 dark:text-amber-200">
+              <p>You’re out of credit. Top up to keep chatting.</p>
+              {onTopUp && (
+                <button type="button" onClick={onTopUp} className="shrink-0 rounded-md px-2 py-1 font-medium underline underline-offset-4">Top up</button>
+              )}
+            </div>
+          )}
           {!chatDisabledReason && !inferenceConnected && (
             <p role="status" className="mb-3 text-center text-sm text-amber-700 dark:text-amber-200">Chat is not connected yet. Add the Phala API key to get started.</p>
           )}
           {error && (
             <div role="alert" className="mb-3 flex items-center justify-between gap-4 rounded-xl bg-red-400/10 px-4 py-3 text-sm text-red-700 dark:text-red-200">
               <p>{error.message || 'Unable to connect. Please retry.'}</p>
-              <button type="button" disabled={busy || !canSend} onClick={() => {
-                void regenerate({ body: requestOptions })
-              }} className="shrink-0 rounded-md px-2 py-1 font-medium underline underline-offset-4 disabled:opacity-40">Retry</button>
+              <div className="flex shrink-0 items-center gap-1">
+                {creditError && onTopUp && (
+                  <button type="button" onClick={onTopUp} className="rounded-md px-2 py-1 font-medium underline underline-offset-4">Top up</button>
+                )}
+                <button type="button" disabled={busy || !canSend} onClick={() => {
+                  void regenerate({ body: requestOptions })
+                }} className="rounded-md px-2 py-1 font-medium underline underline-offset-4 disabled:opacity-40">Retry</button>
+              </div>
             </div>
           )}
           <PromptBar

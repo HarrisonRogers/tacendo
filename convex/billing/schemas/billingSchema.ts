@@ -69,6 +69,9 @@ export function billingSchema() {
       balanceUsdNanos: usdNanos,
       // Sum of reservedUsdNanos across this owner's "reserved" usage rows.
       reservedUsdNanos: usdNanos,
+      // Balance right after the latest credited payment: the full mark of the
+      // usage bar. Unset until the first payment.
+      topUpBalanceUsdNanos: v.optional(usdNanos),
       updatedAt: v.number(),
     }).index("by_ownerId", ["ownerId"]),
 
