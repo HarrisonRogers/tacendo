@@ -5,7 +5,6 @@ export type BillingConfig = FunctionReturnType<typeof api.billing.queries.config
 export type BillingNetworkConfig = BillingConfig['networks'][number]
 export type BillingNetwork = BillingNetworkConfig['network']
 export type BillingAsset = BillingNetworkConfig['tokens'][number]['asset']
-export type SolanaNetworkConfig = BillingNetworkConfig & { network: 'solana:mainnet' | 'solana:devnet' }
 
 const NANOS_PER_CENT = 10_000_000n
 
@@ -28,23 +27,15 @@ export function usedFraction(available: bigint, topUpBalance: bigint | null) {
   return Number(((topUpBalance - available) * 10_000n) / topUpBalance) / 10_000
 }
 
-export function isSolanaNetwork(config: BillingNetworkConfig): config is SolanaNetworkConfig {
-  return config.family === 'solana'
-}
-
 export const NETWORK_LABELS: Record<BillingNetwork, string> = {
   'solana:mainnet': 'Solana',
   'solana:devnet': 'Solana devnet',
-  'eip155:1': 'Ethereum',
-  'eip155:11155111': 'Sepolia',
 }
 
 export function explorerUrl(network: BillingNetwork, transactionId: string) {
   switch (network) {
     case 'solana:mainnet': return `https://explorer.solana.com/tx/${transactionId}`
     case 'solana:devnet': return `https://explorer.solana.com/tx/${transactionId}?cluster=devnet`
-    case 'eip155:1': return `https://etherscan.io/tx/${transactionId}`
-    case 'eip155:11155111': return `https://sepolia.etherscan.io/tx/${transactionId}`
   }
 }
 

@@ -17,16 +17,16 @@ import {
   getTransferCheckedInstruction,
   TOKEN_PROGRAM_ADDRESS,
 } from '@solana-program/token'
-import type { SolanaNetworkConfig } from './billing'
+import type { BillingNetwork, BillingNetworkConfig } from './billing'
 
-const PUBLIC_RPC_URLS: Record<SolanaNetworkConfig['network'], string> = {
+const PUBLIC_RPC_URLS: Record<BillingNetwork, string> = {
   'solana:mainnet': 'https://api.mainnet-beta.solana.com',
   'solana:devnet': 'https://api.devnet.solana.com',
 }
 
 // Browser RPC for building transfers. Must point at the same cluster as the
 // Convex deployment's billing mode; the public endpoints are rate-limited.
-function rpcUrl(network: SolanaNetworkConfig['network']) {
+function rpcUrl(network: BillingNetwork) {
   return (import.meta.env.VITE_SOLANA_RPC_URL as string | undefined)?.trim() || PUBLIC_RPC_URLS[network]
 }
 
@@ -37,8 +37,8 @@ export class TransferError extends Error {}
 // account to the treasury's, for the wallet to sign and send. Creates the
 // treasury's token account if it doesn't exist yet, at the payer's expense.
 export async function buildTokenTransfer({ network, token, payer, amount }: {
-  network: SolanaNetworkConfig
-  token: SolanaNetworkConfig['tokens'][number]
+  network: BillingNetworkConfig
+  token: BillingNetworkConfig['tokens'][number]
   payer: string
   amount: bigint
 }) {

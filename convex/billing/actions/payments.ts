@@ -4,7 +4,6 @@ import type { Id } from "../../_generated/dataModel";
 import { action, internalAction } from "../../_generated/server";
 import { fetchPrivyProfile } from "../../lib/privy";
 import {
-  chainFamily,
   isAccepted,
   networkConfig,
   normalizeAddress,
@@ -35,19 +34,17 @@ export const submit = action({
       throw new ConvexError("That token or network isn’t accepted here.");
     }
 
-    const transactionId = normalizeTransactionId(args.network, args.transactionId);
-    const payerAddress = normalizeAddress(args.network, args.payerAddress);
+    const transactionId = normalizeTransactionId(args.transactionId);
+    const payerAddress = normalizeAddress(args.payerAddress);
     if (!transactionId || !payerAddress) {
       throw new ConvexError("That transaction or wallet address is not valid.");
     }
-    const { treasury } = networkConfig(args.network);
+    const { treasury } = networkConfig();
 
     const profile = await fetchPrivyProfile(identity.subject);
     if (!profile.found) throw new ConvexError("Sign in again to continue.");
-    // Privy wallet addresses are the same on a chain's mainnet and testnet.
-    const linked =
-      chainFamily(args.network) === "solana" ? profile.solanaWallets : profile.ethereumWallets;
-    if (!linked.some((address) => normalizeAddress(args.network, address) === payerAddress)) {
+    // Privy wallet addresses are the same on mainnet and devnet.
+    if (!profile.solanaWallets.some((address) => normalizeAddress(address) === payerAddress)) {
       throw new ConvexError("Pay from a wallet linked to your account.");
     }
 

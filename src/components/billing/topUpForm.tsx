@@ -7,7 +7,7 @@ import { useSignAndSendTransaction, useWallets } from '@privy-io/react-auth/sola
 import { getBase58Decoder } from '@solana/kit'
 import { z } from 'zod'
 import { api } from '../../../convex/_generated/api'
-import { NETWORK_LABELS, toBaseUnits, type SolanaNetworkConfig } from '../../lib/billing'
+import { NETWORK_LABELS, toBaseUnits, type BillingNetworkConfig } from '../../lib/billing'
 import { buildTokenTransfer, TransferError } from '../../lib/solanaTransfer'
 import { shortAddress } from '../sidebar/walletAvatar'
 
@@ -57,7 +57,7 @@ function storeSentPayment(userId: string, payment: SentPayment | null) {
 }
 
 type TopUpFormProps = {
-  network: SolanaNetworkConfig
+  network: BillingNetworkConfig
   testnet: boolean
   // The signed-in wallet; payments must come from it.
   walletAddress: string

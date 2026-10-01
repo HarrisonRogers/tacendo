@@ -1,7 +1,7 @@
 import { useQuery } from 'convex/react'
 import { ExternalLinkIcon } from 'lucide-react'
 import { api } from '../../../convex/_generated/api'
-import { explorerUrl, formatUsd, isSolanaNetwork, NETWORK_LABELS, usedFraction } from '../../lib/billing'
+import { explorerUrl, formatUsd, NETWORK_LABELS, usedFraction } from '../../lib/billing'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog'
 import TopUpForm from './topUpForm'
 
@@ -89,8 +89,8 @@ function BalanceSection() {
 
 function TopUpSection({ walletAddress, userId }: { walletAddress: string, userId: string }) {
   const config = useQuery(api.billing.queries.config.get)
-  // Ethereum top-ups need a linked Ethereum wallet, which isn't supported yet.
-  const network = config?.networks.find(isSolanaNetwork)
+  // Each deployment accepts one Solana cluster: mainnet, or devnet in test mode.
+  const network = config?.networks[0]
 
   return (
     <section aria-labelledby="top-up-heading">

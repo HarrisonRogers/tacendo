@@ -9,14 +9,11 @@ export const usdNanos = v.int64();
 export const billingAsset = v.union(v.literal("USDC"), v.literal("USDT"));
 
 // CAIP-2 network IDs. The verifier must allowlist each (network, asset)
-// token address; adding an L2 such as Base ("eip155:8453") is one literal.
-// Testnets are accepted only when BILLING_NETWORK_MODE=testnet, and payments
-// keep their network so test credit is always identifiable.
+// token address. Testnets are accepted only when BILLING_NETWORK_MODE=testnet,
+// and payments keep their network so test credit is always identifiable.
 export const billingNetwork = v.union(
   v.literal("solana:mainnet"),
-  v.literal("eip155:1"), // Ethereum mainnet
   v.literal("solana:devnet"),
-  v.literal("eip155:11155111"), // Ethereum Sepolia
 );
 
 export const paymentStatus = v.union(
@@ -84,12 +81,11 @@ export function billingSchema() {
       status: paymentStatus,
       network: billingNetwork,
       asset: billingAsset,
-      // Solana signature (base58, case preserved) or EVM transaction hash
-      // (lowercase hex).
+      // Solana signature (base58, case preserved).
       transactionId: v.string(),
       // A wallet on this network linked to the owner's Privy account, checked
       // against Privy at submission. Only transfers from this address count;
-      // this is what ties the payment to the user. EVM addresses lowercase.
+      // this is what ties the payment to the user.
       payerAddress: v.string(),
       // Treasury address for this network at submission, kept for audit if
       // rotated.
