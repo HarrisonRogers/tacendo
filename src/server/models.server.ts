@@ -52,6 +52,8 @@ type Model = {
   inputPrice: number;
   outputPrice: number;
   supportsReasoningEffort: boolean;
+  // Thinks before answering, so replies can take much longer to finish.
+  reasons: boolean;
 };
 
 // Matches billingModelPricing in convex/billing/schemas/billingSchema.ts.
@@ -111,6 +113,7 @@ async function readCatalog(): Promise<Catalog> {
           inputPrice: usdPerMillion(input),
           outputPrice: usdPerMillion(output),
           supportsReasoningEffort: model.supported_parameters.includes('reasoning_effort'),
+          reasons: model.supported_parameters.includes('reasoning'),
         });
       }
       models.sort((a, b) => a.name.localeCompare(b.name));

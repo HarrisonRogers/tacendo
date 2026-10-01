@@ -19,6 +19,9 @@ import {
 } from './models.server';
 
 const MAX_OUTPUT_TOKENS = 8192;
+// Reasoning models can think for minutes before writing their answer.
+const REPLY_TIMEOUT_MS = 120_000;
+const REASONING_REPLY_TIMEOUT_MS = 300_000;
 
 // Rough token count for a reply that ended without usage (~3 characters per
 // token; errs toward charging slightly more than Phala did).
@@ -161,6 +164,7 @@ export async function handleChat(request: Request) {
 
   let modelId: string;
   let reasoningEffort: 'low' | 'medium' | 'high' | undefined;
+  let reasons: boolean;
   let pricing: BillingPricing | null;
   try {
     const models = await readPhalaModels();
@@ -173,6 +177,7 @@ export async function handleChat(request: Request) {
       return errorResponse('This model does not support adjustable effort. Reload the page and try again.', 400);
     }
     reasoningEffort = model.supportsReasoningEffort ? parsed.data.effort ?? 'low' : undefined;
+    reasons = model.reasons;
     pricing = await readBillingPricing(modelId);
   } catch {
     return errorResponse('Unable to load Phala models. Please retry.', 503);
@@ -239,7 +244,11 @@ export async function handleChat(request: Request) {
       abortSignal: request.signal,
       maxOutputTokens: MAX_OUTPUT_TOKENS,
       maxRetries: 1,
-      timeout: { totalMs: 120_000, firstChunkMs: 45_000, chunkMs: 30_000 },
+      timeout: {
+        totalMs: reasons ? REASONING_REPLY_TIMEOUT_MS : REPLY_TIMEOUT_MS,
+        firstChunkMs: 45_000,
+        chunkMs: 30_000,
+      },
       onChunk: ({ chunk }) => {
         if (chunk.type === 'text-delta' || chunk.type === 'reasoning-delta') {
           outputCharacters += chunk.text.length;
@@ -274,7 +283,7 @@ export async function handleChat(request: Request) {
       headers: { 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' },
       stream: toUIMessageStream({
         stream: result.stream,
-        sendReasoning: false,
+        sendReasoning: true,
         onError: streamError,
       }),
     });

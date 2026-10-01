@@ -88,11 +88,16 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
         }
         setActiveChatId(chatId)
       }
-      return { body: { ...body, id, messages, trigger, messageId } }
+      // Reasoning is only shown; the server replays text alone, so it isn't sent back.
+      const outgoing = messages.map(message => ({ ...message, parts: message.parts.filter(part => part.type !== 'reasoning') }))
+      return { body: { ...body, id, messages: outgoing, trigger, messageId } }
     },
   }))
   const { messages, sendMessage, status, error, stop, regenerate, setMessages, clearError } = useChat({
     transport,
+    // Batch streamed chunks into one render per 50ms. Rendering every chunk
+    // of a fast model can exceed React's nested update limit.
+    throttle: 50,
     // Save the reply once it finishes, including a stopped partial reply.
     // Failed saves are retried with the next message.
     onFinish: ({ messages, isError }) => {
@@ -123,6 +128,9 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
     lastMessage?.role !== 'assistant' ||
     !lastMessage.parts.some(part => part.type === 'text' && part.text.trim())
   )
+  // The reply's own thought line shows progress while the model thinks.
+  const thinking = waitingForText && lastMessage?.role === 'assistant' &&
+    lastMessage.parts.some(part => part.type === 'reasoning' && part.text.trim())
 
   useEffect(() => () => { void stop() }, [stop])
 
@@ -260,19 +268,36 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
                 <MessageScrollerContent className="mx-auto max-w-3xl px-5 py-8 sm:px-8" aria-busy={busy}>
                   {messages.map(message => {
                     const text = message.parts.flatMap(part => part.type === 'text' ? [part.text] : []).join('')
-                    if (!text) return null
+                    const reasoning = message.parts.flatMap(part => part.type === 'reasoning' && part.text.trim() ? [part.text.trim()] : []).join('\n\n')
+                    if (!text && !reasoning) return null
+                    const reasoningLive = thinking && message.id === lastMessage?.id
                     return (
                       <MessageScrollerItem key={message.id} messageId={message.id} scrollAnchor={message.role === 'user'}>
                         <article className={message.role === 'user' ? 'ml-auto min-w-0 max-w-[90%] rounded-2xl bg-accent px-5 py-4' : 'min-w-0 px-1'}>
                           {message.role !== 'user' && (
                             <p className="mb-2 text-xs font-medium text-muted-foreground/75">Private AI</p>
                           )}
-                          <MessageMarkdown text={text} />
+                          {reasoning && (
+                            <ThoughtLine
+                              working={reasoningLive}
+                              label="Thinking…"
+                              fontSize={14}
+                              color="var(--muted-foreground)"
+                              glyphColor="var(--brand)"
+                              className={text ? 'mb-3' : undefined}
+                            >
+                              {/* Reversed while live so the newest reasoning stays in view. */}
+                              <div className={`max-h-64 overflow-y-auto ${reasoningLive ? 'flex flex-col-reverse' : ''}`}>
+                                <p className="whitespace-pre-wrap break-words leading-relaxed">{reasoning}</p>
+                              </div>
+                            </ThoughtLine>
+                          )}
+                          {text && <MessageMarkdown text={text} />}
                         </article>
                       </MessageScrollerItem>
                     )
                   })}
-                  {busy && (
+                  {busy && !thinking && (
                     <MessageScrollerItem messageId="reply-progress" className="px-1">
                       <ThoughtLine
                         working={busy}

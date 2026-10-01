@@ -1,7 +1,22 @@
-import React, { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { animate, useReducedMotion, type AnimationPlaybackControls } from 'motion/react';
+import React, {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
+import {
+  animate,
+  useReducedMotion,
+  type AnimationPlaybackControls,
+} from 'motion/react';
 import { HugeiconsIcon } from '@hugeicons/react';
-import { ArrowDown01Icon, SparklesIcon, Tick02Icon } from '@hugeicons/core-free-icons';
+import {
+  ArrowDown01Icon,
+  SparklesIcon,
+  Tick02Icon,
+} from '@hugeicons/core-free-icons';
 export type ThoughtLineGlyph = 'sparkle' | 'dot' | 'none' | ReactNode;
 
 export interface ThoughtLineProps {
@@ -10,6 +25,8 @@ export interface ThoughtLineProps {
   renderLabel?: (text: string, working: boolean) => ReactNode;
   glyph?: ThoughtLineGlyph;
   steps?: string[];
+  // Free-form trace (such as a model's reasoning), wrapped to the full width.
+  children?: ReactNode;
   collapsible?: boolean;
   collapseOnSettle?: boolean;
   color?: string;
@@ -36,7 +53,9 @@ const GLYPH_DONE = 0.55;
 const EMPTY_STEPS: string[] = [];
 
 const fmt = (ds: number) =>
-  ds < 600 ? `${(ds / 10).toFixed(1)}s` : `${Math.floor(ds / 600)}m ${((ds % 600) / 10).toFixed(1)}s`;
+  ds < 600
+    ? `${(ds / 10).toFixed(1)}s`
+    : `${Math.floor(ds / 600)}m ${((ds % 600) / 10).toFixed(1)}s`;
 const spoken = (ds: number) =>
   ds < 600
     ? `${(ds / 10).toFixed(1)} seconds`
@@ -53,6 +72,7 @@ const ThoughtLine: React.FC<ThoughtLineProps> = ({
   renderLabel,
   glyph = 'sparkle',
   steps = EMPTY_STEPS,
+  children,
   collapsible = true,
   collapseOnSettle = true,
   color = 'currentColor',
@@ -70,14 +90,16 @@ const ThoughtLine: React.FC<ThoughtLineProps> = ({
   showTimer = true,
   onSettle,
   className = '',
-  style
+  style,
 }) => {
   const reduce = useReducedMotion();
   const [autoSettled, setAutoSettled] = useState(false);
-  const [open, setOpen] = useState(true);
+  // Starts collapsed when it mounts already settled, instead of animating shut.
+  const [open, setOpen] = useState(working || !collapseOnSettle);
   const isWorking = working && !autoSettled;
   const doneText = doneLabel || (showTimer ? 'Thought for' : 'Done thinking');
-  const hasTrace = steps.length > 0;
+  const hasTrace = steps.length > 0 || children != null;
+  const fill = children != null;
   const depth = reduce ? Math.min(breathDepth, 0.2) : breathDepth;
   const period = reduce ? breathPeriod * 1.5 : breathPeriod;
   const trough = 1 - depth;
@@ -109,14 +131,29 @@ const ThoughtLine: React.FC<ThoughtLineProps> = ({
     if (!breathEl) return undefined;
     const s = settleDuration / 1000;
     const loop = (el: HTMLElement, delay: number) =>
-      animate(el, { opacity: [trough, 1, trough] }, { duration: period, ease: EASE_IN_OUT, repeat: Infinity, delay });
+      animate(
+        el,
+        { opacity: [trough, 1, trough] },
+        { duration: period, ease: EASE_IN_OUT, repeat: Infinity, delay },
+      );
     let cancelled = false;
     const running: AnimationPlaybackControls[] = [];
     if (isWorking) {
       if (depth > 0) {
-        if (sheen) running.push(animate(breathEl, { opacity: 1 }, { duration: 0.2, ease: EASE_OUT }));
+        if (sheen)
+          running.push(
+            animate(
+              breathEl,
+              { opacity: 1 },
+              { duration: 0.2, ease: EASE_OUT },
+            ),
+          );
         if (glyphEl) {
-          const lead = animate(glyphEl, { opacity: trough }, { duration: 0.2, ease: EASE_OUT });
+          const lead = animate(
+            glyphEl,
+            { opacity: trough },
+            { duration: 0.2, ease: EASE_OUT },
+          );
           running.push(lead);
           lead.then(() => {
             if (cancelled) return;
@@ -127,16 +164,30 @@ const ThoughtLine: React.FC<ThoughtLineProps> = ({
           running.push(loop(breathEl, 0.14));
         }
       } else {
-        if (glyphEl) running.push(animate(glyphEl, { opacity: 1 }, { duration: 0.2, ease: EASE_OUT }));
-        running.push(animate(breathEl, { opacity: 1 }, { duration: 0.2, ease: EASE_OUT }));
+        if (glyphEl)
+          running.push(
+            animate(glyphEl, { opacity: 1 }, { duration: 0.2, ease: EASE_OUT }),
+          );
+        running.push(
+          animate(breathEl, { opacity: 1 }, { duration: 0.2, ease: EASE_OUT }),
+        );
       }
     } else {
-      if (glyphEl) running.push(animate(glyphEl, { opacity: GLYPH_DONE }, { duration: s, ease: EASE_OUT }));
-      running.push(animate(breathEl, { opacity: 1 }, { duration: s, ease: EASE_OUT }));
+      if (glyphEl)
+        running.push(
+          animate(
+            glyphEl,
+            { opacity: GLYPH_DONE },
+            { duration: s, ease: EASE_OUT },
+          ),
+        );
+      running.push(
+        animate(breathEl, { opacity: 1 }, { duration: s, ease: EASE_OUT }),
+      );
     }
     return () => {
       cancelled = true;
-      running.forEach(a => a.stop());
+      running.forEach((a) => a.stop());
     };
   }, [isWorking, period, depth, trough, settleDuration, glyph, sheen]);
 
@@ -155,7 +206,8 @@ const ThoughtLine: React.FC<ThoughtLineProps> = ({
     const id = setInterval(() => {
       const ds = Math.floor((performance.now() - startedAt) / 100);
       paint(ds);
-      if (settleAfter > 0 && ds >= Math.round(settleAfter * 10)) setAutoSettled(true);
+      if (settleAfter > 0 && ds >= Math.round(settleAfter * 10))
+        setAutoSettled(true);
     }, 100);
     return () => clearInterval(id);
   }, [isWorking, elapsed, settleAfter]);
@@ -260,7 +312,7 @@ const ThoughtLine: React.FC<ThoughtLineProps> = ({
 
   return (
     <div
-      className={`group inline-flex flex-col items-start leading-[1.2] font-medium [color:var(--tl-color)] [font-family:inherit] [font-size:var(--tl-font)]${className ? ` ${className}` : ''}`}
+      className={`group ${fill ? 'flex w-full' : 'inline-flex'} flex-col items-start leading-[1.2] font-medium [color:var(--tl-color)] [font-family:inherit] [font-size:var(--tl-font)]${className ? ` ${className}` : ''}`}
       data-working={isWorking ? '' : undefined}
       data-open={open && hasTrace ? '' : undefined}
       style={
@@ -271,7 +323,7 @@ const ThoughtLine: React.FC<ThoughtLineProps> = ({
           '--tl-settle': `${settleDuration}ms`,
           '--tl-blur': `${settleBlur}px`,
           '--tl-shimmer': `${shimmerDuration}s`,
-          ...style
+          ...style,
         } as CSSProperties
       }
     >
@@ -284,7 +336,7 @@ const ThoughtLine: React.FC<ThoughtLineProps> = ({
           aria-expanded={toggle ? open : undefined}
           tabIndex={toggle ? 0 : -1}
           onClick={() => {
-            if (toggle) setOpen(v => !v);
+            if (toggle) setOpen((v) => !v);
           }}
         >
           {head}
@@ -301,32 +353,43 @@ const ThoughtLine: React.FC<ThoughtLineProps> = ({
           aria-hidden={!open}
         >
           <div className="min-h-0 overflow-x-visible overflow-y-clip">
-            <div className="flex w-max flex-col gap-[0.45em] pt-[0.6em] pb-[0.2em] pl-[1.6em] text-[0.875em] font-normal whitespace-nowrap">
-              {steps.map((text, i) => {
-                const done = !isWorking || i < steps.length - 1;
-                return (
-                  <div
-                    key={`${i}-${text}`}
-                    className="group/step flex translate-y-0 items-center gap-[0.5em] opacity-100 [transition:opacity_200ms_cubic-bezier(0.23,1,0.32,1),transform_200ms_cubic-bezier(0.23,1,0.32,1)] starting:-translate-y-1 starting:opacity-0 motion-reduce:[transform:none]! motion-reduce:[transition:opacity_200ms_ease]"
-                    data-done={done ? '' : undefined}
-                  >
-                    <span
-                      className="inline-grid h-[1em] w-[1em] flex-none place-items-center opacity-55"
-                      aria-hidden="true"
+            {fill ? (
+              <div className="pt-[0.6em] pb-[0.2em] pl-[1.6em] text-[0.875em] font-normal">
+                {children}
+              </div>
+            ) : null}
+            {steps.length > 0 ? (
+              <div className="flex w-max flex-col gap-[0.45em] pt-[0.6em] pb-[0.2em] pl-[1.6em] text-[0.875em] font-normal whitespace-nowrap">
+                {steps.map((text, i) => {
+                  const done = !isWorking || i < steps.length - 1;
+                  return (
+                    <div
+                      key={`${i}-${text}`}
+                      className="group/step flex translate-y-0 items-center gap-[0.5em] opacity-100 [transition:opacity_200ms_cubic-bezier(0.23,1,0.32,1),transform_200ms_cubic-bezier(0.23,1,0.32,1)] starting:-translate-y-1 starting:opacity-0 motion-reduce:[transform:none]! motion-reduce:[transition:opacity_200ms_ease]"
+                      data-done={done ? '' : undefined}
                     >
-                      {done ? (
-                        <HugeiconsIcon icon={Tick02Icon} size="1em" strokeWidth={2.5} />
-                      ) : (
-                        <i className="block h-[0.4em] w-[0.4em] rounded-full bg-current [animation:thought-line-pulse_1.6s_cubic-bezier(0.77,0,0.175,1)_infinite] motion-reduce:[animation-duration:2.4s]" />
-                      )}
-                    </span>
-                    <span className="[transition:opacity_var(--tl-settle)_ease] group-data-[done]/step:opacity-55">
-                      {text}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
+                      <span
+                        className="inline-grid h-[1em] w-[1em] flex-none place-items-center opacity-55"
+                        aria-hidden="true"
+                      >
+                        {done ? (
+                          <HugeiconsIcon
+                            icon={Tick02Icon}
+                            size="1em"
+                            strokeWidth={2.5}
+                          />
+                        ) : (
+                          <i className="block h-[0.4em] w-[0.4em] rounded-full bg-current [animation:thought-line-pulse_1.6s_cubic-bezier(0.77,0,0.175,1)_infinite] motion-reduce:[animation-duration:2.4s]" />
+                        )}
+                      </span>
+                      <span className="[transition:opacity_var(--tl-settle)_ease] group-data-[done]/step:opacity-55">
+                        {text}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
           </div>
         </div>
       ) : null}
