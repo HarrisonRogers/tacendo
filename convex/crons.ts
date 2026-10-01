@@ -11,6 +11,14 @@ crons.interval(
   {},
 );
 
+// Deletes closed chat usage rows past their 90-day retention.
+crons.interval(
+  "prune closed billing usage",
+  { hours: 24 },
+  internal.billing.mutations.usage.pruneClosed,
+  {},
+);
+
 // Not scheduled yet. Uncomment to prune processed Privy webhook event IDs
 // older than 7 days. Until then the table grows by one small row per event.
 // crons.interval(

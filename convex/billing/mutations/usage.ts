@@ -4,13 +4,16 @@ import type { Doc } from "../../_generated/dataModel";
 import { internalMutation, mutation, type MutationCtx } from "../../_generated/server";
 import { requireActiveUser } from "../../lib/access";
 import { adjustAccount, findAccount } from "../lib/accounts";
-import { costUsdNanos } from "../lib/cost";
+import { assertValidPricing, costUsdNanos } from "../lib/cost";
 import { assertServerSecret } from "../lib/serverSecret";
 import { billingModelPricing } from "../schemas/billingSchema";
 
 // Chat replies time out after 2 minutes, so anything older never settles.
 const STALE_RESERVATION_MS = 10 * 60 * 1000;
 const SWEEP_BATCH_SIZE = 100;
+// Closed rows are only a per-request audit trail (balances already include
+// them), so they are kept no longer than needed to answer billing questions.
+const USAGE_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 
 const usageOutcome = v.union(
   // Phala reported token usage.
@@ -51,6 +54,7 @@ export const reserve = mutation({
     if (args.requestId.length < 16 || args.requestId.length > 64) {
       throw new ConvexError("Invalid request ID.");
     }
+    assertValidPricing(args.pricing);
     const existing = await ctx.db
       .query("billingUsage")
       .withIndex("by_requestId", (q) => q.eq("requestId", args.requestId))
@@ -143,6 +147,33 @@ export const sweepStale = internalMutation({
     }
     if (stale.length === SWEEP_BATCH_SIZE) {
       await ctx.scheduler.runAfter(0, internal.billing.mutations.usage.sweepStale, {});
+    }
+    return null;
+  },
+});
+
+// Deletes settled and released rows older than the retention window. Runs
+// from crons.ts.
+export const pruneClosed = internalMutation({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx) => {
+    const cutoff = Date.now() - USAGE_RETENTION_MS;
+    let more = false;
+    for (const status of ["settled", "released"] as const) {
+      const closed = await ctx.db
+        .query("billingUsage")
+        .withIndex("by_status_and_updatedAt", (q) =>
+          q.eq("status", status).lt("updatedAt", cutoff),
+        )
+        .take(SWEEP_BATCH_SIZE);
+      for (const usage of closed) {
+        await ctx.db.delete("billingUsage", usage._id);
+      }
+      more ||= closed.length === SWEEP_BATCH_SIZE;
+    }
+    if (more) {
+      await ctx.scheduler.runAfter(0, internal.billing.mutations.usage.pruneClosed, {});
     }
     return null;
   },

@@ -3,7 +3,6 @@ import {
   type BillingAsset,
   type BillingNetwork,
   isAccepted,
-  networkConfig,
   tokenAddress,
 } from "./networks";
 
@@ -83,11 +82,13 @@ async function checkSolana(
   return { kind: "paid", amountBaseUnits: received };
 }
 
-export async function checkTransfer(payment: PaymentToCheck): Promise<TransferCheck> {
+export async function checkTransfer(
+  payment: PaymentToCheck,
+  rpcUrl: string,
+): Promise<TransferCheck> {
   // Re-checked here in case the deployment's mode changed after submission.
   const token = tokenAddress(payment.network, payment.asset);
   if (!token || !isAccepted(payment.network, payment.asset)) return { kind: "invalid" };
   if (payment.payerAddress === payment.recipientAddress) return { kind: "invalid" };
-  const { rpcUrl } = networkConfig();
   return await checkSolana(payment, rpcUrl, token);
 }

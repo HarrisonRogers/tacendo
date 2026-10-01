@@ -21,6 +21,13 @@ export async function adjustAccount(
   const account = await findAccount(ctx, ownerId);
   const balance = (account?.balanceUsdNanos ?? 0n) + (change.balance ?? 0n);
   const reserved = (account?.reservedUsdNanos ?? 0n) + (change.reserved ?? 0n);
+  if (reserved < 0n) {
+    // Releasing more than was held means the running total drifted from the
+    // owner's "reserved" usage rows. IDs and amounts only; never chat data.
+    console.warn(
+      `billingAccounts reservedUsdNanos would go negative for ${ownerId}: ${reserved}; clamped to 0.`,
+    );
+  }
   const fields = {
     balanceUsdNanos: balance,
     reservedUsdNanos: reserved > 0n ? reserved : 0n,

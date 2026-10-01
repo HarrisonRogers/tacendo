@@ -104,11 +104,14 @@ export function billingSchema() {
       updatedAt: v.number(),
     })
       .index("by_network_and_transactionId", ["network", "transactionId"])
+      // Newest-first payment history across statuses.
       .index("by_ownerId", ["ownerId"])
-      .index("by_status_and_updatedAt", ["status", "updatedAt"]),
+      // Caps how many payments an owner can have pending at once.
+      .index("by_ownerId_and_status", ["ownerId", "status"]),
 
     // One per chat request. Billing metadata only: never store prompts,
-    // replies, chat IDs or provider response bodies here.
+    // replies, chat IDs or provider response bodies here. Closed rows are
+    // deleted after a retention window by a cron.
     billingUsage: defineTable({
       ownerId: v.id("users"),
       // Server-generated per request; makes settling idempotent.

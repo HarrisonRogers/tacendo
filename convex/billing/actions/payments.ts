@@ -59,20 +59,35 @@ export const submit = action({
   },
 });
 
+// How long to wait before re-checking when this deployment's network env vars
+// are missing.
+const CONFIG_RETRY_MS = 60_000;
+
 // Checks a pending payment on-chain and records the result. Transient RPC
 // failures count as an attempt and are retried on the network's schedule.
 export const verify = internalAction({
   args: { paymentId: v.id("billingPayments") },
   returns: v.null(),
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<null> => {
     const payment = await ctx.runQuery(internal.billing.queries.payments.forVerification, {
       paymentId: args.paymentId,
     });
     if (!payment) return null;
 
+    // Missing config is not the payer's fault: log it and wait without using
+    // up attempts, so the payment verifies once the env vars are fixed.
+    let rpcUrl: string;
+    try {
+      rpcUrl = networkConfig().rpcUrl;
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : "Billing network config is missing.");
+      await ctx.scheduler.runAfter(CONFIG_RETRY_MS, internal.billing.actions.payments.verify, args);
+      return null;
+    }
+
     let check: Awaited<ReturnType<typeof checkTransfer>>;
     try {
-      check = await checkTransfer(payment);
+      check = await checkTransfer(payment, rpcUrl);
     } catch {
       check = { kind: "pending" };
     }

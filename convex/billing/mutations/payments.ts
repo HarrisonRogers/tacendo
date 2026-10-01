@@ -1,6 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import { internal } from "../../_generated/api";
-import { internalMutation } from "../../_generated/server";
+import type { Id } from "../../_generated/dataModel";
+import { internalMutation, type MutationCtx } from "../../_generated/server";
 import { requireActiveUser } from "../../lib/access";
 import { adjustAccount } from "../lib/accounts";
 import { USD_NANOS_PER_BASE_UNIT, verifySchedule } from "../lib/networks";
@@ -10,6 +11,24 @@ import {
   paymentFailureReason,
   paymentStatus,
 } from "../schemas/billingSchema";
+
+// Each pending payment costs up to maxAttempts RPC calls, so an owner may only
+// have a few waiting at once. Real payments finalize within a minute.
+const MAX_PENDING_PER_OWNER = 3;
+
+async function assertCanAddPending(ctx: MutationCtx, ownerId: Id<"users">) {
+  const pending = await ctx.db
+    .query("billingPayments")
+    .withIndex("by_ownerId_and_status", (q) =>
+      q.eq("ownerId", ownerId).eq("status", "pending"),
+    )
+    .take(MAX_PENDING_PER_OWNER);
+  if (pending.length >= MAX_PENDING_PER_OWNER) {
+    throw new ConvexError(
+      "You already have payments waiting to confirm. Try again in a few minutes.",
+    );
+  }
+}
 
 // Records a submitted transaction for the caller and schedules verification.
 // The submit action has already checked the payer is linked to this user.
@@ -42,6 +61,7 @@ export const record = internalMutation({
       }
       // A transaction that was slow to land can be checked again.
       if (existing.status === "failed" && existing.failureReason === "notFound") {
+        await assertCanAddPending(ctx, user._id);
         await ctx.db.patch("billingPayments", existing._id, {
           status: "pending",
           verifyAttempts: 0,
@@ -56,6 +76,7 @@ export const record = internalMutation({
       return { paymentId: existing._id, status: existing.status };
     }
 
+    await assertCanAddPending(ctx, user._id);
     const paymentId = await ctx.db.insert("billingPayments", {
       ownerId: user._id,
       status: "pending",
