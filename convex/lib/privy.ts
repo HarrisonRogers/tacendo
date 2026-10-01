@@ -46,7 +46,11 @@ export async function fetchPrivyProfile(privyUserId: string): Promise<PrivyProfi
   if (!response.ok) {
     throw new Error(`Privy user lookup failed (${response.status}).`);
   }
-  return { found: true, solanaWallets: externalSolanaWallets(await response.json()) };
+  const profile: unknown = await response.json();
+  return {
+    found: true,
+    solanaWallets: externalSolanaWallets(profile),
+  };
 }
 
 // The single wallet an account may use, or null if it has none or several.

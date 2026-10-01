@@ -9,7 +9,25 @@ import {
 } from 'ai';
 import { z } from 'zod';
 import { verifyPrivySession } from './auth.server';
-import { defaultPhalaModel, PHALA_BASE_URL, readPhalaModels } from './models.server';
+import { billingConfigured, reserveCredit, settleUsage, type UsageOutcome } from './billing.server';
+import {
+  type BillingPricing,
+  defaultPhalaModel,
+  PHALA_BASE_URL,
+  readBillingPricing,
+  readPhalaModels,
+} from './models.server';
+
+const MAX_OUTPUT_TOKENS = 8192;
+// Reasoning models can think for minutes before writing their answer.
+const REPLY_TIMEOUT_MS = 120_000;
+const REASONING_REPLY_TIMEOUT_MS = 300_000;
+
+// Rough token count for a reply that ended without usage (~3 characters per
+// token; errs toward charging slightly more than Phala did).
+function estimateTokens(characters: number) {
+  return Math.ceil(characters / 3);
+}
 
 // Accept text conversations only. Never accept a client-selected provider or system prompt.
 const chatRequestSchema = z.object({
@@ -102,6 +120,12 @@ export async function handleChat(request: Request) {
       503,
     );
   }
+  if (!billingConfigured()) {
+    return errorResponse(
+      'Chat is not configured yet. Add BILLING_SERVER_SECRET to the server environment.',
+      503,
+    );
+  }
 
   let body: unknown;
   try {
@@ -140,6 +164,8 @@ export async function handleChat(request: Request) {
 
   let modelId: string;
   let reasoningEffort: 'low' | 'medium' | 'high' | undefined;
+  let reasons: boolean;
+  let pricing: BillingPricing | null;
   try {
     const models = await readPhalaModels();
     modelId = parsed.data.model ?? defaultPhalaModel(models);
@@ -151,14 +177,58 @@ export async function handleChat(request: Request) {
       return errorResponse('This model does not support adjustable effort. Reload the page and try again.', 400);
     }
     reasoningEffort = model.supportsReasoningEffort ? parsed.data.effort ?? 'low' : undefined;
+    reasons = model.reasons;
+    pricing = await readBillingPricing(modelId);
   } catch {
     return errorResponse('Unable to load Phala models. Please retry.', 503);
   }
+  if (!pricing) {
+    return errorResponse('This model is no longer available. Reload the page and choose another model.', 400);
+  }
+
+  // Hold the worst case before calling Phala: at most about one token per
+  // input character, plus the output cap.
+  const requestId = crypto.randomUUID();
+  const inputCharacters = messages.reduce((total, message) => total + message.content.length, 0);
+  try {
+    const reservation = await reserveCredit(session.token, {
+      requestId,
+      modelId,
+      pricing,
+      estimatedInputTokens: inputCharacters + messages.length * 16,
+      maxOutputTokens: MAX_OUTPUT_TOKENS,
+    });
+    if (reservation === 'insufficientCredit') {
+      return errorResponse(
+        'You don’t have enough credit for this reply. Top up, or choose a cheaper model.',
+        402,
+      );
+    }
+  } catch {
+    return errorResponse('Unable to check your credit right now. Please retry.', 503);
+  }
+
+  // Settles exactly once, whichever way the stream ends.
+  let outputCharacters = 0;
+  let settled = false;
+  const settle = (outcome: UsageOutcome) => {
+    if (settled) return;
+    settled = true;
+    void settleUsage(requestId, outcome);
+  };
+  const settleEstimate = () =>
+    settle({
+      kind: 'estimate',
+      inputTokens: estimateTokens(inputCharacters),
+      outputTokens: estimateTokens(outputCharacters),
+    });
 
   const phala = createOpenAICompatible({
     name: 'phala',
     baseURL: PHALA_BASE_URL,
     apiKey,
+    // Streams token usage in the final chunk, which billing depends on.
+    includeUsage: true,
   });
 
   try {
@@ -172,22 +242,53 @@ export async function handleChat(request: Request) {
         },
       },
       abortSignal: request.signal,
-      maxOutputTokens: 8192,
+      maxOutputTokens: MAX_OUTPUT_TOKENS,
       maxRetries: 1,
-      timeout: { totalMs: 120_000, firstChunkMs: 45_000, chunkMs: 30_000 },
+      timeout: {
+        totalMs: reasons ? REASONING_REPLY_TIMEOUT_MS : REPLY_TIMEOUT_MS,
+        firstChunkMs: 45_000,
+        chunkMs: 30_000,
+      },
+      onChunk: ({ chunk }) => {
+        if (chunk.type === 'text-delta' || chunk.type === 'reasoning-delta') {
+          outputCharacters += chunk.text.length;
+        }
+      },
+      onFinish: ({ totalUsage }) => {
+        const { inputTokens, outputTokens } = totalUsage;
+        if (inputTokens === undefined || outputTokens === undefined) {
+          settleEstimate();
+          return;
+        }
+        settle({
+          kind: 'usage',
+          inputTokens,
+          outputTokens,
+          ...(totalUsage.inputTokenDetails.cacheReadTokens !== undefined
+            ? { cachedInputTokens: totalUsage.inputTokenDetails.cacheReadTokens }
+            : {}),
+        });
+      },
+      // Phala still bills for what it generated before the user stopped.
+      onAbort: settleEstimate,
       // Suppress SDK error logging; provider errors can contain request content.
-      onError: () => {},
+      // A failure before any output was never billed by Phala.
+      onError: () => {
+        if (outputCharacters > 0) settleEstimate();
+        else settle({ kind: 'release' });
+      },
     });
 
     return createUIMessageStreamResponse({
       headers: { 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' },
       stream: toUIMessageStream({
         stream: result.stream,
-        sendReasoning: false,
+        sendReasoning: true,
         onError: streamError,
       }),
     });
   } catch (error) {
+    settle({ kind: 'release' });
     return errorResponse(streamError(error), 502);
   }
 }

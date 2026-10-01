@@ -5,6 +5,7 @@ import { useWallets } from '@privy-io/react-auth/solana'
 import { createFileRoute } from '@tanstack/react-router'
 import { api } from '../../convex/_generated/api'
 import AuthGate from '../components/auth/authGate'
+import CreditsDialog from '../components/billing/creditsDialog'
 import Workspace from '../components/chat/workspace'
 import SettingsDialog from '../components/settings/settingsDialog'
 import { toast } from '../components/ui/toast'
@@ -65,11 +66,15 @@ function SignedInWorkspaceView({ address, history }: { address: string, history:
   const { description, inferenceConnected } = Route.useLoaderData()
   const { getAccessToken, logout } = usePrivy()
   const { wallets } = useWallets()
-  const { status, openSync, lock } = useSync()
+  const { userId, status, openSync, lock } = useSync()
   // Already loaded by SignedInWorkspace; this shares its subscription.
   const user = useQuery(api.users.queries.current.get)
+  const credit = useQuery(api.billing.queries.account.get)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const openSettings = useCallback(() => setSettingsOpen(true), [])
+  const [creditsOpen, setCreditsOpen] = useState(false)
+  const openCredits = useCallback(() => setCreditsOpen(true), [])
+  const available = credit?.availableUsdNanos
 
   const signOut = useCallback(async () => {
     // Disconnect the wallet too, so the next sign-in asks which wallet to use.
@@ -86,8 +91,9 @@ function SignedInWorkspaceView({ address, history }: { address: string, history:
       onSignOut: signOut,
       sync: { status, onAction: status === 'unlocked' ? lock : openSync },
       onOpenSettings: openSettings,
+      credits: { available, onOpen: openCredits },
     }),
-    [address, signOut, status, lock, openSync, openSettings],
+    [address, signOut, status, lock, openSync, openSettings, available, openCredits],
   )
 
   return (
@@ -99,8 +105,11 @@ function SignedInWorkspaceView({ address, history }: { address: string, history:
         account={account}
         history={history}
         defaultModel={user?.defaultModel}
+        outOfCredit={available !== undefined && available <= 0n}
+        onTopUp={openCredits}
       />
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} savedModel={user?.defaultModel ?? null} />
+      <CreditsDialog open={creditsOpen} onOpenChange={setCreditsOpen} walletAddress={address} userId={userId} />
     </>
   )
 }

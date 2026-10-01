@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { DropdownMenu } from 'radix-ui'
-import { CheckIcon, CloudIcon, CopyIcon, EllipsisIcon, LockIcon, LockOpenIcon, LogOutIcon, SettingsIcon } from 'lucide-react'
+import { CheckIcon, CloudIcon, CopyIcon, EllipsisIcon, GaugeIcon, LockIcon, LockOpenIcon, LogOutIcon, SettingsIcon } from 'lucide-react'
 import { useSidebar } from '../animate-ui/components/radix/sidebar'
 import WalletAvatar, { shortAddress } from './walletAvatar'
+import { formatUsd } from '../../lib/billing'
 
 export type WorkspaceAccount = {
   address: string
@@ -12,6 +13,9 @@ export type WorkspaceAccount = {
   sync?: { status: 'off' | 'locked' | 'unlocked', onAction: () => void }
   // Opens the settings dialog, when available.
   onOpenSettings?: () => void
+  // Spendable credit in USD nanos (undefined while loading) and the credits
+  // dialog, when billing is available.
+  credits?: { available?: bigint, onOpen: () => void }
 }
 
 const syncItems = {
@@ -46,7 +50,7 @@ export default function SidebarAccount({ account, syncDisabled }: { account?: Wo
     )
   }
 
-  const { address, onSignOut, sync, onOpenSettings } = account
+  const { address, onSignOut, sync, onOpenSettings, credits } = account
   const syncItem = sync && syncItems[sync.status]
 
   const signOut = async () => {
@@ -63,7 +67,9 @@ export default function SidebarAccount({ account, syncDisabled }: { account?: Wo
       <WalletAvatar address={address} size={32} />
       <div className="min-w-0 flex-1">
         <p className="truncate font-mono text-sm text-foreground/90" title={address}>{shortAddress(address)}</p>
-        <p className="text-xs text-muted-foreground/75">Solana wallet</p>
+        <p className="text-xs text-muted-foreground/75 tabular-nums">
+          {credits?.available !== undefined ? `${formatUsd(credits.available < 0n ? 0n : credits.available)} credit` : 'Solana wallet'}
+        </p>
       </div>
       <DropdownMenu.Root>
         <DropdownMenu.Trigger
@@ -78,6 +84,24 @@ export default function SidebarAccount({ account, syncDisabled }: { account?: Wo
           sideOffset={8}
           className="z-50 min-w-44 rounded-xl border border-border bg-popover p-1 shadow-lg shadow-black/10 dark:shadow-black/40"
         >
+          {credits && (
+            <DropdownMenu.Item
+              className={menuItemClass}
+              onSelect={() => {
+                // The mobile sidebar sheet would block the dialog.
+                if (isMobile) setOpenMobile(false)
+                credits.onOpen()
+              }}
+            >
+              <GaugeIcon />
+              Credits & usage
+              {credits.available !== undefined && (
+                <span className="ml-auto pl-4 text-xs text-muted-foreground tabular-nums">
+                  {formatUsd(credits.available < 0n ? 0n : credits.available)}
+                </span>
+              )}
+            </DropdownMenu.Item>
+          )}
           <DropdownMenu.Item
             className={menuItemClass}
             onSelect={event => {

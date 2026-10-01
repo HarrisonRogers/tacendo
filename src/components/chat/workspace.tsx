@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useChat } from '@ai-sdk/react'
-import { DefaultChatTransport } from 'ai'
+import { APICallError, DefaultChatTransport } from 'ai'
 import { Link, useBlocker, type ShouldBlockFn } from '@tanstack/react-router'
 import PromptBar from './promptBar'
 import ModelProviderIcon from './modelProviderIcon'
@@ -45,9 +45,14 @@ type WorkspaceProps = {
   // The user's saved default model, selected when the catalog loads or the
   // default changes, if it's available. Otherwise the app default is used.
   defaultModel?: string | null
+  // When set, sending is disabled until the user tops up. The server still
+  // refuses replies the remaining credit can't cover.
+  outOfCredit?: boolean
+  // Opens the credits dialog, when billing is available.
+  onTopUp?: () => void
 }
 
-export default function Workspace({ description, inferenceConnected, getAccessToken, account, chatDisabledReason, history, defaultModel }: WorkspaceProps) {
+export default function Workspace({ description, inferenceConnected, getAccessToken, account, chatDisabledReason, history, defaultModel, outOfCredit, onTopUp }: WorkspaceProps) {
   const pageRef = useRef<HTMLDivElement>(null)
   const exitAnimationsRef = useRef<Animation[]>([])
   const exitingRef = useRef(false)
@@ -83,11 +88,16 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
         }
         setActiveChatId(chatId)
       }
-      return { body: { ...body, id, messages, trigger, messageId } }
+      // Reasoning is only shown; the server replays text alone, so it isn't sent back.
+      const outgoing = messages.map(message => ({ ...message, parts: message.parts.filter(part => part.type !== 'reasoning') }))
+      return { body: { ...body, id, messages: outgoing, trigger, messageId } }
     },
   }))
   const { messages, sendMessage, status, error, stop, regenerate, setMessages, clearError } = useChat({
     transport,
+    // Batch streamed chunks into one render per 50ms. Rendering every chunk
+    // of a fast model can exceed React's nested update limit.
+    throttle: 50,
     // Save the reply once it finishes, including a stopped partial reply.
     // Failed saves are retried with the next message.
     onFinish: ({ messages, isError }) => {
@@ -118,6 +128,9 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
     lastMessage?.role !== 'assistant' ||
     !lastMessage.parts.some(part => part.type === 'text' && part.text.trim())
   )
+  // The reply's own thought line shows progress while the model thinks.
+  const thinking = waitingForText && lastMessage?.role === 'assistant' &&
+    lastMessage.parts.some(part => part.type === 'reasoning' && part.text.trim())
 
   useEffect(() => () => { void stop() }, [stop])
 
@@ -176,7 +189,9 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
     if (models.some(model => model.key === preferred)) setSelectedModel(preferred)
   }, [defaultModel, appDefaultModel, models])
 
-  const canSend = !chatDisabledReason && !loadingChat && inferenceConnected && !modelsLoading && !modelsError && Boolean(selectedModel)
+  // /api/chat answers 402 when the credit can't cover the reply's worst case.
+  const creditError = APICallError.isInstance(error) && error.statusCode === 402
+  const canSend = !chatDisabledReason && !outOfCredit && !loadingChat && inferenceConnected && !modelsLoading && !modelsError && Boolean(selectedModel)
   const supportsEffort = models.find(model => model.key === selectedModel)?.supportsReasoningEffort ?? false
   const requestOptions = {
     model: selectedModel,
@@ -253,19 +268,36 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
                 <MessageScrollerContent className="mx-auto max-w-3xl px-5 py-8 sm:px-8" aria-busy={busy}>
                   {messages.map(message => {
                     const text = message.parts.flatMap(part => part.type === 'text' ? [part.text] : []).join('')
-                    if (!text) return null
+                    const reasoning = message.parts.flatMap(part => part.type === 'reasoning' && part.text.trim() ? [part.text.trim()] : []).join('\n\n')
+                    if (!text && !reasoning) return null
+                    const reasoningLive = thinking && message.id === lastMessage?.id
                     return (
                       <MessageScrollerItem key={message.id} messageId={message.id} scrollAnchor={message.role === 'user'}>
                         <article className={message.role === 'user' ? 'ml-auto min-w-0 max-w-[90%] rounded-2xl bg-accent px-5 py-4' : 'min-w-0 px-1'}>
                           {message.role !== 'user' && (
                             <p className="mb-2 text-xs font-medium text-muted-foreground/75">Private AI</p>
                           )}
-                          <MessageMarkdown text={text} />
+                          {reasoning && (
+                            <ThoughtLine
+                              working={reasoningLive}
+                              label="Thinking…"
+                              fontSize={14}
+                              color="var(--muted-foreground)"
+                              glyphColor="var(--brand)"
+                              className={text ? 'mb-3' : undefined}
+                            >
+                              {/* Reversed while live so the newest reasoning stays in view. */}
+                              <div className={`max-h-64 overflow-y-auto ${reasoningLive ? 'flex flex-col-reverse' : ''}`}>
+                                <p className="whitespace-pre-wrap break-words leading-relaxed">{reasoning}</p>
+                              </div>
+                            </ThoughtLine>
+                          )}
+                          {text && <MessageMarkdown text={text} />}
                         </article>
                       </MessageScrollerItem>
                     )
                   })}
-                  {busy && (
+                  {busy && !thinking && (
                     <MessageScrollerItem messageId="reply-progress" className="px-1">
                       <ThoughtLine
                         working={busy}
@@ -301,15 +333,28 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
           {chatDisabledReason && (
             <p role="status" className="mb-3 text-center text-sm text-amber-700 dark:text-amber-200">{chatDisabledReason}</p>
           )}
+          {!chatDisabledReason && outOfCredit && !creditError && (
+            <div role="status" className="mb-3 flex items-center justify-between gap-4 rounded-xl bg-amber-400/10 px-4 py-3 text-sm text-amber-800 dark:text-amber-200">
+              <p>You’re out of credit. Top up to keep chatting.</p>
+              {onTopUp && (
+                <button type="button" onClick={onTopUp} className="shrink-0 rounded-md px-2 py-1 font-medium underline underline-offset-4">Top up</button>
+              )}
+            </div>
+          )}
           {!chatDisabledReason && !inferenceConnected && (
             <p role="status" className="mb-3 text-center text-sm text-amber-700 dark:text-amber-200">Chat is not connected yet. Add the Phala API key to get started.</p>
           )}
           {error && (
             <div role="alert" className="mb-3 flex items-center justify-between gap-4 rounded-xl bg-red-400/10 px-4 py-3 text-sm text-red-700 dark:text-red-200">
               <p>{error.message || 'Unable to connect. Please retry.'}</p>
-              <button type="button" disabled={busy || !canSend} onClick={() => {
-                void regenerate({ body: requestOptions })
-              }} className="shrink-0 rounded-md px-2 py-1 font-medium underline underline-offset-4 disabled:opacity-40">Retry</button>
+              <div className="flex shrink-0 items-center gap-1">
+                {creditError && onTopUp && (
+                  <button type="button" onClick={onTopUp} className="rounded-md px-2 py-1 font-medium underline underline-offset-4">Top up</button>
+                )}
+                <button type="button" disabled={busy || !canSend} onClick={() => {
+                  void regenerate({ body: requestOptions })
+                }} className="rounded-md px-2 py-1 font-medium underline underline-offset-4 disabled:opacity-40">Retry</button>
+              </div>
             </div>
           )}
           <PromptBar

@@ -14,7 +14,7 @@ function convexUrl() {
 }
 
 export type SessionResult =
-  | { ok: true; privyUserId: string }
+  | { ok: true; privyUserId: string; token: string }
   | { ok: false; status: 401 | 403 | 503; message: string };
 
 // Verifies the Privy access token (ES256, issued by privy.io for this app),
@@ -65,5 +65,5 @@ export async function verifyPrivySession(request: Request): Promise<SessionResul
     return { ok: false, status: 403, message: 'This account can’t use chat. Sign out and sign in with your Solana wallet.' };
   }
 
-  return { ok: true, privyUserId };
+  return { ok: true, privyUserId, token };
 }

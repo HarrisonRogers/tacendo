@@ -8,6 +8,18 @@
  * @module
  */
 
+import type * as billing_actions_payments from "../billing/actions/payments.js";
+import type * as billing_lib_accounts from "../billing/lib/accounts.js";
+import type * as billing_lib_cost from "../billing/lib/cost.js";
+import type * as billing_lib_networks from "../billing/lib/networks.js";
+import type * as billing_lib_serverSecret from "../billing/lib/serverSecret.js";
+import type * as billing_lib_transfers from "../billing/lib/transfers.js";
+import type * as billing_mutations_payments from "../billing/mutations/payments.js";
+import type * as billing_mutations_usage from "../billing/mutations/usage.js";
+import type * as billing_queries_account from "../billing/queries/account.js";
+import type * as billing_queries_config from "../billing/queries/config.js";
+import type * as billing_queries_payments from "../billing/queries/payments.js";
+import type * as billing_schemas_billingSchema from "../billing/schemas/billingSchema.js";
 import type * as chats_mutations_remove from "../chats/mutations/remove.js";
 import type * as chats_mutations_save from "../chats/mutations/save.js";
 import type * as chats_queries_list from "../chats/queries/list.js";
@@ -38,6 +50,18 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  "billing/actions/payments": typeof billing_actions_payments;
+  "billing/lib/accounts": typeof billing_lib_accounts;
+  "billing/lib/cost": typeof billing_lib_cost;
+  "billing/lib/networks": typeof billing_lib_networks;
+  "billing/lib/serverSecret": typeof billing_lib_serverSecret;
+  "billing/lib/transfers": typeof billing_lib_transfers;
+  "billing/mutations/payments": typeof billing_mutations_payments;
+  "billing/mutations/usage": typeof billing_mutations_usage;
+  "billing/queries/account": typeof billing_queries_account;
+  "billing/queries/config": typeof billing_queries_config;
+  "billing/queries/payments": typeof billing_queries_payments;
+  "billing/schemas/billingSchema": typeof billing_schemas_billingSchema;
   "chats/mutations/remove": typeof chats_mutations_remove;
   "chats/mutations/save": typeof chats_mutations_save;
   "chats/queries/list": typeof chats_queries_list;
