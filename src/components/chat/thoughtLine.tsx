@@ -36,6 +36,8 @@ export interface ThoughtLineProps {
   breathDepth?: number;
   shimmer?: boolean;
   shimmerDuration?: number;
+  // Peak color of the shimmer sweep; defaults to `color`.
+  shimmerColor?: string;
   settleDuration?: number;
   settleBlur?: number;
   working?: boolean;
@@ -82,6 +84,7 @@ const ThoughtLine: React.FC<ThoughtLineProps> = ({
   breathDepth = 0.45,
   shimmer = true,
   shimmerDuration = 1.8,
+  shimmerColor = '',
   settleDuration = 350,
   settleBlur = 2,
   working = true,
@@ -271,7 +274,7 @@ const ThoughtLine: React.FC<ThoughtLineProps> = ({
         >
           <span
             ref={breathRef}
-            className="inline-block group-data-[working]:data-[shimmer]:bg-clip-text group-data-[working]:data-[shimmer]:text-transparent group-data-[working]:data-[shimmer]:[background-image:linear-gradient(100deg,color-mix(in_srgb,var(--tl-color)_50%,transparent)_30%,var(--tl-color)_50%,color-mix(in_srgb,var(--tl-color)_50%,transparent)_70%)] group-data-[working]:data-[shimmer]:[background-size:250%_100%] group-data-[working]:data-[shimmer]:[background-position:125%_0] group-data-[working]:data-[shimmer]:[-webkit-text-fill-color:transparent] group-data-[working]:data-[shimmer]:[animation:thought-line-shimmer_var(--tl-shimmer)_linear_infinite]"
+            className="inline-block group-data-[working]:data-[shimmer]:bg-clip-text group-data-[working]:data-[shimmer]:text-transparent group-data-[working]:data-[shimmer]:[background-image:linear-gradient(100deg,color-mix(in_srgb,var(--tl-color)_50%,transparent)_30%,var(--tl-sheen)_50%,color-mix(in_srgb,var(--tl-color)_50%,transparent)_70%)] group-data-[working]:data-[shimmer]:[background-size:250%_100%] group-data-[working]:data-[shimmer]:[background-position:125%_0] group-data-[working]:data-[shimmer]:[-webkit-text-fill-color:transparent] group-data-[working]:data-[shimmer]:[animation:thought-line-shimmer_var(--tl-shimmer)_linear_infinite]"
             data-shimmer={sheen ? '' : undefined}
           >
             {renderLabel ? renderLabel(label, true) : label}
@@ -323,6 +326,7 @@ const ThoughtLine: React.FC<ThoughtLineProps> = ({
           '--tl-settle': `${settleDuration}ms`,
           '--tl-blur': `${settleBlur}px`,
           '--tl-shimmer': `${shimmerDuration}s`,
+          '--tl-sheen': shimmerColor || color,
           ...style,
         } as CSSProperties
       }

@@ -284,6 +284,7 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
                               fontSize={14}
                               color="var(--muted-foreground)"
                               glyphColor="var(--brand)"
+                              shimmerColor="var(--brand)"
                               className={text ? 'mb-3' : undefined}
                             >
                               {/* Reversed while live so the newest reasoning stays in view. */}
@@ -306,6 +307,7 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
                         fontSize={14}
                         color="var(--muted-foreground)"
                         glyphColor="var(--brand)"
+                        shimmerColor="var(--brand)"
                       />
                     </MessageScrollerItem>
                   )}

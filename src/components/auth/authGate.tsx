@@ -139,7 +139,7 @@ function LoadingScreen({ show }: { show: boolean }) {
           text="Tacendo"
           speed={2}
           color="color-mix(in oklab, var(--foreground) 40%, var(--background))"
-          shineColor="var(--foreground)"
+          shineColor="var(--brand)"
         />
       </p>
     </main>
