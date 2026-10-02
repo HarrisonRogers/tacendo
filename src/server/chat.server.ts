@@ -86,16 +86,16 @@ function streamError(error: unknown) {
       providerError.success &&
       providerError.data.error.type === 'upstream_verification_failed'
     ) {
-      return 'Phala could not verify the selected model’s confidential server. Retry later or choose another model.';
+      return 'We couldn’t verify the selected model’s confidential server. Retry later or choose another model.';
     }
     if (error.statusCode === 401 || error.statusCode === 403) {
-      return 'Phala rejected the API key. Check the server’s PHALA_API_KEY.';
+      return 'Chat is temporarily unavailable. Please try again later.';
     }
     if (error.statusCode === 429) {
-      return 'Phala is currently rate-limiting requests. Wait a moment and retry.';
+      return 'The model service is busy right now. Wait a moment and retry.';
     }
     if (error.statusCode != null && error.statusCode >= 500) {
-      return 'Phala’s model service is currently unavailable. Retry later or choose another model.';
+      return 'The model service is currently unavailable. Retry later or choose another model.';
     }
   }
   return 'The reply could not be completed. Please retry.';
@@ -116,7 +116,7 @@ export async function handleChat(request: Request) {
   const apiKey = process.env.PHALA_API_KEY?.trim();
   if (!apiKey) {
     return errorResponse(
-      'Chat is not configured yet. Add PHALA_API_KEY to the server environment.',
+      'Chat is not configured yet. Please try again later.',
       503,
     );
   }
@@ -180,7 +180,7 @@ export async function handleChat(request: Request) {
     reasons = model.reasons;
     pricing = await readBillingPricing(modelId);
   } catch {
-    return errorResponse('Unable to load Phala models. Please retry.', 503);
+    return errorResponse('Unable to load models. Please retry.', 503);
   }
   if (!pricing) {
     return errorResponse('This model is no longer available. Reload the page and choose another model.', 400);

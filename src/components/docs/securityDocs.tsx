@@ -48,18 +48,10 @@ function Note({ children }: { children: ReactNode }) {
   )
 }
 
-function ExternalLink({ href, children }: { href: string; children: ReactNode }) {
-  return (
-    <a href={href} target="_blank" rel="noreferrer" className="text-link underline decoration-link-underline underline-offset-3 hover:text-foreground">
-      {children}
-    </a>
-  )
-}
-
 const REQUEST_PATH = [
   { name: 'Your browser', detail: 'Conversation held in memory' },
   { name: 'Tacendo server', detail: 'Checks sign-in, forwards request' },
-  { name: 'Phala gateway', detail: 'Routes to a verified server' },
+  { name: 'Inference gateway', detail: 'Routes to a verified server' },
   { name: 'Model in a TEE', detail: 'Runs in isolated hardware' },
 ]
 
@@ -85,8 +77,8 @@ function RequestPath() {
 
 const TRUSTED_PARTIES = [
   {
-    name: 'Phala and the hardware vendors',
-    role: 'They run the confidential servers, and the hardware makers provide the isolation and attestation that the models rely on.',
+    name: 'Our inference provider and the hardware vendors',
+    role: 'The provider runs the confidential servers, and the hardware makers provide the isolation and attestation that the models rely on.',
   },
   {
     name: 'Tacendo (us)',
@@ -120,13 +112,13 @@ export const docsGroups: DocsGroup[] = [
             <p>
               Tacendo runs open-weight models on{' '}
               <strong className="font-medium text-foreground">confidential computing hardware</strong>{' '}
-              through Phala. Models run inside trusted execution environments (TEEs). These are
+              through our inference provider. Models run inside trusted execution environments (TEEs). These are
               areas of the processor whose memory is encrypted, which keeps it hidden from the
               machine’s operating system and from the people who run the servers.
             </p>
             <List>
-              <li>Every connection between your browser, our server and Phala uses HTTPS.</li>
-              <li>You can only choose models that Phala lists as running in a TEE.</li>
+              <li>Every connection between your browser, our server and our inference provider uses HTTPS.</li>
+              <li>You can only choose models that our inference provider lists as running in a TEE.</li>
               <li>Saved chats are encrypted in your browser with a key only you can unlock, so our database can’t read them.</li>
               <li>We don’t intentionally log what you write or what the model replies.</li>
               <li>You sign in with a Solana wallet. We don’t ask for an email address or name.</li>
@@ -150,13 +142,13 @@ export const docsGroups: DocsGroup[] = [
               <li>
                 <strong className="font-medium text-foreground">It is not end-to-end encrypted.</strong>{' '}
                 Our server decrypts each request so it can check your sign-in and forward the
-                message to Phala. While it does this, the message exists in the server’s memory
+                message to our inference provider. While it does this, the message exists in the server’s memory
                 in readable form.
               </li>
               <li>
                 <strong className="font-medium text-foreground">Encrypted history doesn’t cover sending.</strong>{' '}
                 Saved chats are encrypted before they’re stored, but each message you send
-                still reaches our server and Phala as described above.
+                still reaches our server and our inference provider as described above.
               </li>
               <li>
                 <strong className="font-medium text-foreground">Your unlocked browser is trusted.</strong>{' '}
@@ -165,12 +157,12 @@ export const docsGroups: DocsGroup[] = [
               </li>
               <li>
                 <strong className="font-medium text-foreground">Your browser doesn’t check attestation.</strong>{' '}
-                We ask Phala to use only verified confidential servers. The app doesn’t yet
+                We ask our inference provider to use only verified confidential servers. The app doesn’t yet
                 show you the hardware’s evidence or check it for you.
               </li>
               <li>
                 <strong className="font-medium text-foreground">We don’t set other companies’ policies.</strong>{' '}
-                Phala’s data retention and our hosting provider’s logging are covered by their
+                Our inference provider’s data retention and our hosting provider’s logging are covered by their
                 own terms.
               </li>
               <li>
@@ -205,9 +197,9 @@ export const docsGroups: DocsGroup[] = [
                 server checks the token on every request.
               </li>
               <li>
-                <strong className="font-medium text-foreground">Tacendo to Phala:</strong> the
-                server forwards the conversation to <Code>inference.phala.com</Code> using an
-                API key that stays on the server. Your browser never receives it.
+                <strong className="font-medium text-foreground">Tacendo to the inference provider:</strong> the
+                server forwards the conversation to our inference provider using an API key
+                that stays on the server. Your browser never receives it.
               </li>
               <li>
                 Chat responses include <Code>Cache-Control: no-store</Code>, which tells browsers
@@ -242,8 +234,8 @@ export const docsGroups: DocsGroup[] = [
             </p>
             <List>
               <li>
-                The model list is loaded from Phala’s catalog with <Code>tee=true</Code>. The server
-                then filters it again so only TEE models are shown.
+                The model list is loaded from our inference provider’s catalog of TEE models. The
+                server then filters it again so only TEE models are shown.
               </li>
               <li>
                 Before sending a request, the server checks that the model you picked is still in
@@ -261,17 +253,17 @@ export const docsGroups: DocsGroup[] = [
         body: (
           <>
             <p>
-              Every chat request asks Phala for <Code>aci_verified</Code> routing. This asks
-              Phala to send your request only to confidential servers that pass its checks.
+              Every chat request asks our inference provider for verified routing. This asks it
+              to send your request only to confidential servers that pass its checks.
             </p>
             <p>
-              If Phala can’t verify the server for the model you picked, you won’t get a reply.
-              Instead you’ll see this message: “Phala could not verify the selected model’s
+              If the provider can’t verify the server for the model you picked, you won’t get a
+              reply. Instead you’ll see this message: “We couldn’t verify the selected model’s
               confidential server.” You can then retry or choose another model.
             </p>
             <Note>
-              Phala runs this check, not your browser. Phala publishes attestation reports and
-              receipts for each response, but Tacendo doesn’t show them yet.
+              Our inference provider runs this check, not your browser. The provider publishes
+              attestation reports and receipts for each response, but Tacendo doesn’t show them yet.
             </Note>
           </>
         ),
@@ -301,7 +293,7 @@ export const docsGroups: DocsGroup[] = [
               <li>Your passkey provider (such as iCloud Keychain, Google Password Manager or a password manager) syncs it to your other devices. On a device without it, unlock with your recovery key and add a passkey there, or continue with that device’s chats only.</li>
               <li>If you lose access to all your passkeys and your recovery key, we can’t recover your synced chats.</li>
               <li>The synced history key and decrypted synced chats are kept in memory only, never in your browser’s storage. Locking, signing out or closing the tab clears them.</li>
-              <li>The model needs context, so each message you send includes the conversation so far. The server passes it to Phala, streams back the reply and keeps nothing. The saved copy is separate.</li>
+              <li>The model needs context, so each message you send includes the conversation so far. The server passes it to our inference provider, streams back the reply and keeps nothing. The saved copy is separate.</li>
             </List>
           </>
         ),
@@ -319,7 +311,7 @@ export const docsGroups: DocsGroup[] = [
             <List>
               <li>We turn off the AI SDK’s error logging, because error details from the model provider can include parts of your request.</li>
               <li>You only see short, general error messages. We never pass on the provider’s raw error text.</li>
-              <li>Our hosting provider and Phala may keep their own records, such as IP addresses and request times, under their own policies.</li>
+              <li>Our hosting provider and our inference provider may keep their own records, such as IP addresses and request times, under their own policies.</li>
             </List>
           </>
         ),
@@ -346,7 +338,7 @@ export const docsGroups: DocsGroup[] = [
               Your encrypted chats are linked to your account, and only your account can read
               or change them. For every message, the server checks
               that your sign-in token is valid and that your account is active. If either check
-              fails, nothing is sent to Phala.
+              fails, nothing is sent to our inference provider.
             </p>
           </>
         ),
@@ -390,11 +382,6 @@ export const docsGroups: DocsGroup[] = [
               <li>Open your browser’s developer tools and go to the Network tab. When you chat, you should see requests to <Code>/api/chat</Code> and a Convex connection. The messages sent to Convex contain only encrypted bytes, never your text.</li>
               <li>Look under Application → Storage. You won’t find your conversation or keys there.</li>
               <li>Lock your chats from the sidebar and confirm the conversation disappears until you unlock again.</li>
-            </List>
-            <p>To learn how the confidential servers are verified, see Phala’s documentation:</p>
-            <List>
-              <li><ExternalLink href="https://docs.phala.com/phala-cloud/confidential-ai/overview">Phala Confidential AI overview</ExternalLink></li>
-              <li><ExternalLink href="https://docs.phala.com/phala-cloud/confidential-ai/confidential-model/api-reference/models">Phala’s confidential model catalog</ExternalLink></li>
             </List>
           </>
         ),

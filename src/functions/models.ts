@@ -7,9 +7,9 @@ export const getPhalaModels = createServerFn({ method: 'GET' }).handler(async ()
     return {
       models,
       defaultModel: defaultPhalaModel(models),
-      error: models.length ? null : 'No chat models are currently available from Phala. Please try again later.',
+      error: models.length ? null : 'No chat models are currently available. Please try again later.',
     };
   } catch {
-    return { models: [], defaultModel: '', error: 'Unable to load Phala models. Please retry.' };
+    return { models: [], defaultModel: '', error: 'Unable to load models. Please retry.' };
   }
 });

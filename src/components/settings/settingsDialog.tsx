@@ -44,7 +44,7 @@ function DefaultModelSection({ savedModel }: { savedModel: string | null }) {
     void getPhalaModels().then(result => {
       if (!cancelled) setCatalog(result)
     }).catch(() => {
-      if (!cancelled) setCatalog({ models: [], defaultModel: '', error: 'Unable to load Phala models. Please retry.' })
+      if (!cancelled) setCatalog({ models: [], defaultModel: '', error: 'Unable to load models. Please retry.' })
     })
     return () => { cancelled = true }
   }, [retry])

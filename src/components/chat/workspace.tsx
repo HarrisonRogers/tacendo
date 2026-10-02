@@ -173,7 +173,7 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
         return preferred && catalog.models.some(model => model.key === preferred) ? preferred : catalog.defaultModel
       })
     }).catch(() => {
-      if (!cancelled) setModelsError('Unable to load Phala models. Please retry.')
+      if (!cancelled) setModelsError('Unable to load models. Please retry.')
     }).finally(() => {
       if (!cancelled) setModelsLoading(false)
     })
@@ -344,7 +344,7 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
             </div>
           )}
           {!chatDisabledReason && !inferenceConnected && (
-            <p role="status" className="mb-3 text-center text-sm text-amber-700 dark:text-amber-200">Chat is not connected yet. Add the Phala API key to get started.</p>
+            <p role="status" className="mb-3 text-center text-sm text-amber-700 dark:text-amber-200">Chat is not connected yet. Please try again later.</p>
           )}
           {error && (
             <div role="alert" className="mb-3 flex items-center justify-between gap-4 rounded-xl bg-red-400/10 px-4 py-3 text-sm text-red-700 dark:text-red-200">
@@ -394,8 +394,8 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
             {!history
               ? 'Chats aren’t saved. Refreshing clears this conversation.'
               : history.isSynced(activeChatId)
-                ? 'This chat is encrypted in your browser and synced to your devices. Messages still pass through our server to reach Phala.'
-                : 'This chat is saved on this device only. Messages still pass through our server to reach Phala.'}
+                ? 'This chat is encrypted in your browser and synced to your devices. Messages still pass through our server to reach the model.'
+                : 'This chat is saved on this device only. Messages still pass through our server to reach the model.'}
           </p>
         </footer>
       </SidebarInset>

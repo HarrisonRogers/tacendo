@@ -121,7 +121,7 @@ async function readCatalog(): Promise<Catalog> {
       return cache;
     } catch {
       // Never forward provider response bodies or internal errors to the browser.
-      throw new Error('Unable to load Phala models. Please retry.');
+      throw new Error('Unable to load models. Please retry.');
     } finally {
       pending = undefined;
     }
