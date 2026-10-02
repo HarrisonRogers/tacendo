@@ -28,6 +28,7 @@ import {
   SparklesIcon,
   Tick02Icon
 } from '@hugeicons/core-free-icons';
+import { Skeleton } from '@/components/ui/skeleton';
 export interface PromptBarSource {
   key: string;
   name: string;
@@ -64,6 +65,8 @@ export interface PromptBarProps {
   sources?: PromptBarSource[];
   commands?: PromptBarCommand[];
   models?: PromptBarModel[];
+  /** Shows a skeleton in place of the model picker. */
+  modelsLoading?: boolean;
   defaultModel?: string;
   selectedModel?: string;
   onModelChange?: (model: string) => void;
@@ -234,6 +237,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
   sources = DEFAULT_SOURCES,
   commands = DEFAULT_COMMANDS,
   models = DEFAULT_MODELS,
+  modelsLoading = false,
   defaultModel = '',
   selectedModel,
   onModelChange,
@@ -307,7 +311,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
   const token = parsedToken?.kind === 'at' && sources.length === 0
     ? null
     : parsedToken?.kind === 'slash' && commands.length === 0 ? null : parsedToken;
-  const open = plusOpen ? 'at' : (token?.kind ?? (modelOpen && models.length ? 'model' : effortOpen && efforts.length ? 'effort' : null));
+  const open = plusOpen ? 'at' : (token?.kind ?? (modelOpen && models.length && !modelsLoading ? 'model' : effortOpen && efforts.length ? 'effort' : null));
   const query = plusOpen ? '' : (token?.query ?? '');
   const list = useMemo<Row[]>(() => {
     if (open === 'at') return sources.filter(s => s.name.toLowerCase().includes(query));
@@ -855,7 +859,13 @@ const PromptBar: React.FC<PromptBarProps> = ({
           >
             <HugeiconsIcon icon={PlusSignIcon} size={16} strokeWidth={2} />
           </button> : null}
-          {models.length > 0 ? (
+          {modelsLoading ? (
+            <Skeleton
+              role="status"
+              aria-label="Loading models"
+              className="mx-1 h-5 w-28 flex-none rounded-md [background:color-mix(in_srgb,var(--pb-ink)_10%,transparent)]"
+            />
+          ) : models.length > 0 ? (
             <button
               type="button"
               className="inline-flex h-7 flex-none cursor-pointer touch-manipulation items-center gap-1 rounded-lg border-0 bg-transparent px-2 text-[12px] font-medium outline-none select-none [color:color-mix(in_srgb,var(--pb-ink)_70%,transparent)] [font:inherit] [-webkit-tap-highlight-color:transparent] [transition:background-color_150ms_ease,color_150ms_ease] data-[on]:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] data-[on]:[color:var(--pb-ink)] [@media(hover:hover)_and_(pointer:fine)]:hover:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:[color:var(--pb-ink)] data-[max]:[color:var(--pb-spark)]! "

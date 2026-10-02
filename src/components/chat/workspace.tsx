@@ -365,10 +365,11 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
             menuBackground="var(--composer-menu)"
             // The spark canvas can't read CSS variables.
             sparkColor={canvasColors[resolvedTheme].brand}
-            placeholder={modelsLoading ? 'Loading models…' : 'Ask anything…'}
+            placeholder="Ask anything…"
             sources={[]}
             commands={[]}
             models={composerModels}
+            modelsLoading={modelsLoading}
             selectedModel={selectedModel}
             onModelChange={setSelectedModel}
             efforts={supportsEffort ? EFFORTS : NO_EFFORTS}
