@@ -1,4 +1,4 @@
-# Private AI
+# Tacendo
 
 React + TypeScript with TanStack Start, Vite, and Nitro targeting Node.js. Chat uses the Vercel AI SDK with Phala’s OpenAI-compatible inference endpoint.
 

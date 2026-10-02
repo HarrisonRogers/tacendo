@@ -13,8 +13,8 @@ export const Route = createFileRoute('/docs')({
   validateSearch: docsSearchSchema,
   head: () => ({
     meta: [
-      { title: 'Security & privacy — Private AI' },
-      { name: 'description', content: 'How Private AI encrypts and handles your chats, and what you are trusting when you use it.' },
+      { title: 'Security & privacy — Tacendo' },
+      { name: 'description', content: 'How Tacendo encrypts and handles your chats, and what you are trusting when you use it.' },
     ],
   }),
   component: Docs,
@@ -44,7 +44,7 @@ function Docs() {
     <div className="min-h-dvh bg-background text-foreground/80">
       <header className="border-b border-border/50">
         <div className="mx-auto flex h-15 max-w-5xl items-center justify-between px-4 sm:px-6">
-          <Link to="/" className="font-heading text-lg font-medium tracking-tight text-foreground">Private AI</Link>
+          <Link to="/" className="font-heading text-lg font-medium tracking-tight text-foreground">Tacendo</Link>
           <Link
             to="/chat"
             className="rounded-full border border-input bg-foreground/10 px-4 py-1.5 text-sm font-medium text-foreground transition-colors hover:bg-foreground/20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"

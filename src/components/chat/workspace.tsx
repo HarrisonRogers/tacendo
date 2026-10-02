@@ -275,7 +275,7 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
                       <MessageScrollerItem key={message.id} messageId={message.id} scrollAnchor={message.role === 'user'}>
                         <article className={message.role === 'user' ? 'ml-auto min-w-0 max-w-[90%] rounded-2xl bg-accent px-5 py-4' : 'min-w-0 px-1'}>
                           {message.role !== 'user' && (
-                            <p className="mb-2 text-xs font-medium text-muted-foreground/75">Private AI</p>
+                            <p className="mb-2 text-xs font-medium text-muted-foreground/75">Tacendo</p>
                           )}
                           {reasoning && (
                             <ThoughtLine
@@ -406,7 +406,7 @@ function WorkspaceHeader() {
     <header className="flex h-15 shrink-0 items-center gap-3 border-b border-border/50 px-4 sm:px-6">
       <SidebarTrigger className="text-muted-foreground hover:bg-accent hover:text-foreground" />
       {(isMobile || state === 'collapsed') && (
-        <Link to="/" className="font-heading text-lg font-medium tracking-tight">Private AI</Link>
+        <Link to="/" className="font-heading text-lg font-medium tracking-tight">Tacendo</Link>
       )}
     </header>
   )

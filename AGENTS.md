@@ -2,7 +2,7 @@
 
 ## Project context
 
-- Private AI is a privacy-focused TanStack Start app built with React and TypeScript.
+- Tacendo is a privacy-focused TanStack Start app built with React and TypeScript.
 - It uses Phala's OpenAI-compatible API to run open-weight models in trusted execution environments (TEEs) for secure inference.
 - Preserve the privacy intent of the project. Keep API keys and other secrets on the server, and avoid logging prompts, replies, or sensitive user data.
 - Describe security guarantees accurately. TEE inference does not by itself mean the app provides end-to-end encryption or client-side attestation verification.

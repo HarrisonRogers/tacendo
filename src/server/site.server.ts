@@ -2,7 +2,7 @@ import '@tanstack/react-start/server-only'
 
 export function readSiteInfo() {
   return {
-    name: 'Private AI',
+    name: 'Tacendo',
     stage: 'Foundation',
     features: ['File-based routes', 'Typed server functions', 'Streaming SSR'],
   }

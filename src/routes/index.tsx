@@ -29,7 +29,7 @@ function Home() {
         // The server renders the dark colors before the theme is known, so the
         // backdrop follows the CSS token to avoid a flash in light mode.
         className="bg-background!"
-        text="Private AI"
+        text="Tacendo"
         textSize={0.6}
         shapes="mixed"
         cellSize={10}

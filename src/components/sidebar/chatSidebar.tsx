@@ -74,7 +74,7 @@ export default function ChatSidebar({ sections, activeChatId, account, newChatDi
       <Sidebar className="border-sidebar-border">
         <SidebarHeader className="gap-0 p-0">
           <div className="flex h-15 shrink-0 items-center border-b border-sidebar-border px-4">
-            <Link to="/" className="font-heading text-lg font-medium tracking-tight text-foreground">Private AI</Link>
+            <Link to="/" className="font-heading text-lg font-medium tracking-tight text-foreground">Tacendo</Link>
           </div>
           <SidebarMenu className="p-2">
             <SidebarMenuItem>

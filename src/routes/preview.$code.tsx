@@ -15,7 +15,7 @@ export const Route = createFileRoute('/preview/$code')({
   },
   head: () => ({
     meta: [
-      { title: 'Preview — Private AI' },
+      { title: 'Preview — Tacendo' },
       { name: 'robots', content: 'noindex, nofollow' },
     ],
   }),

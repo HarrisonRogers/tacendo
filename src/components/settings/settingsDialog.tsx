@@ -17,7 +17,7 @@ export default function SettingsDialog({ open, onOpenChange, savedModel }: Setti
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
         <div>
           <DialogTitle className="pr-8 text-xl tracking-tight">Settings</DialogTitle>
-          <DialogDescription className="mt-2 text-muted-foreground">Your preferences for Private AI.</DialogDescription>
+          <DialogDescription className="mt-2 text-muted-foreground">Your preferences for Tacendo.</DialogDescription>
         </div>
         <section aria-labelledby="theme-heading">
           <h3 id="theme-heading" className="text-sm font-medium text-foreground/90">Theme</h3>

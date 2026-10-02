@@ -106,11 +106,11 @@ export async function createPasskey(
     await assertSupported();
     credential = (await navigator.credentials.create({
       publicKey: {
-        rp: { name: 'Private AI' },
+        rp: { name: 'Tacendo' },
         user: {
           id: new TextEncoder().encode(userId),
-          name: 'Private AI chat history',
-          displayName: 'Private AI chat history',
+          name: 'Tacendo chat history',
+          displayName: 'Tacendo chat history',
         },
         challenge: unusedChallenge(),
         pubKeyCredParams: [

@@ -58,7 +58,7 @@ function ExternalLink({ href, children }: { href: string; children: ReactNode })
 
 const REQUEST_PATH = [
   { name: 'Your browser', detail: 'Conversation held in memory' },
-  { name: 'Private AI server', detail: 'Checks sign-in, forwards request' },
+  { name: 'Tacendo server', detail: 'Checks sign-in, forwards request' },
   { name: 'Phala gateway', detail: 'Routes to a verified server' },
   { name: 'Model in a TEE', detail: 'Runs in isolated hardware' },
 ]
@@ -89,7 +89,7 @@ const TRUSTED_PARTIES = [
     role: 'They run the confidential servers, and the hardware makers provide the isolation and attestation that the models rely on.',
   },
   {
-    name: 'Private AI (us)',
+    name: 'Tacendo (us)',
     role: 'Our server sees each message while it forwards it. You are trusting that we run the code this page describes.',
   },
   {
@@ -113,12 +113,12 @@ export const docsGroups: DocsGroup[] = [
       {
         id: 'at-a-glance',
         label: 'At a glance',
-        title: 'How Private AI protects your chats',
+        title: 'How Tacendo protects your chats',
         icon: Shield01Icon,
         body: (
           <>
             <p>
-              Private AI runs open-weight models on{' '}
+              Tacendo runs open-weight models on{' '}
               <strong className="font-medium text-foreground">confidential computing hardware</strong>{' '}
               through Phala. Models run inside trusted execution environments (TEEs). These are
               areas of the processor whose memory is encrypted, which keeps it hidden from the
@@ -200,12 +200,12 @@ export const docsGroups: DocsGroup[] = [
             </p>
             <List>
               <li>
-                <strong className="font-medium text-foreground">Browser to Private AI:</strong> your
+                <strong className="font-medium text-foreground">Browser to Tacendo:</strong> your
                 conversation and a short-lived sign-in token go to <Code>/api/chat</Code>. The
                 server checks the token on every request.
               </li>
               <li>
-                <strong className="font-medium text-foreground">Private AI to Phala:</strong> the
+                <strong className="font-medium text-foreground">Tacendo to Phala:</strong> the
                 server forwards the conversation to <Code>inference.phala.com</Code> using an
                 API key that stays on the server. Your browser never receives it.
               </li>
@@ -271,7 +271,7 @@ export const docsGroups: DocsGroup[] = [
             </p>
             <Note>
               Phala runs this check, not your browser. Phala publishes attestation reports and
-              receipts for each response, but Private AI doesn’t show them yet.
+              receipts for each response, but Tacendo doesn’t show them yet.
             </Note>
           </>
         ),

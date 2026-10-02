@@ -134,9 +134,9 @@ function LoadingScreen({ show }: { show: boolean }) {
       className="fixed inset-0 z-50 grid place-items-center bg-background data-[leaving]:pointer-events-none"
       data-leaving={show ? undefined : ''}
     >
-      <p role="status" aria-label="Loading Private AI" className="loading-enter font-heading text-4xl font-medium tracking-tight sm:text-5xl">
+      <p role="status" aria-label="Loading Tacendo" className="loading-enter font-heading text-4xl font-medium tracking-tight sm:text-5xl">
         <ShinyText
-          text="Private AI"
+          text="Tacendo"
           speed={2}
           color="color-mix(in oklab, var(--foreground) 40%, var(--background))"
           shineColor="var(--foreground)"
@@ -150,7 +150,7 @@ function GateScreen({ message, children }: { message: string, children?: ReactNo
   return (
     <main className="flex h-dvh flex-col bg-background text-foreground">
       <header className="flex shrink-0 items-center border-b border-border/50 px-5 py-4 sm:px-8">
-        <Link to="/" className="font-heading text-lg font-medium tracking-tight">Private AI</Link>
+        <Link to="/" className="font-heading text-lg font-medium tracking-tight">Tacendo</Link>
       </header>
       <div className="mx-auto flex max-w-md flex-1 flex-col items-center justify-center px-6 text-center">
         <p role="status" className="text-muted-foreground">{message}</p>
