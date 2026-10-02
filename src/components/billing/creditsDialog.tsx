@@ -60,7 +60,7 @@ function BalanceSection() {
     <section aria-labelledby="balance-heading">
       <h3 id="balance-heading" className="text-sm font-medium text-foreground/90">Balance</h3>
       <p className="mt-2 flex items-baseline justify-between gap-3">
-        <span className="font-heading text-3xl font-medium tracking-tight tabular-nums">{formatUsd(available < 0n ? 0n : available)}</span>
+        <span className="font-heading text-3xl font-medium tracking-tight lining-nums tabular-nums">{formatUsd(available < 0n ? 0n : available)}</span>
         <span className="text-sm text-muted-foreground">available</span>
       </p>
       <div
