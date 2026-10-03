@@ -1,0 +1,29 @@
+// Keep these claims in sync with the request path in src/components/docs/securityDocs.tsx.
+const STEPS = [
+  { name: 'Your browser', detail: 'Holds the conversation in memory.' },
+  { name: 'Tacendo server', detail: 'Checks your sign-in, forwards the request and keeps no copy.' },
+  { name: 'Inference gateway', detail: 'Routes only to verified confidential servers.' },
+  { name: 'Model in a TEE', detail: 'Runs in hardware-encrypted memory its operators can’t read.' },
+]
+
+export default function MessagePath() {
+  return (
+    <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {STEPS.map((step, index) => {
+        const isTee = index === STEPS.length - 1
+        return (
+          <li
+            key={step.name}
+            className={`flex flex-col gap-1.5 rounded-2xl border p-4.5 ${isTee ? 'border-brand/35 bg-brand/6' : 'border-border bg-foreground/2'}`}
+          >
+            <span className={`font-mono text-xs ${isTee ? 'text-brand' : 'text-muted-foreground'}`}>
+              {String(index + 1).padStart(2, '0')}
+            </span>
+            <span className="text-[15px] font-semibold text-foreground">{step.name}</span>
+            <span className="text-[13px] leading-5 text-muted-foreground">{step.detail}</span>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
