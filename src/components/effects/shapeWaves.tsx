@@ -300,7 +300,10 @@ export interface ShapeWavesProps {
   splashRadius?: number;
   splashStrength?: number;
   glow?: number;
-  /** An element to keep the shapes clear of, as a pill around its box. It's tracked as it moves. */
+  /**
+   * An element to keep the shapes clear of, as a pill around its box. It's tracked as it
+   * moves, and the hole scales with the element's opacity so it opens as the element fades in.
+   */
   cutoutRef?: RefObject<HTMLElement | null>;
   /** Space between the cutout element and the nearest shapes, in CSS pixels. */
   cutoutPadding?: number;
@@ -754,18 +757,25 @@ export default function ShapeWaves({
           return chargesActive;
         };
 
+        // Whether the cutout element is partway through a fade, so the hole keeps redrawing.
+        let cutoutFading = false;
         const measureCutout = (): [number, number, number, number] => {
+          cutoutFading = false;
           const settings = settingsRef.current;
           const element = settings.cutoutRef?.current;
           if (!element) return [0, 0, 0, 0];
+          // Follows the element's fade, so the hole doesn't show before the element does.
+          const opacity = Number(getComputedStyle(element).opacity);
+          cutoutFading = opacity < 1;
+          if (!(opacity > 0)) return [0, 0, 0, 0];
           if (!bounds) bounds = root.getBoundingClientRect();
           const box = element.getBoundingClientRect();
           if (box.width === 0 || box.height === 0) return [0, 0, 0, 0];
           return [
             (box.left + box.width / 2 - bounds.left) * dpr,
             (box.top + box.height / 2 - bounds.top) * dpr,
-            (box.width / 2 + settings.cutoutPadding) * dpr,
-            (box.height / 2 + settings.cutoutPadding) * dpr
+            (box.width / 2 + settings.cutoutPadding) * dpr * opacity,
+            (box.height / 2 + settings.cutoutPadding) * dpr * opacity
           ];
         };
 
@@ -846,8 +856,13 @@ export default function ShapeWaves({
             finishExit();
             return;
           }
-          if (animating || hovering || introPlaying || settings.exiting) frameId = requestAnimationFrame(render);
-          else lastFrameTime = 0;
+          // A fading cutout only matters while the canvas is on screen.
+          const cutoutChanging = cutoutFading && visible && !document.hidden;
+          if (animating || hovering || introPlaying || cutoutChanging || settings.exiting) {
+            frameId = requestAnimationFrame(render);
+          } else {
+            lastFrameTime = 0;
+          }
         };
 
         wakeRenderer = () => {
