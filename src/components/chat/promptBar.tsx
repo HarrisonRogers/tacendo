@@ -29,6 +29,12 @@ import {
   Tick02Icon
 } from '@hugeicons/core-free-icons';
 import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger
+} from '@/components/animate-ui/components/animate/tooltip';
 export interface PromptBarSource {
   key: string;
   name: string;
@@ -893,139 +899,157 @@ const PromptBar: React.FC<PromptBarProps> = ({
           }}
         />
 
-        <div className="flex items-center gap-1">
-          {onAttachFiles ? (
-            <input
-              ref={fileRef}
-              type="file"
-              multiple
-              hidden
-              tabIndex={-1}
-              onChange={e => {
-                addFiles(Array.from(e.target.files ?? []));
-                e.target.value = '';
-              }}
-            />
-          ) : null}
-          {sources.length > 0 || onAttachFiles ? <button
-            type="button"
-            className="inline-grid h-7 w-7 flex-none cursor-pointer touch-manipulation place-items-center rounded-lg border-0 bg-transparent p-0 outline-none select-none [color:color-mix(in_srgb,var(--pb-ink)_60%,transparent)] [font:inherit] [-webkit-tap-highlight-color:transparent] [transition:background-color_150ms_ease,color_150ms_ease,transform_160ms_cubic-bezier(0.23,1,0.32,1)] active:[transform:scale(0.94)] data-[on]:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] data-[on]:[color:var(--pb-ink)] motion-reduce:active:[transform:none] [@media(hover:hover)_and_(pointer:fine)]:hover:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:[color:var(--pb-ink)]"
-            aria-label={sources.length > 0 ? 'Add files and sources' : 'Attach images or files'}
-            aria-expanded={sources.length > 0 ? plusOpen : undefined}
-            data-on={plusOpen ? '' : undefined}
-            onMouseDown={e => e.preventDefault()}
-            onClick={() => {
-              setModelOpen(false);
-              setEffortOpen(false);
-              if (sources.length === 0) {
-                fileRef.current?.click();
-                return;
-              }
-              setActive(0);
-              setPlusOpen(v => !v);
-              focusInput();
-            }}
-          >
-            <HugeiconsIcon icon={PlusSignIcon} size={16} strokeWidth={2} />
-          </button> : null}
-          {modelsLoading ? (
-            <Skeleton
-              role="status"
-              aria-label="Loading models"
-              className="mx-1 h-5 w-28 flex-none rounded-md [background:color-mix(in_srgb,var(--pb-ink)_10%,transparent)]"
-            />
-          ) : models.length > 0 ? (
-            <button
-              type="button"
-              className="inline-flex h-7 flex-none cursor-pointer touch-manipulation items-center gap-1 rounded-lg border-0 bg-transparent px-2 text-[12px] font-medium outline-none select-none [color:color-mix(in_srgb,var(--pb-ink)_70%,transparent)] [font:inherit] [-webkit-tap-highlight-color:transparent] [transition:background-color_150ms_ease,color_150ms_ease] data-[on]:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] data-[on]:[color:var(--pb-ink)] [@media(hover:hover)_and_(pointer:fine)]:hover:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:[color:var(--pb-ink)] data-[max]:[color:var(--pb-spark)]! "
-              aria-label="Choose model"
-              title={model.key}
-              style={{ maxWidth: 'calc(100% - 48px)', minWidth: 0, flexShrink: 1 }}
-              aria-expanded={modelOpen}
-              data-on={modelOpen ? '' : undefined}
-              onMouseDown={e => e.preventDefault()}
-              onClick={() => {
-                setPlusOpen(false);
-                setEffortOpen(false);
-                setActive(Math.max(0, orderedModels.indexOf(model)));
-                setModelOpen(v => !v);
-                focusInput();
-              }}
-            >
-              {model.icon ? (
-                <span className="mr-1 inline-flex shrink-0 items-center justify-center">
-                  {renderIcon(model.icon, 18)}
-                </span>
-              ) : null}
-              <span className="truncate">{model.name}</span>
-              <HugeiconsIcon className="shrink-0" icon={ArrowDown01Icon} size={12} strokeWidth={2.4} />
-            </button>
-          ) : null}
-          {efforts.length > 0 ? (
-            <button
-              type="button"
-              className="inline-flex h-7 flex-none cursor-pointer touch-manipulation items-center gap-1 rounded-lg border-0 bg-transparent px-2 text-[12px] font-medium outline-none select-none [color:color-mix(in_srgb,var(--pb-ink)_70%,transparent)] [font:inherit] [-webkit-tap-highlight-color:transparent] [transition:background-color_150ms_ease,color_150ms_ease] data-[on]:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] data-[on]:[color:var(--pb-ink)] [@media(hover:hover)_and_(pointer:fine)]:hover:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:[color:var(--pb-ink)] data-[max]:[color:var(--pb-spark)]! "
-              aria-label="Choose effort"
-              aria-expanded={effortOpen}
-              data-on={effortOpen ? '' : undefined}
-              data-max={maxed ? '' : undefined}
-              onMouseDown={e => e.preventDefault()}
-              onClick={() => {
-                setPlusOpen(false);
-                setModelOpen(false);
-                setEffortOpen(v => !v);
-                focusInput();
-              }}
-            >
-              <HugeiconsIcon icon={SparklesIcon} size={13} strokeWidth={2} />
-              <span>{level}</span>
-            </button>
-          ) : null}
-          <span className="flex-auto" />
-          {onDictate ? (
-            <button
-              type="button"
-              className="inline-grid h-7 w-7 flex-none cursor-pointer touch-manipulation place-items-center rounded-lg border-0 bg-transparent p-0 outline-none select-none [color:color-mix(in_srgb,var(--pb-ink)_60%,transparent)] [font:inherit] [-webkit-tap-highlight-color:transparent] [transition:background-color_150ms_ease,color_150ms_ease,transform_160ms_cubic-bezier(0.23,1,0.32,1)] active:[transform:scale(0.94)] data-[on]:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] data-[on]:[color:var(--pb-ink)] motion-reduce:active:[transform:none] [@media(hover:hover)_and_(pointer:fine)]:hover:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:[color:var(--pb-ink)]"
-              aria-label={listening ? 'Stop dictation' : 'Dictate'}
-              aria-pressed={listening}
-              data-on={listening ? '' : undefined}
-              onMouseDown={e => e.preventDefault()}
-              onClick={toggleListen}
-            >
-              {listening ? (
-                <span
-                  className="flex h-3.5 items-center gap-[2.5px] [&>i]:block [&>i]:h-full [&>i]:w-[2.5px] [&>i]:origin-center [&>i]:rounded-full [&>i]:bg-current [&>i]:[animation:prompt-bar-eq_900ms_ease-in-out_infinite] [&>i:nth-child(2)]:[animation-delay:150ms] [&>i:nth-child(3)]:[animation-delay:300ms]"
-                  aria-hidden="true"
+        <TooltipProvider openDelay={1000}>
+          <div className="flex items-center gap-1">
+            {onAttachFiles ? (
+              <input
+                ref={fileRef}
+                type="file"
+                multiple
+                hidden
+                tabIndex={-1}
+                onChange={e => {
+                  addFiles(Array.from(e.target.files ?? []));
+                  e.target.value = '';
+                }}
+              />
+            ) : null}
+            {sources.length > 0 || onAttachFiles ? <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  className="inline-grid h-7 w-7 flex-none cursor-pointer touch-manipulation place-items-center rounded-lg border-0 bg-transparent p-0 outline-none select-none [color:color-mix(in_srgb,var(--pb-ink)_60%,transparent)] [font:inherit] [-webkit-tap-highlight-color:transparent] [transition:background-color_150ms_ease,color_150ms_ease,transform_160ms_cubic-bezier(0.23,1,0.32,1)] active:[transform:scale(0.94)] data-[on]:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] data-[on]:[color:var(--pb-ink)] motion-reduce:active:[transform:none] [@media(hover:hover)_and_(pointer:fine)]:hover:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:[color:var(--pb-ink)]"
+                  aria-label={sources.length > 0 ? 'Add files and sources' : 'Attach images or files'}
+                  aria-expanded={sources.length > 0 ? plusOpen : undefined}
+                  data-on={plusOpen ? '' : undefined}
+                  onMouseDown={e => e.preventDefault()}
+                  onClick={() => {
+                    setModelOpen(false);
+                    setEffortOpen(false);
+                    if (sources.length === 0) {
+                      fileRef.current?.click();
+                      return;
+                    }
+                    setActive(0);
+                    setPlusOpen(v => !v);
+                    focusInput();
+                  }}
                 >
-                  <i />
-                  <i />
-                  <i />
-                </span>
-              ) : (
-                <HugeiconsIcon icon={Mic01Icon} size={15} strokeWidth={2} />
-              )}
+                  <HugeiconsIcon icon={PlusSignIcon} size={16} strokeWidth={2} />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent hidden={plusOpen}>
+                {sources.length > 0 ? 'Add files and sources' : 'Attach images or files'}
+              </TooltipContent>
+            </Tooltip> : null}
+            {modelsLoading ? (
+              <Skeleton
+                role="status"
+                aria-label="Loading models"
+                className="mx-1 h-5 w-28 flex-none rounded-md [background:color-mix(in_srgb,var(--pb-ink)_10%,transparent)]"
+              />
+            ) : models.length > 0 ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    className="inline-flex h-7 flex-none cursor-pointer touch-manipulation items-center gap-1 rounded-lg border-0 bg-transparent px-2 text-[12px] font-medium outline-none select-none [color:color-mix(in_srgb,var(--pb-ink)_70%,transparent)] [font:inherit] [-webkit-tap-highlight-color:transparent] [transition:background-color_150ms_ease,color_150ms_ease] data-[on]:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] data-[on]:[color:var(--pb-ink)] [@media(hover:hover)_and_(pointer:fine)]:hover:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:[color:var(--pb-ink)] data-[max]:[color:var(--pb-spark)]! "
+                    aria-label="Choose model"
+                    style={{ maxWidth: 'calc(100% - 48px)', minWidth: 0, flexShrink: 1 }}
+                    aria-expanded={modelOpen}
+                    data-on={modelOpen ? '' : undefined}
+                    onMouseDown={e => e.preventDefault()}
+                    onClick={() => {
+                      setPlusOpen(false);
+                      setEffortOpen(false);
+                      setActive(Math.max(0, orderedModels.indexOf(model)));
+                      setModelOpen(v => !v);
+                      focusInput();
+                    }}
+                  >
+                    {model.icon ? (
+                      <span className="mr-1 inline-flex shrink-0 items-center justify-center">
+                        {renderIcon(model.icon, 18)}
+                      </span>
+                    ) : null}
+                    <span className="truncate">{model.name}</span>
+                    <HugeiconsIcon className="shrink-0" icon={ArrowDown01Icon} size={12} strokeWidth={2.4} />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent hidden={modelOpen}>Choose model</TooltipContent>
+              </Tooltip>
+            ) : null}
+            {efforts.length > 0 ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    className="inline-flex h-7 flex-none cursor-pointer touch-manipulation items-center gap-1 rounded-lg border-0 bg-transparent px-2 text-[12px] font-medium outline-none select-none [color:color-mix(in_srgb,var(--pb-ink)_70%,transparent)] [font:inherit] [-webkit-tap-highlight-color:transparent] [transition:background-color_150ms_ease,color_150ms_ease] data-[on]:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] data-[on]:[color:var(--pb-ink)] [@media(hover:hover)_and_(pointer:fine)]:hover:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:[color:var(--pb-ink)] data-[max]:[color:var(--pb-spark)]! "
+                    aria-label="Choose effort"
+                    aria-expanded={effortOpen}
+                    data-on={effortOpen ? '' : undefined}
+                    data-max={maxed ? '' : undefined}
+                    onMouseDown={e => e.preventDefault()}
+                    onClick={() => {
+                      setPlusOpen(false);
+                      setModelOpen(false);
+                      setEffortOpen(v => !v);
+                      focusInput();
+                    }}
+                  >
+                    <HugeiconsIcon icon={SparklesIcon} size={13} strokeWidth={2} />
+                    <span>{level}</span>
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent hidden={effortOpen}>Reasoning effort</TooltipContent>
+              </Tooltip>
+            ) : null}
+            <span className="flex-auto" />
+            {onDictate ? (
+              <button
+                type="button"
+                className="inline-grid h-7 w-7 flex-none cursor-pointer touch-manipulation place-items-center rounded-lg border-0 bg-transparent p-0 outline-none select-none [color:color-mix(in_srgb,var(--pb-ink)_60%,transparent)] [font:inherit] [-webkit-tap-highlight-color:transparent] [transition:background-color_150ms_ease,color_150ms_ease,transform_160ms_cubic-bezier(0.23,1,0.32,1)] active:[transform:scale(0.94)] data-[on]:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] data-[on]:[color:var(--pb-ink)] motion-reduce:active:[transform:none] [@media(hover:hover)_and_(pointer:fine)]:hover:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:[color:var(--pb-ink)]"
+                aria-label={listening ? 'Stop dictation' : 'Dictate'}
+                aria-pressed={listening}
+                data-on={listening ? '' : undefined}
+                onMouseDown={e => e.preventDefault()}
+                onClick={toggleListen}
+              >
+                {listening ? (
+                  <span
+                    className="flex h-3.5 items-center gap-[2.5px] [&>i]:block [&>i]:h-full [&>i]:w-[2.5px] [&>i]:origin-center [&>i]:rounded-full [&>i]:bg-current [&>i]:[animation:prompt-bar-eq_900ms_ease-in-out_infinite] [&>i:nth-child(2)]:[animation-delay:150ms] [&>i:nth-child(3)]:[animation-delay:300ms]"
+                    aria-hidden="true"
+                  >
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                ) : (
+                  <HugeiconsIcon icon={Mic01Icon} size={15} strokeWidth={2} />
+                )}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="relative inline-grid h-7 w-7 flex-none cursor-pointer touch-manipulation place-items-center rounded-lg border-0 p-0 outline-none select-none [background:color-mix(in_srgb,var(--pb-ink)_12%,var(--pb-bg))] [color:color-mix(in_srgb,var(--pb-ink)_55%,var(--pb-bg))] [font:inherit] [-webkit-tap-highlight-color:transparent] [transition:background-color_200ms_ease,color_200ms_ease,transform_160ms_cubic-bezier(0.23,1,0.32,1)] disabled:cursor-default data-[armed]:[background:var(--pb-ink)] data-[armed]:[color:var(--pb-bg)] data-[pressed]:[transform:scale(var(--pb-press))] motion-reduce:data-[pressed]:[transform:none]"
+              disabled={!armed}
+              aria-label={busy ? 'Stop' : 'Send'}
+              data-armed={armed ? '' : undefined}
+              data-pressed={pressed ? '' : undefined}
+              onMouseDown={e => e.preventDefault()}
+              onPointerDown={down}
+              onPointerUp={up}
+              onPointerCancel={up}
+              onPointerLeave={up}
+              onClick={() => {
+                if (busy) latest.current.onStop?.();
+                else send();
+              }}
+            >
+              <SendGlyph busy={busy} morphDuration={morphDuration} squash={squash} tilt={tilt} />
             </button>
-          ) : null}
-          <button
-            type="button"
-            className="relative inline-grid h-7 w-7 flex-none cursor-pointer touch-manipulation place-items-center rounded-lg border-0 p-0 outline-none select-none [background:color-mix(in_srgb,var(--pb-ink)_12%,var(--pb-bg))] [color:color-mix(in_srgb,var(--pb-ink)_55%,var(--pb-bg))] [font:inherit] [-webkit-tap-highlight-color:transparent] [transition:background-color_200ms_ease,color_200ms_ease,transform_160ms_cubic-bezier(0.23,1,0.32,1)] disabled:cursor-default data-[armed]:[background:var(--pb-ink)] data-[armed]:[color:var(--pb-bg)] data-[pressed]:[transform:scale(var(--pb-press))] motion-reduce:data-[pressed]:[transform:none]"
-            disabled={!armed}
-            aria-label={busy ? 'Stop' : 'Send'}
-            data-armed={armed ? '' : undefined}
-            data-pressed={pressed ? '' : undefined}
-            onMouseDown={e => e.preventDefault()}
-            onPointerDown={down}
-            onPointerUp={up}
-            onPointerCancel={up}
-            onPointerLeave={up}
-            onClick={() => {
-              if (busy) latest.current.onStop?.();
-              else send();
-            }}
-          >
-            <SendGlyph busy={busy} morphDuration={morphDuration} squash={squash} tilt={tilt} />
-          </button>
-        </div>
+          </div>
+        </TooltipProvider>
       </div>
     </div>
   );
