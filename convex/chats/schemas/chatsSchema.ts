@@ -26,5 +26,18 @@ export function chatsSchema() {
     })
       .index("by_chatId_and_clientMessageId", ["chatId", "clientMessageId"])
       .index("by_chatId_and_seq", ["chatId", "seq"]),
+
+    // A file attached to a message. Its ciphertext is in file storage; the
+    // IV is kept here. Saved with the message and deleted with it.
+    chatAttachments: defineTable({
+      chatId: v.id("chats"),
+      clientMessageId: v.string(),
+      // Position among the message's files, bound into the ciphertext.
+      index: v.number(),
+      storageId: v.id("_storage"),
+      iv: v.bytes(),
+    })
+      .index("by_chatId_and_clientMessageId_and_index", ["chatId", "clientMessageId", "index"])
+      .index("by_storageId", ["storageId"]),
   };
 }

@@ -7,7 +7,7 @@ import { requireActiveUser } from "../../lib/access";
 const DELETE_BATCH = 16;
 
 // Deletes one of the caller's chats. The chat disappears from the list right
-// away; its messages are deleted in batches afterwards. Deleting a chat that
+// away; its attachments and messages are deleted in batches afterwards. Deleting a chat that
 // doesn't exist (or was already deleted) does nothing.
 export const deleteChat = mutation({
   args: { chatId: v.string() },
@@ -33,6 +33,19 @@ export const deleteMessages = internalMutation({
   args: { chatId: v.id("chats") },
   returns: v.null(),
   handler: async (ctx, args) => {
+    const attachments = await ctx.db
+      .query("chatAttachments")
+      .withIndex("by_chatId_and_clientMessageId_and_index", (q) => q.eq("chatId", args.chatId))
+      .take(DELETE_BATCH);
+    if (attachments.length) {
+      for (const attachment of attachments) {
+        await ctx.storage.delete(attachment.storageId);
+        await ctx.db.delete("chatAttachments", attachment._id);
+      }
+      await ctx.scheduler.runAfter(0, internal.chats.mutations.remove.deleteMessages, args);
+      return null;
+    }
+
     const messages = await ctx.db
       .query("chatMessages")
       .withIndex("by_chatId_and_seq", (q) => q.eq("chatId", args.chatId))

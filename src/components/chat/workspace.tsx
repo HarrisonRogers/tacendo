@@ -2,9 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useChat } from '@ai-sdk/react'
 import { APICallError, DefaultChatTransport } from 'ai'
 import { Link, useBlocker, type ShouldBlockFn } from '@tanstack/react-router'
-import PromptBar from './promptBar'
+import PromptBar, { type PromptBarAttachment } from './promptBar'
 import ModelProviderIcon from './modelProviderIcon'
 import MessageMarkdown from './messageMarkdown'
+import MessageAttachments from './messageAttachments'
 import ThoughtLine from './thoughtLine'
 import ChatSidebar, { type ChatSection } from '../sidebar/chatSidebar'
 import type { WorkspaceAccount } from '../sidebar/sidebarAccount'
@@ -25,6 +26,15 @@ import { useTheme } from '../theme/themeProvider'
 import { canvasColors } from '../../lib/theme'
 import { getPhalaModels } from '../../functions/models'
 import type { WorkspaceHistory } from '../../hooks/useWorkspaceHistory'
+import {
+  AttachmentError,
+  MAX_ATTACHMENTS_PER_MESSAGE,
+  MAX_IMAGES_PER_CHAT,
+  isAttachmentPart,
+  isImagePart,
+  prepareAttachment,
+  type AttachmentFilePart,
+} from '../../lib/attachments'
 
 const EFFORTS = ['Low', 'Medium', 'High']
 const NO_EFFORTS: string[] = []
@@ -67,6 +77,9 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
   const [activeChatId, setActiveChatId] = useState<string | null>(null)
   const [loadingChat, setLoadingChat] = useState(false)
   const [historyError, setHistoryError] = useState<string | null>(null)
+  const [attachError, setAttachError] = useState<string | null>(null)
+  // Prepared files in the composer, by attachment ID, until they're sent.
+  const preparedRef = useRef(new Map<string, AttachmentFilePart>())
   const [transport] = useState(() => new DefaultChatTransport({
     api: '/api/chat',
     // Fetch per request so Privy can refresh an expiring token.
@@ -114,6 +127,7 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
   const [models, setModels] = useState<Awaited<ReturnType<typeof getPhalaModels>>['models']>([])
   const composerModels = useMemo(() => models.map(model => ({
     ...model,
+    tag: model.acceptsImages ? 'Images' : undefined,
     icon: <ModelProviderIcon modelId={model.key} />,
   })), [models])
   const [selectedModel, setSelectedModel] = useState('')
@@ -191,11 +205,35 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
 
   // /api/chat answers 402 when the credit can't cover the reply's worst case.
   const creditError = APICallError.isInstance(error) && error.statusCode === 402
-  const canSend = !chatDisabledReason && !outOfCredit && !loadingChat && inferenceConnected && !modelsLoading && !modelsError && Boolean(selectedModel)
-  const supportsEffort = models.find(model => model.key === selectedModel)?.supportsReasoningEffort ?? false
+  const selected = models.find(model => model.key === selectedModel)
+  const supportsEffort = selected?.supportsReasoningEffort ?? false
+  // Every image in the chat is sent again with each message.
+  const chatImages = useMemo(() => messages.reduce((total, message) => total + message.parts.filter(isImagePart).length, 0), [messages])
+  const imagesUnsupported = chatImages > 0 && selected !== undefined && !selected.acceptsImages
+  const canSend = !chatDisabledReason && !outOfCredit && !loadingChat && inferenceConnected && !modelsLoading && !modelsError && Boolean(selectedModel) && !imagesUnsupported
   const requestOptions = {
     model: selectedModel,
     ...(supportsEffort ? { effort: selectedEffort.toLowerCase() } : {}),
+  }
+
+  // Prepares files for the composer. Images are only accepted while the
+  // selected model can read them.
+  const attachFiles = async (files: File[], current: PromptBarAttachment[]) => {
+    setAttachError(null)
+    const room = MAX_ATTACHMENTS_PER_MESSAGE - current.length
+    if (files.length > room) setAttachError(`You can attach up to ${MAX_ATTACHMENTS_PER_MESSAGE} files to a message.`)
+    const results = await Promise.allSettled(files.slice(0, Math.max(0, room)).map(file =>
+      prepareAttachment(file, { allowImages: selected?.acceptsImages ?? false })))
+    const failure = results.find(result => result.status === 'rejected')
+    if (failure) {
+      setAttachError(failure.reason instanceof AttachmentError ? failure.reason.message : 'A file couldn’t be attached. Please retry.')
+    }
+    return results.flatMap(result => {
+      if (result.status === 'rejected') return []
+      const id = crypto.randomUUID()
+      preparedRef.current.set(id, result.value)
+      return [{ id, name: result.value.filename ?? 'Untitled', mediaType: result.value.mediaType, url: result.value.url }]
+    })
   }
 
   const newChat = () => {
@@ -206,6 +244,8 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
     setActiveChatId(null)
     setLoadingChat(false)
     setHistoryError(null)
+    setAttachError(null)
+    preparedRef.current.clear()
     clearError()
     setComposerKey(key => key + 1)
   }
@@ -221,6 +261,8 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
       chatIdRef.current = chatId
       setMessages(loaded)
       setActiveChatId(chatId)
+      setAttachError(null)
+      preparedRef.current.clear()
       clearError()
       setComposerKey(key => key + 1)
     } catch {
@@ -269,7 +311,8 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
                   {messages.map(message => {
                     const text = message.parts.flatMap(part => part.type === 'text' ? [part.text] : []).join('')
                     const reasoning = message.parts.flatMap(part => part.type === 'reasoning' && part.text.trim() ? [part.text.trim()] : []).join('\n\n')
-                    if (!text && !reasoning) return null
+                    const files = message.role === 'user' ? message.parts.filter(isAttachmentPart) : []
+                    if (!text && !reasoning && !files.length) return null
                     const reasoningLive = thinking && message.id === lastMessage?.id
                     return (
                       <MessageScrollerItem key={message.id} messageId={message.id} scrollAnchor={message.role === 'user'}>
@@ -293,6 +336,7 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
                               </div>
                             </ThoughtLine>
                           )}
+                          <MessageAttachments files={files} className={text ? 'mb-3' : undefined} />
                           {text && <MessageMarkdown text={text} />}
                         </article>
                       </MessageScrollerItem>
@@ -331,6 +375,14 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
           )}
           {historyError && (
             <p role="alert" className="mb-3 text-center text-sm text-red-700 dark:text-red-200">{historyError}</p>
+          )}
+          {attachError && (
+            <p role="alert" className="mb-3 text-center text-sm text-red-700 dark:text-red-200">{attachError}</p>
+          )}
+          {imagesUnsupported && (
+            <p role="status" className="mb-3 text-center text-sm text-amber-700 dark:text-amber-200">
+              This chat includes images, which {selected?.name} can’t read. Choose a model marked Images, or start a new chat.
+            </p>
           )}
           {chatDisabledReason && (
             <p role="status" className="mb-3 text-center text-sm text-amber-700 dark:text-amber-200">{chatDisabledReason}</p>
@@ -380,9 +432,25 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
             busy={busy}
             sendDisabled={!canSend}
             onStop={() => { void stop() }}
+            onAttachFiles={attachFiles}
             onSend={(text, detail) => {
-              if (!text.trim() || busy || !canSend || !detail.model) return
-              void sendMessage({ text }, {
+              const files = detail.attachments.flatMap(attachment => {
+                const file = preparedRef.current.get(attachment.id)
+                return file ? [file] : []
+              })
+              if ((!text.trim() && !files.length) || busy || !canSend || !detail.model) return false
+              const newImages = files.filter(isImagePart).length
+              if (newImages && !models.find(model => model.key === detail.model?.key)?.acceptsImages) {
+                setAttachError(`${detail.model.name} can’t read images. Choose a model marked Images, or remove them.`)
+                return false
+              }
+              if (chatImages + newImages > MAX_IMAGES_PER_CHAT) {
+                setAttachError(`A chat can include up to ${MAX_IMAGES_PER_CHAT} images. Start a new chat to send more.`)
+                return false
+              }
+              setAttachError(null)
+              detail.attachments.forEach(attachment => preparedRef.current.delete(attachment.id))
+              void sendMessage(text.trim() ? { text, files } : { files }, {
                 body: {
                   model: detail.model.key,
                   ...(supportsEffort && detail.effort ? { effort: detail.effort.toLowerCase() } : {}),

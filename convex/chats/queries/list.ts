@@ -3,6 +3,7 @@ import { paginationOptsValidator, paginationResultValidator } from "convex/serve
 import { query } from "../../_generated/server";
 import { requireActiveUser } from "../../lib/access";
 import { encryptedBlob } from "../../vaults/schemas/vaultsSchema";
+import { MAX_ATTACHMENTS_PER_MESSAGE } from "../lib/attachments";
 
 // The caller's chats, most recently updated first.
 export const chats = query({
@@ -30,10 +31,19 @@ export const chats = query({
 
 // Messages in one of the caller's chats, in conversation order. The chat is
 // looked up under the caller's ID, so another user's chat ID finds nothing.
+// Each message lists its attachments in order, with a URL for downloading
+// their ciphertext.
 export const messages = query({
   args: { chatId: v.string(), paginationOpts: paginationOptsValidator },
   returns: paginationResultValidator(
-    v.object({ messageId: v.string(), seq: v.number(), payload: encryptedBlob }),
+    v.object({
+      messageId: v.string(),
+      seq: v.number(),
+      payload: encryptedBlob,
+      attachments: v.array(
+        v.object({ index: v.number(), iv: v.bytes(), url: v.union(v.string(), v.null()) }),
+      ),
+    }),
   ),
   handler: async (ctx, args) => {
     const user = await requireActiveUser(ctx);
@@ -48,13 +58,27 @@ export const messages = query({
       .query("chatMessages")
       .withIndex("by_chatId_and_seq", (q) => q.eq("chatId", chat._id))
       .paginate(args.paginationOpts);
-    return {
-      ...result,
-      page: result.page.map((message) => ({
+    const page = [];
+    for (const message of result.page) {
+      const attachments = await ctx.db
+        .query("chatAttachments")
+        .withIndex("by_chatId_and_clientMessageId_and_index", (q) =>
+          q.eq("chatId", chat._id).eq("clientMessageId", message.clientMessageId),
+        )
+        .take(MAX_ATTACHMENTS_PER_MESSAGE);
+      page.push({
         messageId: message.clientMessageId,
         seq: message.seq,
         payload: message.payload,
-      })),
-    };
+        attachments: await Promise.all(
+          attachments.map(async (attachment) => ({
+            index: attachment.index,
+            iv: attachment.iv,
+            url: await ctx.storage.getUrl(attachment.storageId),
+          })),
+        ),
+      });
+    }
+    return { ...result, page };
   },
 });

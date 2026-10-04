@@ -4,12 +4,23 @@ import type { FunctionReturnType } from 'convex/server'
 import { ConvexError } from 'convex/values'
 import type { UIMessage } from 'ai'
 import { api } from '../../convex/_generated/api'
+import type { Id } from '../../convex/_generated/dataModel'
 import { useVault } from '../components/vault/vaultGate'
 import type { ChatSummary } from '../components/sidebar/chatSidebar'
-import { savableMessages, serializeMessage, storedMessage, titleFrom } from '../lib/historyMessages'
+import { bytesToDataUrl, dataUrlBytes, type AttachmentFilePart } from '../lib/attachments'
+import {
+  fileParts,
+  restoreMessage,
+  savableMessages,
+  serializeMessage,
+  storedMessage,
+  titleFrom,
+} from '../lib/historyMessages'
 import {
   contexts,
+  decryptBytes,
   decryptText,
+  encryptBytes,
   encryptText,
   generateKey,
   unwrapKey,
@@ -37,12 +48,20 @@ function isStaleHistory(error: unknown) {
   return error instanceof ConvexError && (error.data as { code?: unknown } | null)?.code === 'staleHistory'
 }
 
+// A message's attachments were removed by another device and must be uploaded again.
+function isMissingAttachments(error: unknown) {
+  return error instanceof ConvexError && (error.data as { code?: unknown } | null)?.code === 'missingAttachments'
+}
+
+type Upload = { storageId: Id<'_storage'>, iv: ArrayBuffer }
+
 // Synced, encrypted chat history for the unlocked vault. Keys and plaintext live only
 // in this hook's memory and are dropped when it unmounts on lock or sign-out.
 export function useEncryptedHistory(): ChatHistory {
   const { userId, masterKey, trackSaves } = useVault()
   const convex = useConvex()
   const saveMessage = useMutation(api.chats.mutations.save.saveMessage)
+  const generateUploadUrl = useMutation(api.chats.mutations.upload.generateUploadUrl)
   const deleteChat = useMutation(api.chats.mutations.remove.deleteChat)
   const { results, status, loadMore } = usePaginatedQuery(api.chats.queries.list.chats, {}, { initialNumItems: 10 })
   const [titles, setTitles] = useState(new Map<string, string | null>())
@@ -53,6 +72,12 @@ export function useEncryptedHistory(): ChatHistory {
   const newChatsRef = useRef(new Map<string, Promise<{ wrappedKey: EncryptedBlob, title: EncryptedBlob }>>())
   // `${chatId}:${seq}:${messageId}` for messages confirmed saved.
   const savedRef = useRef(new Set<string>())
+  // `${chatId}:${messageId}` for messages whose attachments are saved. A
+  // message's files never change, so they're uploaded once.
+  const savedFilesRef = useRef(new Set<string>())
+  // Attachments uploaded but not yet saved with their message, reused when
+  // the save is retried.
+  const uploadsRef = useRef(new Map<string, Promise<Upload[]>>())
   const queueRef = useRef<Promise<unknown>>(Promise.resolve())
   const resultsRef = useRef(results)
   resultsRef.current = results
@@ -62,11 +87,15 @@ export function useEncryptedHistory(): ChatHistory {
     const keys = keysRef.current
     const newChats = newChatsRef.current
     const saved = savedRef.current
+    const savedFiles = savedFilesRef.current
+    const uploads = uploadsRef.current
     return () => {
       aliveRef.current = false
       keys.clear()
       newChats.clear()
       saved.clear()
+      savedFiles.clear()
+      uploads.clear()
     }
   }, [])
 
@@ -134,7 +163,17 @@ export function useEncryptedHistory(): ChatHistory {
         const text = await decryptText(key, item.payload, contexts.message(userId, chatId, item.messageId, item.seq))
         const message = storedMessage.parse(JSON.parse(text))
         if (message.id !== item.messageId || item.seq !== messages.length) throw new Error('Invalid message.')
-        messages.push(message)
+        const files = message.parts.filter(part => part.type === 'file')
+        const urls = await Promise.all(item.attachments.map(async (attachment, index) => {
+          if (attachment.index !== index || !files[index] || !attachment.url) throw new Error('Invalid attachment.')
+          const response = await fetch(attachment.url)
+          if (!response.ok) throw new Error('Attachment unavailable.')
+          const ct = await response.arrayBuffer()
+          const bytes = await decryptBytes(key, { v: 1, iv: attachment.iv, ct }, contexts.attachment(userId, chatId, message.id, index))
+          return bytesToDataUrl(bytes, files[index].mediaType)
+        }))
+        messages.push(restoreMessage(message, urls))
+        if (files.length) savedFilesRef.current.add(`${chatId}:${message.id}`)
       }
       cursor = result.isDone ? null : result.continueCursor
     } while (cursor !== null)
@@ -159,15 +198,56 @@ export function useEncryptedHistory(): ChatHistory {
     })
   }, [masterKey, userId])
 
+  // Encrypts and uploads one file. Only ciphertext leaves the browser.
+  const upload = useCallback(async (key: CryptoKey, chatId: string, messageId: string, index: number, file: AttachmentFilePart): Promise<Upload> => {
+    const { iv, ct } = await encryptBytes(key, dataUrlBytes(file.url), contexts.attachment(userId, chatId, messageId, index))
+    assertAlive()
+    const response = await fetch(await generateUploadUrl(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: ct,
+    })
+    if (!response.ok) throw new Error('Upload failed.')
+    const { storageId } = await response.json() as { storageId: Id<'_storage'> }
+    return { storageId, iv }
+  }, [generateUploadUrl, userId, assertAlive])
+
   const saveOne = useCallback(async (chatId: string, message: UIMessage, seq: number, prevMessageId?: string) => {
     const key = await chatKey(chatId)
     const newChat = await newChatsRef.current.get(chatId)
     const payload = await encryptText(key, serializeMessage(message), contexts.message(userId, chatId, message.id, seq))
-    assertAlive()
-    await saveMessage({ chatId, newChat, messageId: message.id, seq, prevMessageId, payload })
+    const files = fileParts(message)
+    const filesKey = `${chatId}:${message.id}`
+    const attachments = async () => {
+      if (!files.length) return undefined
+      if (savedFilesRef.current.has(filesKey)) return files.map(() => null)
+      let uploads = uploadsRef.current.get(filesKey)
+      if (!uploads) {
+        uploads = Promise.all(files.map((file, index) => upload(key, chatId, message.id, index, file)))
+        uploadsRef.current.set(filesKey, uploads)
+        uploads.catch(() => uploadsRef.current.delete(filesKey))
+      }
+      return await uploads
+    }
+    const save = async () => {
+      const args = { chatId, newChat, messageId: message.id, seq, prevMessageId, payload, attachments: await attachments() }
+      assertAlive()
+      await saveMessage(args)
+    }
+    try {
+      await save()
+    } catch (error) {
+      if (!isMissingAttachments(error)) throw error
+      savedFilesRef.current.delete(filesKey)
+      await save()
+    }
     newChatsRef.current.delete(chatId)
     savedRef.current.add(`${chatId}:${seq}:${message.id}`)
-  }, [chatKey, saveMessage, userId, assertAlive])
+    if (files.length) {
+      savedFilesRef.current.add(filesKey)
+      uploadsRef.current.delete(filesKey)
+    }
+  }, [chatKey, saveMessage, upload, userId, assertAlive])
 
   const sync = useCallback((chatId: string, messages: UIMessage[]) => {
     // Serialized so saves from one reply can't land after the next one's.
@@ -207,8 +287,13 @@ export function useEncryptedHistory(): ChatHistory {
       await deleteChat({ chatId })
       keysRef.current.delete(chatId)
       newChatsRef.current.delete(chatId)
-      for (const saved of savedRef.current) {
-        if (saved.startsWith(`${chatId}:`)) savedRef.current.delete(saved)
+      for (const saved of [savedRef.current, savedFilesRef.current]) {
+        for (const entry of saved) {
+          if (entry.startsWith(`${chatId}:`)) saved.delete(entry)
+        }
+      }
+      for (const entry of uploadsRef.current.keys()) {
+        if (entry.startsWith(`${chatId}:`)) uploadsRef.current.delete(entry)
       }
     })
     queueRef.current = run

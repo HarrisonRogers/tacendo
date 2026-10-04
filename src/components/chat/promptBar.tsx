@@ -54,8 +54,16 @@ export interface PromptBarModel {
   outputPrice?: number | null;
 }
 
+export interface PromptBarAttachment {
+  id: string;
+  name: string;
+  mediaType: string;
+  /** Shown as a thumbnail for images. */
+  url: string;
+}
+
 export interface PromptBarSendDetail {
-  attachments: string[];
+  attachments: PromptBarAttachment[];
   model?: PromptBarModel;
   effort?: string;
 }
@@ -76,9 +84,14 @@ export interface PromptBarProps {
   onEffortChange?: (effort: string) => void;
   busy?: boolean;
   sendDisabled?: boolean;
-  onSend?: (text: string, detail: PromptBarSendDetail) => void;
+  /** Return false to keep the draft, e.g. when it can't be sent yet. */
+  onSend?: (text: string, detail: PromptBarSendDetail) => void | boolean;
   onStop?: () => void;
-  onAttach?: () => string | string[] | void | Promise<string | string[] | void>;
+  /**
+   * Prepares files picked, pasted or dropped into the composer, given the ones
+   * already attached. Without it, files can't be attached.
+   */
+  onAttachFiles?: (files: File[], current: PromptBarAttachment[]) => Promise<PromptBarAttachment[]>;
   onDictate?: () => string | void | Promise<string | void>;
   background?: string;
   color?: string;
@@ -107,7 +120,7 @@ type Row = {
   outputPrice?: number | null;
 };
 type Token = { kind: 'at' | 'slash'; query: string; start: number };
-type Latest = Pick<PromptBarProps, 'onSend' | 'onStop' | 'onAttach' | 'onDictate' | 'onEffortChange'>;
+type Latest = Pick<PromptBarProps, 'onSend' | 'onStop' | 'onAttachFiles' | 'onDictate' | 'onEffortChange'>;
 type Spark = {
   x: number;
   y: number;
@@ -249,7 +262,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
   sendDisabled = false,
   onSend,
   onStop,
-  onAttach,
+  onAttachFiles,
   onDictate,
   background = '#27272a',
   color = '#f5f5f5',
@@ -268,6 +281,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
   const reduce = useReducedMotion();
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
   const glowRef = useRef<HTMLSpanElement>(null);
   const sparkRef = useRef<HTMLCanvasElement>(null);
   const typing = useRef({ energy: 0, strokes: 0 });
@@ -277,10 +291,12 @@ const PromptBar: React.FC<PromptBarProps> = ({
   const lastOpen = useRef<string | null>(null);
   const dictation = useRef(0);
   const latest = useRef<Latest>({});
-  latest.current = { onSend, onStop, onAttach, onDictate, onEffortChange };
+  latest.current = { onSend, onStop, onAttachFiles, onDictate, onEffortChange };
 
   const [draft, setDraft] = useState('');
-  const [attachments, setAttachments] = useState<string[]>([]);
+  const [attachments, setAttachments] = useState<PromptBarAttachment[]>([]);
+  // Files still being prepared; sending waits for them.
+  const [attaching, setAttaching] = useState(0);
   const [modelKey, setModelKey] = useState(defaultModel);
   const [plusOpen, setPlusOpen] = useState(false);
   const [modelOpen, setModelOpen] = useState(false);
@@ -320,7 +336,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
     return [];
   }, [open, query, sources, commands, orderedModels]);
   const cursor = Math.min(active, Math.max(0, list.length - 1));
-  const canSend = !sendDisabled && (draft.trim().length > 0 || attachments.length > 0);
+  const canSend = !sendDisabled && attaching === 0 && (draft.trim().length > 0 || attachments.length > 0);
   const armed = busy || canSend;
   const level = efforts[effortIndex] ?? '';
   const maxed = efforts.length > 1 && effortIndex === efforts.length - 1;
@@ -521,10 +537,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
     const head = token ? draft.slice(0, token.start) : draft;
     if (row.attach) {
       setDraft(head);
-      Promise.resolve(latest.current.onAttach?.()).then(files => {
-        if (!files) return;
-        setAttachments(a => [...a, ...(Array.isArray(files) ? files : [files])]);
-      });
+      fileRef.current?.click();
     } else if (open === 'at') {
       setDraft(`${head}@${row.name} `);
     } else {
@@ -535,9 +548,20 @@ const PromptBar: React.FC<PromptBarProps> = ({
     focusInput();
   };
 
+  const addFiles = (files: File[]) => {
+    const prepare = latest.current.onAttachFiles;
+    if (!files.length || !prepare) return;
+    setAttaching(n => n + 1);
+    prepare(files, attachments)
+      .then(added => {
+        if (added.length) setAttachments(a => [...a, ...added]);
+      }, () => {})
+      .finally(() => setAttaching(n => n - 1));
+  };
+
   const send = () => {
     if (!canSend || busy) return;
-    latest.current.onSend?.(draft.trim(), { attachments, model, effort: level || undefined });
+    if (latest.current.onSend?.(draft.trim(), { attachments, model, effort: level || undefined }) === false) return;
     setDraft('');
     setAttachments([]);
     setDismissed(false);
@@ -605,6 +629,15 @@ const PromptBar: React.FC<PromptBarProps> = ({
       className={`group relative text-[14px] leading-[22px] [width:min(var(--pb-w),100%)] [color:var(--pb-ink)]${className ? ` ${className}` : ''}`}
       data-busy={busy ? '' : undefined}
       data-max={maxed ? '' : undefined}
+      onDragOver={e => {
+        if (onAttachFiles && e.dataTransfer.types.includes('Files')) e.preventDefault();
+      }}
+      onDrop={e => {
+        if (!onAttachFiles || !e.dataTransfer.files.length) return;
+        e.preventDefault();
+        addFiles(Array.from(e.dataTransfer.files));
+        focusInput();
+      }}
       style={
         {
           '--pb-bg': background,
@@ -800,25 +833,36 @@ const PromptBar: React.FC<PromptBarProps> = ({
           className="pointer-events-none absolute inset-0 -z-10 h-full w-full rounded-[inherit]"
           aria-hidden="true"
         />
-        {attachments.length > 0 ? (
+        {attachments.length > 0 || attaching > 0 ? (
           <div className="flex flex-wrap gap-1.5">
-            {attachments.map((file, i) => (
+            {attachments.map(file => (
               <span
-                key={`${file}-${i}`}
+                key={file.id}
                 className="inline-flex h-[26px] items-center gap-1.5 rounded-lg pr-1 pl-2 text-[12px] [animation:prompt-bar-pop_200ms_cubic-bezier(0.23,1,0.32,1)_both] [background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] motion-reduce:[animation:none]"
               >
-                <HugeiconsIcon icon={File02Icon} size={12} strokeWidth={2} />
-                <span className="max-w-[144px] truncate">{file}</span>
+                {file.mediaType.startsWith('image/') ? (
+                  <img src={file.url} alt="" className="-ml-1 h-[18px] w-[18px] rounded-[5px] object-cover" />
+                ) : (
+                  <HugeiconsIcon icon={File02Icon} size={12} strokeWidth={2} />
+                )}
+                <span className="max-w-[144px] truncate">{file.name}</span>
                 <button
                   type="button"
                   className="inline-grid h-[18px] w-[18px] cursor-pointer place-items-center rounded-[5px] border-0 bg-transparent p-0 text-inherit opacity-60 outline-none [transition:opacity_120ms_ease,background-color_120ms_ease] hover:opacity-100 hover:[background:color-mix(in_srgb,var(--pb-ink)_10%,transparent)]"
-                  aria-label={`Remove ${file}`}
-                  onClick={() => setAttachments(a => a.filter((_, j) => j !== i))}
+                  aria-label={`Remove ${file.name}`}
+                  onClick={() => setAttachments(a => a.filter(other => other.id !== file.id))}
                 >
                   <HugeiconsIcon icon={Cancel01Icon} size={10} strokeWidth={2.5} />
                 </button>
               </span>
             ))}
+            {attaching > 0 ? (
+              <Skeleton
+                role="status"
+                aria-label="Preparing files"
+                className="h-[26px] w-20 rounded-lg [background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)]"
+              />
+            ) : null}
           </div>
         ) : null}
 
@@ -839,19 +883,44 @@ const PromptBar: React.FC<PromptBarProps> = ({
           }}
           onFocus={closeMenus}
           onKeyDown={onKeyDown}
+          onPaste={e => {
+            // Copied text can carry an image of itself (e.g. from a
+            // spreadsheet); paste it as text.
+            const files = Array.from(e.clipboardData.files);
+            if (!files.length || !onAttachFiles || e.clipboardData.types.includes('text/plain')) return;
+            e.preventDefault();
+            addFiles(files);
+          }}
         />
 
         <div className="flex items-center gap-1">
-          {sources.length > 0 ? <button
+          {onAttachFiles ? (
+            <input
+              ref={fileRef}
+              type="file"
+              multiple
+              hidden
+              tabIndex={-1}
+              onChange={e => {
+                addFiles(Array.from(e.target.files ?? []));
+                e.target.value = '';
+              }}
+            />
+          ) : null}
+          {sources.length > 0 || onAttachFiles ? <button
             type="button"
             className="inline-grid h-7 w-7 flex-none cursor-pointer touch-manipulation place-items-center rounded-lg border-0 bg-transparent p-0 outline-none select-none [color:color-mix(in_srgb,var(--pb-ink)_60%,transparent)] [font:inherit] [-webkit-tap-highlight-color:transparent] [transition:background-color_150ms_ease,color_150ms_ease,transform_160ms_cubic-bezier(0.23,1,0.32,1)] active:[transform:scale(0.94)] data-[on]:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] data-[on]:[color:var(--pb-ink)] motion-reduce:active:[transform:none] [@media(hover:hover)_and_(pointer:fine)]:hover:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:[color:var(--pb-ink)]"
-            aria-label="Add files and sources"
-            aria-expanded={plusOpen}
+            aria-label={sources.length > 0 ? 'Add files and sources' : 'Attach images or files'}
+            aria-expanded={sources.length > 0 ? plusOpen : undefined}
             data-on={plusOpen ? '' : undefined}
             onMouseDown={e => e.preventDefault()}
             onClick={() => {
               setModelOpen(false);
               setEffortOpen(false);
+              if (sources.length === 0) {
+                fileRef.current?.click();
+                return;
+              }
               setActive(0);
               setPlusOpen(v => !v);
               focusInput();

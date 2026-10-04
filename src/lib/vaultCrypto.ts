@@ -3,7 +3,7 @@
 //
 // Key hierarchy:
 //   passkey PRF output (HKDF) ─┐
-//                              ├─ wraps ─ master key ─ wraps ─ chat key ─ encrypts ─ titles, messages
+//                              ├─ wraps ─ master key ─ wraps ─ chat key ─ encrypts ─ titles, messages, attachments
 //   recovery key (HKDF) ───────┘
 //
 // Each registered passkey wraps its own copy of the master key; see
@@ -35,6 +35,9 @@ export const contexts = {
     context(['chat-title/v1', userId, chatId]),
   message: (userId: string, chatId: string, messageId: string, seq: number) =>
     context(['message/v1', userId, chatId, messageId, String(seq)]),
+  // A file attached to a message, by its position among the message's files.
+  attachment: (userId: string, chatId: string, messageId: string, index: number) =>
+    context(['attachment/v1', userId, chatId, messageId, String(index)]),
 };
 
 // Both inputs are 256 uniformly random bits, so HKDF (not a slow KDF) is
@@ -127,31 +130,46 @@ export function unwrapKey(
   );
 }
 
-export async function encryptText(
+export async function encryptBytes(
   key: CryptoKey,
-  text: string,
+  bytes: Uint8Array<ArrayBuffer>,
   additionalData: Uint8Array<ArrayBuffer>,
 ): Promise<EncryptedBlob> {
   const iv = randomBytes(12);
   const ct = await crypto.subtle.encrypt(
     { name: 'AES-GCM', iv, additionalData },
     key,
-    encoder.encode(text),
+    bytes,
   );
   return { v: 1, iv: iv.buffer, ct };
 }
 
+export function encryptText(
+  key: CryptoKey,
+  text: string,
+  additionalData: Uint8Array<ArrayBuffer>,
+) {
+  return encryptBytes(key, encoder.encode(text), additionalData);
+}
+
 // Throws on a wrong key, tampered ciphertext or mismatched context.
-export async function decryptText(
+export async function decryptBytes(
   key: CryptoKey,
   blob: EncryptedBlob,
   additionalData: Uint8Array<ArrayBuffer>,
 ) {
   if (blob.v !== 1) throw new Error('Unsupported ciphertext version.');
-  const plaintext = await crypto.subtle.decrypt(
+  return await crypto.subtle.decrypt(
     { name: 'AES-GCM', iv: blob.iv, additionalData },
     key,
     blob.ct,
   );
-  return decoder.decode(plaintext);
+}
+
+export async function decryptText(
+  key: CryptoKey,
+  blob: EncryptedBlob,
+  additionalData: Uint8Array<ArrayBuffer>,
+) {
+  return decoder.decode(await decryptBytes(key, blob, additionalData));
 }

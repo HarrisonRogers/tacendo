@@ -5,12 +5,22 @@ import {
   deleteDeviceChat,
   deviceKey,
   listDeviceChats,
+  readDeviceAttachments,
   readDeviceMessages,
   requestPersistentStorage,
   writeDeviceChat,
 } from '../lib/deviceHistoryStore'
-import { savableMessages, serializeMessage, storedMessage, titleFrom } from '../lib/historyMessages'
-import { contexts, decryptText, encryptText } from '../lib/vaultCrypto'
+import { bytesToDataUrl, dataUrlBytes } from '../lib/attachments'
+import {
+  fileParts,
+  restoreMessage,
+  savableMessages,
+  serializeMessage,
+  storedFileCount,
+  storedMessage,
+  titleFrom,
+} from '../lib/historyMessages'
+import { contexts, decryptBytes, decryptText, encryptBytes, encryptText } from '../lib/vaultCrypto'
 
 export type DeviceHistory = {
   chats: ChatSummary[]
@@ -25,6 +35,9 @@ export type DeviceHistory = {
 export function useDeviceHistory(userId: string): DeviceHistory {
   const [chats, setChats] = useState<ChatSummary[]>([])
   const idsRef = useRef(new Set<string>())
+  // `${chatId}:${messageId}` for messages whose attachments are saved. A
+  // message's files never change, so they're written once.
+  const savedFilesRef = useRef(new Set<string>())
   const queueRef = useRef<Promise<unknown>>(Promise.resolve())
 
   useEffect(() => {
@@ -67,7 +80,16 @@ export function useDeviceHistory(userId: string): DeviceHistory {
       const text = await decryptText(key, record.payload, contexts.message(userId, chatId, record.messageId, record.seq))
       const message = storedMessage.parse(JSON.parse(text))
       if (message.id !== record.messageId || record.seq !== messages.length) throw new Error('Invalid message.')
-      messages.push(message)
+      const fileCount = storedFileCount(message)
+      const attachments = fileCount ? await readDeviceAttachments(userId, chatId, message.id) : []
+      const files = message.parts.filter(part => part.type === 'file')
+      const urls = await Promise.all(attachments.map(async (attachment, index) => {
+        if (attachment.index !== index || !files[index]) throw new Error('Invalid attachment.')
+        const bytes = await decryptBytes(key, attachment.payload, contexts.attachment(userId, chatId, message.id, index))
+        return bytesToDataUrl(bytes, files[index].mediaType)
+      }))
+      messages.push(restoreMessage(message, urls))
+      if (fileCount) savedFilesRef.current.add(`${chatId}:${message.id}`)
     }
     return messages
   }, [userId])
@@ -81,7 +103,8 @@ export function useDeviceHistory(userId: string): DeviceHistory {
       // Encrypt everything first: an IndexedDB transaction closes if it waits
       // on anything else.
       const title = titleFrom(list[0])
-      const [encryptedTitle, records] = await Promise.all([
+      const newFiles = list.filter(message => fileParts(message).length && !savedFilesRef.current.has(`${chatId}:${message.id}`))
+      const [encryptedTitle, records, attachments] = await Promise.all([
         encryptText(key, title, contexts.chatTitle(userId, chatId)),
         Promise.all(list.map(async (message, seq) => ({
           userId,
@@ -90,8 +113,16 @@ export function useDeviceHistory(userId: string): DeviceHistory {
           messageId: message.id,
           payload: await encryptText(key, serializeMessage(message), contexts.message(userId, chatId, message.id, seq)),
         }))),
+        Promise.all(newFiles.flatMap(message => fileParts(message).map(async (file, index) => ({
+          userId,
+          chatId,
+          messageId: message.id,
+          index,
+          payload: await encryptBytes(key, dataUrlBytes(file.url), contexts.attachment(userId, chatId, message.id, index)),
+        })))),
       ])
-      await writeDeviceChat({ userId, chatId, title: encryptedTitle, updatedAt: Date.now() }, records)
+      await writeDeviceChat({ userId, chatId, title: encryptedTitle, updatedAt: Date.now() }, records, attachments)
+      newFiles.forEach(message => savedFilesRef.current.add(`${chatId}:${message.id}`))
       if (!idsRef.current.has(chatId)) requestPersistentStorage()
       idsRef.current.add(chatId)
       setChats(current => [{ id: chatId, title }, ...current.filter(chat => chat.id !== chatId)])
@@ -106,6 +137,9 @@ export function useDeviceHistory(userId: string): DeviceHistory {
     const run = queueRef.current.catch(() => {}).then(async () => {
       await deleteDeviceChat(userId, chatId)
       idsRef.current.delete(chatId)
+      for (const saved of savedFilesRef.current) {
+        if (saved.startsWith(`${chatId}:`)) savedFilesRef.current.delete(saved)
+      }
       setChats(current => current.filter(chat => chat.id !== chatId))
     })
     queueRef.current = run

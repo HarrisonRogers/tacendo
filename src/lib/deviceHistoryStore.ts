@@ -1,9 +1,9 @@
 // Chat history kept only in this browser (IndexedDB), for accounts without
 // sync or sessions where synced history is locked. Nothing here is uploaded.
 //
-// Titles and messages are encrypted with a per-account AES-GCM key generated
-// here and stored non-extractable, so it can be used by this site but not read
-// out by it. The browser keeps that key in the same profile as the data, so
+// Titles, messages and attachments are encrypted with a per-account AES-GCM
+// key generated here and stored non-extractable, so it can be used by this
+// site but not read out by it. The browser keeps that key in the same profile as the data, so
 // this keeps plaintext out of the stored records but doesn't protect against
 // someone with access to the device. Clearing site data deletes the history.
 
@@ -24,8 +24,18 @@ export type DeviceMessageRecord = {
   payload: EncryptedBlob
 }
 
+// A file attached to a message, by its position among the message's files.
+// Stored apart from the message so saving a chat doesn't rewrite its files.
+export type DeviceAttachmentRecord = {
+  userId: string
+  chatId: string
+  messageId: string
+  index: number
+  payload: EncryptedBlob
+}
+
 const DB_NAME = 'private-ai-history'
-const DB_VERSION = 1
+const DB_VERSION = 2
 
 function request<T>(req: IDBRequest<T>) {
   return new Promise<T>((resolve, reject) => {
@@ -47,12 +57,17 @@ let dbPromise: Promise<IDBDatabase> | null = null
 function openDb() {
   dbPromise ??= new Promise<IDBDatabase>((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION)
-    req.onupgradeneeded = () => {
+    req.onupgradeneeded = event => {
       const db = req.result
-      db.createObjectStore('keys', { keyPath: 'userId' })
-      db.createObjectStore('chats', { keyPath: ['userId', 'chatId'] })
-        .createIndex('by_userId_and_updatedAt', ['userId', 'updatedAt'])
-      db.createObjectStore('messages', { keyPath: ['userId', 'chatId', 'seq'] })
+      if (event.oldVersion < 1) {
+        db.createObjectStore('keys', { keyPath: 'userId' })
+        db.createObjectStore('chats', { keyPath: ['userId', 'chatId'] })
+          .createIndex('by_userId_and_updatedAt', ['userId', 'updatedAt'])
+        db.createObjectStore('messages', { keyPath: ['userId', 'chatId', 'seq'] })
+      }
+      if (event.oldVersion < 2) {
+        db.createObjectStore('attachments', { keyPath: ['userId', 'chatId', 'messageId', 'index'] })
+      }
     }
     req.onsuccess = () => {
       const db = req.result
@@ -109,24 +124,35 @@ export async function readDeviceMessages(userId: string, chatId: string) {
   return await request(store.getAll(IDBKeyRange.bound([userId, chatId, 0], [userId, chatId, Infinity]))) as DeviceMessageRecord[]
 }
 
-// Replaces the saved conversation in one transaction, removing messages past
-// the new end (a regenerated reply replaces the old one).
-export async function writeDeviceChat(chat: DeviceChatRecord, messages: DeviceMessageRecord[]) {
+// One message's files, in order.
+export async function readDeviceAttachments(userId: string, chatId: string, messageId: string) {
   const db = await openDb()
-  const tx = db.transaction(['chats', 'messages'], 'readwrite')
+  const store = db.transaction('attachments').objectStore('attachments')
+  return await request(store.getAll(IDBKeyRange.bound([userId, chatId, messageId, 0], [userId, chatId, messageId, Infinity]))) as DeviceAttachmentRecord[]
+}
+
+// Replaces the saved conversation in one transaction, removing messages past
+// the new end (a regenerated reply replaces the old one), and adds any new
+// attachments. Only replies are ever removed, and they have no attachments.
+export async function writeDeviceChat(chat: DeviceChatRecord, messages: DeviceMessageRecord[], attachments: DeviceAttachmentRecord[] = []) {
+  const db = await openDb()
+  const tx = db.transaction(['chats', 'messages', 'attachments'], 'readwrite')
   const store = tx.objectStore('messages')
   tx.objectStore('chats').put(chat)
   store.delete(IDBKeyRange.bound([chat.userId, chat.chatId, messages.length], [chat.userId, chat.chatId, Infinity]))
   for (const message of messages) store.put(message)
+  for (const attachment of attachments) tx.objectStore('attachments').put(attachment)
   await committed(tx)
 }
 
-// Deletes a chat and all its messages in one transaction.
+// Deletes a chat and all its messages and attachments in one transaction.
 export async function deleteDeviceChat(userId: string, chatId: string) {
   const db = await openDb()
-  const tx = db.transaction(['chats', 'messages'], 'readwrite')
+  const tx = db.transaction(['chats', 'messages', 'attachments'], 'readwrite')
   tx.objectStore('chats').delete([userId, chatId])
   tx.objectStore('messages').delete(IDBKeyRange.bound([userId, chatId, 0], [userId, chatId, Infinity]))
+  // Arrays sort after strings, so this covers every message ID in the chat.
+  tx.objectStore('attachments').delete(IDBKeyRange.bound([userId, chatId], [userId, chatId, []]))
   await committed(tx)
 }
 

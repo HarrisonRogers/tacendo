@@ -54,6 +54,8 @@ type Model = {
   supportsReasoningEffort: boolean;
   // Thinks before answering, so replies can take much longer to finish.
   reasons: boolean;
+  // Reads attached images. Text files work with every model.
+  acceptsImages: boolean;
 };
 
 // Matches billingModelPricing in convex/billing/schemas/billingSchema.ts.
@@ -114,6 +116,7 @@ async function readCatalog(): Promise<Catalog> {
           outputPrice: usdPerMillion(output),
           supportsReasoningEffort: model.supported_parameters.includes('reasoning_effort'),
           reasons: model.supported_parameters.includes('reasoning'),
+          acceptsImages: model.input_modalities.includes('image'),
         });
       }
       models.sort((a, b) => a.name.localeCompare(b.name));

@@ -6,8 +6,19 @@ import {
   createUIMessageStreamResponse,
   streamText,
   toUIMessageStream,
+  type ModelMessage,
 } from 'ai';
 import { z } from 'zod';
+import {
+  ATTACHMENT_MEDIA_TYPES,
+  IMAGE_MEDIA_TYPE,
+  MAX_FILENAME_LENGTH,
+  MAX_IMAGE_BYTES,
+  MAX_IMAGES_PER_CHAT,
+  MAX_TEXT_FILE_BYTES,
+  dataUrlLength,
+  type AttachmentMediaType,
+} from '../lib/attachments';
 import { verifyPrivySession } from './auth.server';
 import { billingConfigured, reserveCredit, settleUsage, type UsageOutcome } from './billing.server';
 import {
@@ -23,13 +34,22 @@ const MAX_OUTPUT_TOKENS = 8192;
 const REPLY_TIMEOUT_MS = 120_000;
 const REASONING_REPLY_TIMEOUT_MS = 300_000;
 
+// Upper estimate of an image's input tokens at the size the browser scales
+// images to (1568px on the longest side).
+const IMAGE_INPUT_TOKENS = 4096;
+// Every image in the conversation is sent with each request, plus text and
+// text files.
+const MAX_REQUEST_BYTES = MAX_IMAGES_PER_CHAT * dataUrlLength(IMAGE_MEDIA_TYPE, MAX_IMAGE_BYTES) + 4_000_000;
+
 // Rough token count for a reply that ended without usage (~3 characters per
 // token; errs toward charging slightly more than Phala did).
 function estimateTokens(characters: number) {
   return Math.ceil(characters / 3);
 }
 
-// Accept text conversations only. Never accept a client-selected provider or system prompt.
+// Accept text conversations, with images and text files attached by the user
+// as the browser prepares them (src/lib/attachments.ts). Never accept a
+// client-selected provider or system prompt.
 const chatRequestSchema = z.object({
   model: z.string().trim().min(1).max(256).optional(),
   effort: z.enum(['low', 'medium', 'high']).optional(),
@@ -49,6 +69,12 @@ const chatRequestSchema = z.object({
                 text: z.string().max(100_000),
               }),
               z.object({ type: z.literal('step-start') }),
+              z.object({
+                type: z.literal('file'),
+                mediaType: z.enum(ATTACHMENT_MEDIA_TYPES),
+                filename: z.string().max(MAX_FILENAME_LENGTH).optional(),
+                url: z.string().max(dataUrlLength(IMAGE_MEDIA_TYPE, MAX_IMAGE_BYTES)),
+              }),
             ]),
           )
           .max(128),
@@ -66,6 +92,51 @@ function errorResponse(message: string, status: number) {
       'Cache-Control': 'no-store',
     },
   });
+}
+
+// Reads at most `limit` bytes of the body; null if it's longer.
+async function readBody(request: Request, limit: number) {
+  if (!request.body) return '';
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    chunks.push(value);
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks));
+}
+
+// An attachment's contents, or null if it isn't a file the browser would have
+// prepared: a JPEG image or UTF-8 text, within the size limits.
+function readAttachment(part: { mediaType: AttachmentMediaType; url: string }) {
+  const prefix = `data:${part.mediaType};base64,`;
+  if (!part.url.startsWith(prefix)) return null;
+  const base64 = part.url.slice(prefix.length);
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(base64)) return null;
+  const bytes = new Uint8Array(Buffer.from(base64, 'base64'));
+  if (part.mediaType === IMAGE_MEDIA_TYPE) {
+    const isJpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    return isJpeg && bytes.length <= MAX_IMAGE_BYTES ? { image: bytes } : null;
+  }
+  if (bytes.length > MAX_TEXT_FILE_BYTES) return null;
+  try {
+    return { text: new TextDecoder('utf-8', { fatal: true }).decode(bytes) };
+  } catch {
+    return null;
+  }
+}
+
+// A text file as the model sees it, labelled with its name.
+function fileText(filename: string | undefined, text: string) {
+  const name = (filename || 'Untitled').replace(/["<>\r\n]/g, '_');
+  return `<file name="${name}">\n${text}\n</file>`;
 }
 
 function streamError(error: unknown) {
@@ -129,8 +200,8 @@ export async function handleChat(request: Request) {
 
   let body: unknown;
   try {
-    const raw = await request.text();
-    if (raw.length > 512_000) {
+    const raw = await readBody(request, MAX_REQUEST_BYTES);
+    if (raw === null) {
       return errorResponse(
         'This conversation is too long. Start a new chat.',
         413,
@@ -144,22 +215,54 @@ export async function handleChat(request: Request) {
   const parsed = chatRequestSchema.safeParse(body);
   if (!parsed.success) {
     return errorResponse(
-      'Send a text message, or start a new chat if this conversation is too long.',
+      'Send a message, or start a new chat if this conversation is too long.',
       400,
     );
   }
 
-  // Reasoning and UI metadata are not replayed as conversation content.
-  const messages = parsed.data.messages
-    .map((message) => ({
-      role: message.role,
-      content: message.parts
-        .flatMap((part) => (part.type === 'text' ? [part.text] : []))
-        .join('\n'),
-    }))
-    .filter((message) => message.content.trim());
+  // Reasoning and UI metadata are not replayed as conversation content. Text
+  // files are read as text; images are passed to the model as images.
+  const messages: ModelMessage[] = [];
+  let inputCharacters = 0;
+  let imageCount = 0;
+  for (const message of parsed.data.messages) {
+    const texts: string[] = [];
+    const images: Uint8Array[] = [];
+    for (const part of message.parts) {
+      if (part.type === 'text') {
+        texts.push(part.text);
+      } else if (part.type === 'file') {
+        const attachment = message.role === 'user' ? readAttachment(part) : null;
+        if (!attachment) {
+          return errorResponse('An attached file couldn’t be read. Start a new chat and attach it again.', 400);
+        }
+        if ('image' in attachment) images.push(attachment.image);
+        else texts.push(fileText(part.filename, attachment.text));
+      }
+    }
+    const text = texts.join('\n');
+    if (!text.trim() && !images.length) continue;
+    inputCharacters += text.length;
+    imageCount += images.length;
+    messages.push(
+      message.role === 'assistant'
+        ? { role: 'assistant', content: text }
+        : images.length
+          ? {
+              role: 'user',
+              content: [
+                ...images.map((data) => ({ type: 'file' as const, data, mediaType: IMAGE_MEDIA_TYPE })),
+                ...(text.trim() ? [{ type: 'text' as const, text }] : []),
+              ],
+            }
+          : { role: 'user', content: text },
+    );
+  }
   if (!messages.length || messages.at(-1)?.role !== 'user') {
     return errorResponse('A user message is required.', 400);
+  }
+  if (imageCount > MAX_IMAGES_PER_CHAT) {
+    return errorResponse(`A chat can include up to ${MAX_IMAGES_PER_CHAT} images. Start a new chat to send more.`, 400);
   }
 
   let modelId: string;
@@ -172,6 +275,9 @@ export async function handleChat(request: Request) {
     const model = models.find(model => model.key === modelId);
     if (!model) {
       return errorResponse('This model is no longer available. Reload the page and choose another model.', 400);
+    }
+    if (imageCount && !model.acceptsImages) {
+      return errorResponse('This model can’t read images. Choose a model marked Images, or start a new chat.', 400);
     }
     if (parsed.data.effort && !model.supportsReasoningEffort) {
       return errorResponse('This model does not support adjustable effort. Reload the page and try again.', 400);
@@ -187,15 +293,15 @@ export async function handleChat(request: Request) {
   }
 
   // Hold the worst case before calling Phala: at most about one token per
-  // input character, plus the output cap.
+  // input character and the upper estimate per image, plus the output cap.
   const requestId = crypto.randomUUID();
-  const inputCharacters = messages.reduce((total, message) => total + message.content.length, 0);
+  const imageTokens = imageCount * IMAGE_INPUT_TOKENS;
   try {
     const reservation = await reserveCredit(session.token, {
       requestId,
       modelId,
       pricing,
-      estimatedInputTokens: inputCharacters + messages.length * 16,
+      estimatedInputTokens: inputCharacters + messages.length * 16 + imageTokens,
       maxOutputTokens: MAX_OUTPUT_TOKENS,
     });
     if (reservation === 'insufficientCredit') {
@@ -219,7 +325,7 @@ export async function handleChat(request: Request) {
   const settleEstimate = () =>
     settle({
       kind: 'estimate',
-      inputTokens: estimateTokens(inputCharacters),
+      inputTokens: estimateTokens(inputCharacters) + imageTokens,
       outputTokens: estimateTokens(outputCharacters),
     });
 
