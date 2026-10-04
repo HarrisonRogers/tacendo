@@ -5,6 +5,8 @@ export function getRouter() {
   return createRouter({
     routeTree,
     scrollRestoration: true,
+    // Keep route changes snapping into place despite smooth scrolling on <html>.
+    scrollRestorationBehavior: 'instant',
     defaultPreload: false,
     defaultStaleTime: 0,
     defaultGcTime: 0,

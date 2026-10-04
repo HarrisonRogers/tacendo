@@ -1,0 +1,268 @@
+import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useForm } from '@tanstack/react-form';
+import { HugeiconsIcon } from '@hugeicons/react';
+import { ArrowUp02Icon } from '@hugeicons/core-free-icons';
+import { Link } from '@tanstack/react-router';
+import {
+  clamp,
+  easeInOut,
+  mix,
+  motion,
+  useMotionValue,
+  useMotionValueEvent,
+  useReducedMotion,
+  useScroll,
+  useSpring,
+  useTransform,
+} from 'motion/react';
+import { z } from 'zod';
+
+// Where the prompt sits in the hero, just below the wordmark. The anchor element
+// uses it to measure the start position, and the bar uses it until that's measured.
+export const HERO_PROMPT_TOP = 'calc(50dvh + min(22dvh, 9vw) + 2.5rem)';
+
+const HERO_HEIGHT = 56;
+const HERO_MAX_WIDTH = 640;
+const NAV_TOP = 12;
+const NAV_HEIGHT = 48;
+const NAV_MAX_WIDTH = 900;
+const GUTTER = 16;
+// Share of the scroll to the docked position that the bar rides with the page
+// before it starts to morph.
+const MORPH_DELAY = 0.15;
+
+const heroPromptSchema = z.object({ prompt: z.string() });
+
+const NAV_LINKS = [
+  { href: '#how-it-works', label: 'How it works' },
+  { href: '#message-path', label: 'Message path' },
+];
+
+type PromptNavProps = {
+  /** An element in the hero that marks where the prompt starts. */
+  anchorRef: RefObject<HTMLElement | null>;
+  /** Fades the bar in; until then it's hidden and inert. */
+  revealed: boolean;
+  exiting: boolean;
+  /** Called with the trimmed prompt, which may be empty. */
+  onSubmit: (prompt: string) => void;
+};
+
+// A hero prompt that, as the page scrolls, rises and morphs into a docked navbar.
+export default function PromptNav({ anchorRef, revealed, exiting, onSubmit }: PromptNavProps) {
+  const reduceMotion = useReducedMotion();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const focusOnUndock = useRef(false);
+  const { scrollY } = useScroll();
+  const anchorTop = useMotionValue(0);
+  const viewportWidth = useMotionValue(0);
+  // Until measured, CSS places the bar in the hero so the server render matches.
+  const [measured, setMeasured] = useState(false);
+  const [docked, setDocked] = useState(false);
+
+  const form = useForm({
+    defaultValues: { prompt: '' },
+    validators: { onSubmit: heroPromptSchema },
+    onSubmit: ({ value }) => onSubmit(value.prompt.trim()),
+  });
+
+  // Safari reports a negative scroll while rubber-banding past the top; treat
+  // that as the top so the bar never dips below where it started.
+  const scrolled = useTransform(() => Math.max(0, scrollY.get()));
+  const target = useTransform(() => {
+    const distance = Math.max(1, anchorTop.get() - NAV_TOP);
+    const start = distance * MORPH_DELAY;
+    return clamp(0, 1, (scrolled.get() - start) / (distance - start));
+  });
+  // The spring makes the bar trail the scroll a little on the way down, which
+  // reads as a glide. On the way up the exact value is lower, so the bar tracks
+  // the page and lands on its start as the page reaches the top, rather than
+  // lagging behind and dropping into place afterwards.
+  const smoothed = useSpring(target, { stiffness: 160, damping: 28, mass: 0.8 });
+  const progress = useTransform(() => {
+    const exact = target.get();
+    const soft = smoothed.get();
+    return easeInOut(reduceMotion ? exact : Math.min(exact, soft));
+  });
+
+  // Rides with the page, then eases into the docked position. It stays between
+  // the docked position and where it started.
+  const top = useTransform(() =>
+    clamp(NAV_TOP, Math.max(NAV_TOP, anchorTop.get()), mix(anchorTop.get() - scrolled.get(), NAV_TOP, progress.get())),
+  );
+  const width = useTransform(() => {
+    const available = viewportWidth.get() - GUTTER * 2;
+    return mix(Math.min(HERO_MAX_WIDTH, available), Math.min(NAV_MAX_WIDTH, available), progress.get());
+  });
+  const height = useTransform(progress, [0, 1], [HERO_HEIGHT, NAV_HEIGHT]);
+  const heroOpacity = useTransform(progress, [0, 0.4], [1, 0]);
+  const navOpacity = useTransform(progress, [0.35, 1], [0, 1]);
+
+  useMotionValueEvent(progress, 'change', value => setDocked(value > 0.5));
+
+  useEffect(() => {
+    const anchor = anchorRef.current;
+    if (!anchor) return;
+    const measure = () => {
+      anchorTop.set(anchor.getBoundingClientRect().top + window.scrollY);
+      // Excludes the scrollbar, matching the box a fixed element is laid out in.
+      viewportWidth.set(document.documentElement.clientWidth);
+      setMeasured(true);
+      setDocked(progress.get() > 0.5);
+    };
+    measure();
+    // The hero follows the dynamic viewport height, which changes as mobile
+    // browser chrome shows and hides.
+    const observer = new ResizeObserver(measure);
+    if (anchor.offsetParent) observer.observe(anchor.offsetParent);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [anchorRef, anchorTop, viewportWidth, progress]);
+
+  // The bar is fixed, so it can't follow the page's rubber-band bounce. Turn
+  // the bounce off here so the page can't pull away from it.
+  useEffect(() => {
+    const root = document.documentElement;
+    const previous = root.style.overscrollBehaviorY;
+    root.style.overscrollBehaviorY = 'none';
+    return () => {
+      root.style.overscrollBehaviorY = previous;
+    };
+  }, []);
+
+  // The hero input is inert while docked, so focus waits until it's back.
+  useEffect(() => {
+    if (docked || !focusOnUndock.current) return;
+    focusOnUndock.current = false;
+    inputRef.current?.focus({ preventScroll: true });
+  }, [docked]);
+
+  const returnToPrompt = () => {
+    focusOnUndock.current = true;
+    // Smooth unless reduced motion is on, via the scroll-behavior on <html>.
+    window.scrollTo({ top: 0 });
+  };
+
+  return (
+    <motion.div
+      className={`fixed inset-x-0 z-40 mx-auto overflow-hidden rounded-full border border-border bg-background/75 shadow-lg shadow-black/5 backdrop-blur-xl transition-[opacity,translate] has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-ring/50 motion-reduce:transition-none dark:bg-card/70 dark:shadow-black/40 ${
+        exiting
+          ? 'pointer-events-none opacity-0 duration-300'
+          : revealed
+            // Delayed to land as the background's intro finishes.
+            ? 'translate-y-0 opacity-100 delay-1300 duration-700 ease-out'
+            : 'pointer-events-none translate-y-3 opacity-0'
+      }`}
+      style={
+        measured
+          ? { top, width, height }
+          : { top: HERO_PROMPT_TOP, width: `min(${HERO_MAX_WIDTH}px, 100% - ${GUTTER * 2}px)`, height: HERO_HEIGHT }
+      }
+    >
+      <motion.form
+        style={{ opacity: heroOpacity }}
+        inert={docked || exiting || !revealed}
+        className="absolute inset-0 flex items-center gap-2 pr-2 pl-6"
+        onSubmit={event => {
+          event.preventDefault();
+          void form.handleSubmit();
+        }}
+      >
+        <form.Field name="prompt">
+          {field => (
+            <input
+              ref={inputRef}
+              id="home-prompt"
+              name={field.name}
+              value={field.state.value}
+              onChange={event => field.handleChange(event.target.value)}
+              onBlur={field.handleBlur}
+              placeholder="Ask anything…"
+              aria-label="Message"
+              autoComplete="off"
+              enterKeyHint="send"
+              className="h-full min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-muted-foreground/75 [@media(pointer:coarse)]:text-base"
+            />
+          )}
+        </form.Field>
+        <form.Subscribe selector={state => state.values.prompt.trim().length > 0}>
+          {hasText => (
+            <button
+              type="submit"
+              aria-label={hasText ? 'Continue in chat' : 'Start a chat'}
+              className={`grid size-10 shrink-0 place-items-center rounded-full outline-none transition-colors duration-200 motion-reduce:transition-none ${hasText ? 'bg-primary text-primary-foreground hover:bg-primary/85' : 'bg-foreground/5 text-muted-foreground hover:bg-foreground/10 hover:text-foreground'}`}
+            >
+              <HugeiconsIcon icon={ArrowUp02Icon} size={18} strokeWidth={2} />
+            </button>
+          )}
+        </form.Subscribe>
+      </motion.form>
+
+      <motion.nav
+        aria-label="Main"
+        style={{ opacity: navOpacity }}
+        inert={!docked || exiting || !revealed}
+        className="absolute inset-0 flex items-center gap-1.5 px-2"
+      >
+        <button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0 })}
+          aria-label="Tacendo, back to top"
+          className="shrink-0 rounded-full px-3 py-1 font-heading text-lg font-medium tracking-tight outline-none focus-visible:bg-foreground/10"
+        >
+          Tacendo
+        </button>
+        <form.Subscribe selector={state => state.values.prompt.trim()}>
+          {draft => (
+            <button
+              type="button"
+              onClick={returnToPrompt}
+              aria-label={draft ? `Edit message: ${draft}` : 'Ask anything'}
+              className="flex h-8 max-w-44 min-w-0 shrink items-center gap-1.5 rounded-full border border-border bg-foreground/5 pr-1 pl-3 outline-none transition-colors hover:bg-foreground/10 focus-visible:bg-foreground/10 motion-reduce:transition-none"
+            >
+              <span className={`truncate text-[12px] ${draft ? 'text-foreground' : 'text-muted-foreground'}`}>
+                {draft || 'Ask anything…'}
+              </span>
+              <span className="grid size-6 shrink-0 place-items-center rounded-full bg-foreground/5 text-muted-foreground" aria-hidden="true">
+                <HugeiconsIcon icon={ArrowUp02Icon} size={12} strokeWidth={2.25} />
+              </span>
+            </button>
+          )}
+        </form.Subscribe>
+        <div className="hidden flex-1 items-center justify-center md:flex">
+          {NAV_LINKS.map(link => (
+            <a
+              key={link.href}
+              href={link.href}
+              className="rounded-full px-3 py-1 text-sm font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:bg-foreground/10 focus-visible:text-foreground motion-reduce:transition-none"
+            >
+              {link.label}
+            </a>
+          ))}
+          <Link
+            to="/docs"
+            className="rounded-full px-3 py-1 text-sm font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:bg-foreground/10 focus-visible:text-foreground motion-reduce:transition-none"
+          >
+            Docs
+          </Link>
+        </div>
+        <div className="flex-1 md:hidden" />
+        <form.Subscribe selector={state => state.values.prompt.trim()}>
+          {draft => (
+            <Link
+              to="/chat"
+              search={draft ? { prompt: draft } : {}}
+              preload="intent"
+              className="inline-flex h-9 shrink-0 items-center rounded-full bg-primary px-4 text-[13px] font-semibold text-primary-foreground outline-none transition-colors hover:bg-primary/85 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none"
+            >
+              Start a chat
+            </Link>
+          )}
+        </form.Subscribe>
+      </motion.nav>
+    </motion.div>
+  );
+}

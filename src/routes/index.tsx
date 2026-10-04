@@ -1,10 +1,12 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { ArrowDown01Icon } from '@hugeicons/core-free-icons';
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router';
+import { motion, useScroll, useTransform } from 'motion/react';
 import DecryptedText from '../components/effects/decryptedText';
 import ShapeWaves from '../components/effects/shapeWaves';
 import MessagePath from '../components/home/messagePath';
+import PromptNav, { HERO_PROMPT_TOP } from '../components/home/promptNav';
 import StorageDemo from '../components/home/storageDemo';
 import { useTheme } from '../components/theme/themeProvider';
 import { canvasColors } from '../lib/theme';
@@ -25,19 +27,40 @@ export const Route = createFileRoute('/')({
 function Home() {
   const router = useRouter();
   const [exiting, setExiting] = useState(false);
+  // The prompt and hint wait for the background's intro, so they don't appear first.
+  const [backdropReady, setBackdropReady] = useState(false);
   const navigatingRef = useRef(false);
+  const promptRef = useRef('');
+  const promptAnchorRef = useRef<HTMLDivElement>(null);
+  const { scrollY } = useScroll();
+  const hintOpacity = useTransform(scrollY, [0, 120], [1, 0]);
   const { resolvedTheme } = useTheme();
   // The canvas can't read CSS variables, so it gets the theme's colors directly.
   const colors = canvasColors[resolvedTheme];
 
+  // Shows them anyway if the background is slow or never draws.
+  useEffect(() => {
+    const timeout = window.setTimeout(() => setBackdropReady(true), 3000);
+    return () => window.clearTimeout(timeout);
+  }, []);
+
   const openChat = () => {
     if (navigatingRef.current) return;
     navigatingRef.current = true;
-    void router.navigate({ to: '/chat' });
+    const prompt = promptRef.current;
+    void router.navigate({ to: '/chat', search: prompt ? { prompt } : {} });
+  };
+
+  const startChat = (prompt: string) => {
+    if (exiting) return;
+    promptRef.current = prompt;
+    setExiting(true);
+    void router.preloadRoute({ to: '/chat' }).catch(() => {});
   };
 
   return (
     <main aria-busy={exiting} className="bg-background text-foreground">
+      <PromptNav anchorRef={promptAnchorRef} revealed={backdropReady} exiting={exiting} onSubmit={startChat} />
       <section aria-label="Intro" className="relative isolate grid min-h-dvh place-items-center overflow-hidden">
         <h1 className="sr-only">Tacendo</h1>
         <ShapeWaves
@@ -68,38 +91,36 @@ function Home() {
           introDuration={1.6}
           exiting={exiting}
           onExitComplete={openChat}
+          onReady={() => setBackdropReady(true)}
+          onError={() => setBackdropReady(true)}
           paused={false}
         />
+        {/* Marks where the prompt bar starts; the bar itself is fixed so it can dock. */}
         <div
-          className={`absolute bottom-4 flex flex-col items-center gap-1 transition-[opacity,transform] duration-300 motion-reduce:transition-none ${exiting ? 'translate-y-2 opacity-0' : 'translate-y-0 opacity-100'}`}
-        >
-          <Link
-            to="/chat"
-            preload="intent"
-            aria-disabled={exiting}
-            onClick={event => {
-              // Keep native new-tab/window behavior for modified clicks.
-              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-              event.preventDefault();
-              if (exiting) return;
-              setExiting(true);
-              void router.preloadRoute({ to: '/chat' }).catch(() => {});
-            }}
-            className="rounded-full border border-input bg-foreground/10 px-6 py-3 text-sm font-medium backdrop-blur-md transition-colors duration-300 hover:bg-foreground/20 motion-reduce:transition-none"
-          >
-            Start a chat
-          </Link>
+          ref={promptAnchorRef}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0"
+          style={{ top: HERO_PROMPT_TOP }}
+        />
+        {/* Hidden on short screens, where it would sit under the prompt bar. */}
+        <motion.div style={{ opacity: hintOpacity }} className="absolute bottom-4 [@media(max-height:32rem)]:hidden">
           <a
             href="#how-it-works"
-            tabIndex={exiting ? -1 : undefined}
-            className="inline-flex min-h-10 items-center gap-1.5 px-3 text-[13px] text-muted-foreground transition-colors hover:text-foreground"
+            tabIndex={exiting || !backdropReady ? -1 : undefined}
+            className={`inline-flex min-h-10 items-center gap-1.5 px-3 text-[13px] text-muted-foreground transition-[color,opacity,translate] duration-300 hover:text-foreground motion-reduce:transition-none ${
+              exiting
+                ? 'translate-y-2 opacity-0'
+                : backdropReady
+                  ? 'translate-y-0 opacity-100 delay-1500 duration-700 ease-out'
+                  : 'pointer-events-none translate-y-2 opacity-0'
+            }`}
           >
             How it works
             <span className="inline-flex" aria-hidden="true">
               <HugeiconsIcon icon={ArrowDown01Icon} size={14} strokeWidth={2} />
             </span>
           </a>
-        </div>
+        </motion.div>
         {exiting && <span role="status" className="sr-only">Opening chat…</span>}
       </section>
 
@@ -128,7 +149,7 @@ function Home() {
           <StorageDemo />
         </section>
 
-        <section aria-labelledby="message-path-heading" className="space-y-6 pb-24">
+        <section id="message-path" aria-labelledby="message-path-heading" className="scroll-mt-20 space-y-6 pb-24">
           <div className="space-y-2">
             <h2 id="message-path-heading" className="font-heading text-2xl font-semibold tracking-tight sm:text-3xl">
               Where a message goes

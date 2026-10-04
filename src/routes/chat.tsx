@@ -3,6 +3,7 @@ import { useQuery } from 'convex/react';
 import { usePrivy } from '@privy-io/react-auth';
 import { useWallets } from '@privy-io/react-auth/solana';
 import { createFileRoute } from '@tanstack/react-router';
+import { z } from 'zod';
 import { api } from '../../convex/_generated/api';
 import AuthGate from '../components/auth/authGate';
 import CreditsDialog from '../components/billing/creditsDialog';
@@ -19,7 +20,14 @@ import {
   type WorkspaceHistory,
 } from '../hooks/useWorkspaceHistory';
 
+const chatSearchSchema = z.object({
+  // A prompt from the home page, sent once the workspace is ready. It stays in
+  // the URL through sign-in, which happens in a modal on this page.
+  prompt: z.string().optional().catch(undefined),
+});
+
 export const Route = createFileRoute('/chat')({
+  validateSearch: chatSearchSchema,
   ssr: 'data-only',
   loader: () => getWorkspaceInfo(),
   head: () => ({ meta: [{ title: 'Tacendo — Chat' }] }),
@@ -83,6 +91,12 @@ function SignedInWorkspaceView({
   history: WorkspaceHistory;
 }) {
   const { description, inferenceConnected } = Route.useLoaderData();
+  const { prompt } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  // Replaced rather than pushed, so going back or reloading doesn't send it again.
+  const clearPrompt = useCallback(() => {
+    void navigate({ search: {}, replace: true });
+  }, [navigate]);
   const { getAccessToken, logout } = usePrivy();
   const { wallets } = useWallets();
   const { userId, status, openSync, lock } = useSync();
@@ -134,6 +148,9 @@ function SignedInWorkspaceView({
         history={history}
         defaultModel={user?.defaultModel}
         outOfCredit={available !== undefined && available <= 0n}
+        creditLoading={credit === undefined}
+        initialPrompt={prompt}
+        onInitialPromptHandled={clearPrompt}
         onTopUp={openCredits}
       />
       <SettingsDialog

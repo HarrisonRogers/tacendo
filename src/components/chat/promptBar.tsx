@@ -76,6 +76,8 @@ export interface PromptBarSendDetail {
 
 export interface PromptBarProps {
   placeholder?: string;
+  /** Text the composer starts with, e.g. a prompt typed on the home page. */
+  defaultDraft?: string;
   sources?: PromptBarSource[];
   commands?: PromptBarCommand[];
   models?: PromptBarModel[];
@@ -253,6 +255,7 @@ const formatPrice = (price?: number | null) => price == null ? '—' : priceForm
 
 const PromptBar: React.FC<PromptBarProps> = ({
   placeholder = 'Ask anything',
+  defaultDraft = '',
   sources = DEFAULT_SOURCES,
   commands = DEFAULT_COMMANDS,
   models = DEFAULT_MODELS,
@@ -299,7 +302,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
   const latest = useRef<Latest>({});
   latest.current = { onSend, onStop, onAttachFiles, onDictate, onEffortChange };
 
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(defaultDraft);
   const [attachments, setAttachments] = useState<PromptBarAttachment[]>([]);
   // Files still being prepared; sending waits for them.
   const [attaching, setAttaching] = useState(0);

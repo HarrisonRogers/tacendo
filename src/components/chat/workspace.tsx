@@ -58,11 +58,19 @@ type WorkspaceProps = {
   // When set, sending is disabled until the user tops up. The server still
   // refuses replies the remaining credit can't cover.
   outOfCredit?: boolean
+  // True while the balance is still loading, so an unknown balance isn't
+  // mistaken for enough to send the initial prompt.
+  creditLoading?: boolean
+  // Sent as the first message once the workspace is ready. If it can't be
+  // sent, it's left in the composer instead.
+  initialPrompt?: string
+  // Called once the initial prompt has been sent or left in the composer.
+  onInitialPromptHandled?: () => void
   // Opens the credits dialog, when billing is available.
   onTopUp?: () => void
 }
 
-export default function Workspace({ description, inferenceConnected, getAccessToken, account, chatDisabledReason, history, defaultModel, outOfCredit, onTopUp }: WorkspaceProps) {
+export default function Workspace({ description, inferenceConnected, getAccessToken, account, chatDisabledReason, history, defaultModel, outOfCredit, creditLoading, initialPrompt, onInitialPromptHandled, onTopUp }: WorkspaceProps) {
   const pageRef = useRef<HTMLDivElement>(null)
   const exitAnimationsRef = useRef<Animation[]>([])
   const exitingRef = useRef(false)
@@ -123,6 +131,9 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
     },
   })
   const [composerKey, setComposerKey] = useState(0)
+  // Fixed at mount, so the composer keeps it if it can't be sent.
+  const [initialDraft] = useState(() => initialPrompt?.trim() ?? '')
+  const initialPromptHandledRef = useRef(false)
   const { resolvedTheme } = useTheme()
   const [models, setModels] = useState<Awaited<ReturnType<typeof getPhalaModels>>['models']>([])
   const composerModels = useMemo(() => models.map(model => ({
@@ -215,6 +226,18 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
     model: selectedModel,
     ...(supportsEffort ? { effort: selectedEffort.toLowerCase() } : {}),
   }
+
+  // Sends the initial prompt once the models and balance have loaded. If
+  // sending isn't possible, it stays in the composer for the user to send.
+  useEffect(() => {
+    if (!initialDraft || initialPromptHandledRef.current || modelsLoading || creditLoading) return
+    initialPromptHandledRef.current = true
+    onInitialPromptHandled?.()
+    if (!canSend || messages.length > 0) return
+    void sendMessage({ text: initialDraft }, { body: requestOptions })
+    // Remount the composer so it no longer shows the sent prompt.
+    setComposerKey(key => key + 1)
+  })
 
   // Prepares files for the composer. Images are only accepted while the
   // selected model can read them.
@@ -413,6 +436,7 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
           )}
           <PromptBar
             key={composerKey}
+            defaultDraft={composerKey === 0 ? initialDraft : undefined}
             width={704}
             background="var(--secondary)"
             color="var(--foreground)"

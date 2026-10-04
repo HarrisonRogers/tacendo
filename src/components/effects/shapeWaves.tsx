@@ -295,6 +295,8 @@ export interface ShapeWavesProps {
   introKey?: string | number;
   exiting?: boolean;
   onExitComplete?: () => void;
+  /** Called once the first frame is on screen, as the intro starts. */
+  onReady?: () => void;
   paused?: boolean;
   onError?: (error: Error) => void;
   className?: string;
@@ -356,6 +358,7 @@ export default function ShapeWaves({
   introKey = 0,
   exiting = false,
   onExitComplete,
+  onReady,
   paused = false,
   onError,
   className = ''
@@ -368,6 +371,7 @@ export default function ShapeWaves({
   const applyMaskRef = useRef<() => void>(() => {});
   const onErrorRef = useRef<ShapeWavesProps['onError']>(onError);
   const onExitCompleteRef = useRef(onExitComplete);
+  const onReadyRef = useRef(onReady);
   const exitCompleteRef = useRef(false);
 
   settingsRef.current = {
@@ -400,6 +404,11 @@ export default function ShapeWaves({
   };
   onErrorRef.current = onError;
   onExitCompleteRef.current = onExitComplete;
+  onReadyRef.current = onReady;
+
+  useEffect(() => {
+    if (ready) onReadyRef.current?.();
+  }, [ready]);
 
   const finishExit = useCallback(() => {
     if (exitCompleteRef.current) return;
