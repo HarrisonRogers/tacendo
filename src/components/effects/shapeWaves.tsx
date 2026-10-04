@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { effect, frame, init, sampler, storage, surface, target, uniforms } from 'vgpu';
 import type { Gpu, StorageBuffer, Texture } from 'vgpu';
 
@@ -120,6 +120,7 @@ struct Params {
   color: vec4f,
   hover: vec4f,
   background: vec4f,
+  cutout: vec4f,
 }
 @group(0) @binding(0) var<uniform> params: Params;
 @group(0) @binding(1) var maskTexture: texture_2d<f32>;
@@ -171,6 +172,15 @@ fn hash21(p: vec2f) -> f32 {
 
   if (params.motion.z > 0.5 && textureSampleLevel(maskTexture, maskSampler, cellUv, 0.0).r > 0.5) {
     return vec4f(background, select(0.0, 1.0, toSurface));
+  }
+
+  // A pill-shaped hole: center in xy, half size in zw.
+  if (params.cutout.z > 0.0) {
+    let radius = min(params.cutout.z, params.cutout.w);
+    let q = abs(center - params.cutout.xy) - params.cutout.zw + radius;
+    if (length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - radius < 0.0) {
+      return vec4f(background, select(0.0, 1.0, toSurface));
+    }
   }
 
   var level = 1.0;
@@ -290,6 +300,10 @@ export interface ShapeWavesProps {
   splashRadius?: number;
   splashStrength?: number;
   glow?: number;
+  /** An element to keep the shapes clear of, as a pill around its box. It's tracked as it moves. */
+  cutoutRef?: RefObject<HTMLElement | null>;
+  /** Space between the cutout element and the nearest shapes, in CSS pixels. */
+  cutoutPadding?: number;
   intro?: boolean;
   introDuration?: number;
   introKey?: string | number;
@@ -324,6 +338,8 @@ interface ShapeWavesSettings {
   splashRadius: number;
   splashStrength: number;
   glow: number;
+  cutoutRef: RefObject<HTMLElement | null> | undefined;
+  cutoutPadding: number;
   intro: boolean;
   introDuration: number;
   introKey: string | number;
@@ -353,6 +369,8 @@ export default function ShapeWaves({
   splashRadius = 40,
   splashStrength = 0.4,
   glow = 0.35,
+  cutoutRef,
+  cutoutPadding = 12,
   intro = true,
   introDuration = 1.6,
   introKey = 0,
@@ -396,6 +414,8 @@ export default function ShapeWaves({
     splashRadius,
     splashStrength,
     glow,
+    cutoutRef,
+    cutoutPadding: Math.max(0, cutoutPadding),
     intro,
     introDuration: Math.max(0.1, introDuration),
     introKey,
@@ -443,6 +463,7 @@ export default function ShapeWaves({
     splashRadius,
     splashStrength,
     glow,
+    cutoutPadding,
     intro,
     introDuration,
     exiting,
@@ -507,6 +528,11 @@ export default function ShapeWaves({
     const handleWake = () => wakeRenderer();
     const invalidateBounds = () => {
       bounds = null;
+    };
+    const handleScroll = () => {
+      invalidateBounds();
+      // The cutout element may move with the scroll while the shapes aren't animating.
+      if (settingsRef.current.cutoutRef) wakeRenderer();
     };
     const splash = (x: number, y: number, strength: number) => {
       const settings = settingsRef.current;
@@ -593,7 +619,8 @@ export default function ShapeWaves({
           motion: [0, 0, 0, 0.25],
           color: [0.573, 0.573, 0.573, 1],
           hover: [1, 1, 1, 0],
-          background: [0, 0, 0, 1]
+          background: [0, 0, 0, 1],
+          cutout: [0, 0, 0, 0]
         });
         const linearSampler = sampler(activeGpu, {
           minFilter: 'linear',
@@ -727,6 +754,21 @@ export default function ShapeWaves({
           return chargesActive;
         };
 
+        const measureCutout = (): [number, number, number, number] => {
+          const settings = settingsRef.current;
+          const element = settings.cutoutRef?.current;
+          if (!element) return [0, 0, 0, 0];
+          if (!bounds) bounds = root.getBoundingClientRect();
+          const box = element.getBoundingClientRect();
+          if (box.width === 0 || box.height === 0) return [0, 0, 0, 0];
+          return [
+            (box.left + box.width / 2 - bounds.left) * dpr,
+            (box.top + box.height / 2 - bounds.top) * dpr,
+            (box.width / 2 + settings.cutoutPadding) * dpr,
+            (box.height / 2 + settings.cutoutPadding) * dpr
+          ];
+        };
+
         const isAnimating = () => {
           const settings = settingsRef.current;
           return visible && !document.hidden && !settings.paused && settings.speed > 0 && !reduceMotion.matches;
@@ -779,6 +821,7 @@ export default function ShapeWaves({
             ]
           });
           params.set({ motion: [drift[0], drift[1], settings.text.trim() ? 1 : 0, settings.fade] });
+          params.set({ cutout: measureCutout() });
           try {
             frame(activeGpu, currentFrame => {
               if (!glowEnabled()) {
@@ -931,7 +974,7 @@ export default function ShapeWaves({
         document.addEventListener('visibilitychange', handleWake);
         reduceMotion.addEventListener('change', handleWake);
         window.addEventListener('pointermove', handlePointerMove, { passive: true });
-        window.addEventListener('scroll', invalidateBounds, { capture: true, passive: true });
+        window.addEventListener('scroll', handleScroll, { capture: true, passive: true });
 
         resize();
         applyMask();
@@ -949,7 +992,7 @@ export default function ShapeWaves({
       document.removeEventListener('visibilitychange', handleWake);
       reduceMotion.removeEventListener('change', handleWake);
       window.removeEventListener('pointermove', handlePointerMove);
-      window.removeEventListener('scroll', invalidateBounds, { capture: true } as EventListenerOptions);
+      window.removeEventListener('scroll', handleScroll, { capture: true } as EventListenerOptions);
       resizeObserver?.disconnect();
       visibilityObserver?.disconnect();
       unsubscribeGpuError?.();

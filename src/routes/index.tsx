@@ -32,6 +32,7 @@ function Home() {
   const navigatingRef = useRef(false);
   const promptRef = useRef('');
   const promptAnchorRef = useRef<HTMLDivElement>(null);
+  const promptBarRef = useRef<HTMLDivElement>(null);
   const { scrollY } = useScroll();
   const hintOpacity = useTransform(scrollY, [0, 120], [1, 0]);
   const { resolvedTheme } = useTheme();
@@ -60,7 +61,7 @@ function Home() {
 
   return (
     <main aria-busy={exiting} className="bg-background text-foreground">
-      <PromptNav anchorRef={promptAnchorRef} revealed={backdropReady} exiting={exiting} onSubmit={startChat} />
+      <PromptNav anchorRef={promptAnchorRef} barRef={promptBarRef} revealed={backdropReady} exiting={exiting} onSubmit={startChat} />
       <section aria-label="Intro" className="relative isolate grid min-h-dvh place-items-center overflow-hidden">
         <h1 className="sr-only">Tacendo</h1>
         <ShapeWaves
@@ -87,6 +88,10 @@ function Home() {
           splashStrength={0.4}
           // The glow only suits light shapes on a dark background.
           glow={resolvedTheme === 'dark' ? 0.35 : 0}
+          // Clears the shapes around the prompt bar so it sits in the backdrop
+          // rather than over it, following the bar as it docks.
+          cutoutRef={promptBarRef}
+          cutoutPadding={12}
           intro
           introDuration={1.6}
           exiting={exiting}
