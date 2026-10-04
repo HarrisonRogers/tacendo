@@ -1,16 +1,10 @@
-import { useRef } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { z } from 'zod'
 import BranchedMenu from '../components/docs/branchedMenu'
 import { docsGroups, docsSections } from '../components/docs/securityDocs'
 
-const docsSearchSchema = z.object({
-  section: z.string().optional().catch(undefined),
-})
-
 export const Route = createFileRoute('/docs')({
-  validateSearch: docsSearchSchema,
   head: () => ({
     meta: [
       { title: 'Security & privacy — Tacendo' },
@@ -26,18 +20,69 @@ const menuItems = docsGroups.map(group => ({
 }))
 const allGroupsOpen = docsGroups.map((_, index) => index)
 
+// A section counts as "in view" once its top edge passes this far down the viewport.
+const ACTIVE_OFFSET = 120
+
+function releaseScrollLock(lock: RefObject<number | undefined>, delay: number) {
+  window.clearTimeout(lock.current)
+  lock.current = window.setTimeout(() => {
+    lock.current = undefined
+  }, delay)
+}
+
 function Docs() {
-  const { section: sectionId } = Route.useSearch()
   const navigate = Route.useNavigate()
-  const articleRef = useRef<HTMLElement>(null)
-  const section = docsSections.find(candidate => candidate.id === sectionId) ?? docsSections[0]
+  const [activeId, setActiveId] = useState(docsSections[0].id)
+  // While a menu click is smooth-scrolling, hold the clicked section instead of
+  // lighting up every section the scroll passes on the way.
+  const scrollLock = useRef<number | undefined>(undefined)
+
+  useEffect(() => {
+    let frame = 0
+
+    const update = () => {
+      frame = 0
+      const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2
+      let current = docsSections[0].id
+      if (atBottom) {
+        current = docsSections[docsSections.length - 1].id
+      } else {
+        for (const section of docsSections) {
+          const element = document.getElementById(section.id)
+          if (element && element.getBoundingClientRect().top <= ACTIVE_OFFSET) current = section.id
+        }
+      }
+      setActiveId(current)
+    }
+
+    const onScroll = () => {
+      if (scrollLock.current !== undefined) {
+        // Release the lock once scrolling settles; the next scroll resumes tracking.
+        releaseScrollLock(scrollLock, 150)
+        return
+      }
+      if (!frame) frame = window.requestAnimationFrame(update)
+    }
+
+    update()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('resize', onScroll)
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('resize', onScroll)
+      window.cancelAnimationFrame(frame)
+      window.clearTimeout(scrollLock.current)
+    }
+  }, [])
 
   const selectSection = (id: string) => {
-    void navigate({ search: { section: id }, replace: true, resetScroll: false })
-    // On narrow screens the menu sits above the article, so bring the article into view.
-    if (window.matchMedia('(max-width: 767px)').matches) {
-      articleRef.current?.scrollIntoView({ block: 'start' })
-    }
+    const element = document.getElementById(id)
+    if (!element) return
+    // Longer first wait covers a click that doesn't need to scroll at all.
+    releaseScrollLock(scrollLock, 300)
+    setActiveId(id)
+    element.scrollIntoView({ block: 'start' })
+    void navigate({ hash: id, replace: true, resetScroll: false, hashScrollIntoView: false })
   }
 
   return (
@@ -60,7 +105,7 @@ function Docs() {
           <BranchedMenu
             items={menuItems}
             defaultOpen={allGroupsOpen}
-            defaultActive={section.id}
+            active={activeId}
             onSelect={selectSection}
             color="color-mix(in oklab, var(--foreground) 85%, transparent)"
             accentColor="var(--brand)"
@@ -69,15 +114,25 @@ function Docs() {
           />
         </aside>
 
-        <article ref={articleRef} aria-labelledby="docs-section-title" className="min-w-0 scroll-mt-6">
-          <div key={section.id} className="loading-enter space-y-5 text-[15px] leading-7">
-            <span className="inline-flex text-brand" aria-hidden="true">
-              <HugeiconsIcon icon={section.icon} size={22} strokeWidth={1.8} />
-            </span>
-            <h1 id="docs-section-title" className="font-heading text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-              {section.title}
-            </h1>
-            {section.body}
+        <article aria-labelledby="docs-title" className="min-w-0">
+          <h1 id="docs-title" className="sr-only">Security & privacy</h1>
+          <div className="divide-y divide-border/50">
+            {docsSections.map(section => (
+              <section
+                key={section.id}
+                id={section.id}
+                aria-labelledby={`${section.id}-title`}
+                className="scroll-mt-10 space-y-5 py-12 text-[15px] leading-7 first:pt-0 last:pb-0"
+              >
+                <span className="inline-flex text-brand" aria-hidden="true">
+                  <HugeiconsIcon icon={section.icon} size={22} strokeWidth={1.8} />
+                </span>
+                <h2 id={`${section.id}-title`} className="font-heading text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+                  {section.title}
+                </h2>
+                {section.body}
+              </section>
+            ))}
           </div>
         </article>
       </div>

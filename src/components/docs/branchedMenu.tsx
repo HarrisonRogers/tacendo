@@ -26,6 +26,8 @@ export interface BranchedMenuProps {
   items?: BranchedMenuItem[];
   defaultOpen?: number | number[];
   defaultActive?: string;
+  /** Controls the active item; when set, the menu follows it instead of its own selection. */
+  active?: string;
   onSelect?: (value: string, item: BranchedMenuChild | BranchedMenuItem) => void;
   onToggle?: (index: number, open: boolean) => void;
   color?: string;
@@ -74,6 +76,7 @@ const BranchedMenu: React.FC<BranchedMenuProps> = ({
   items = DEFAULT_ITEMS,
   defaultOpen = 0,
   defaultActive = '',
+  active: activeProp,
   onSelect,
   onToggle,
   color = '#f5f5f5',
@@ -91,11 +94,12 @@ const BranchedMenu: React.FC<BranchedMenuProps> = ({
   className = ''
 }) => {
   const [open, setOpen] = useState<Set<number>>(() => toSet(defaultOpen));
-  const [active, setActive] = useState(() => {
+  const [uncontrolledActive, setActive] = useState(() => {
     if (defaultActive) return defaultActive;
     const first = items.find((it, i) => it.children && toSet(defaultOpen).has(i));
     return first?.children?.[0]?.value ?? '';
   });
+  const active = activeProp ?? uncontrolledActive;
   const navRef = useRef<HTMLElement>(null);
   const heads = useRef<(HTMLButtonElement | null)[]>([]);
   const markerRef = useRef<HTMLSpanElement>(null);

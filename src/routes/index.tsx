@@ -168,7 +168,7 @@ function Home() {
           <MessagePath />
           <Link
             to="/docs"
-            search={{ section: 'limits' }}
+            hash="limits"
             className="inline-flex min-h-11 items-center text-sm font-medium text-link underline decoration-link-underline underline-offset-4"
           >
             What we don’t claim
