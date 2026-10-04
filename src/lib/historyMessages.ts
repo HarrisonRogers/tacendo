@@ -1,6 +1,10 @@
-import type { UIMessage } from 'ai'
-import { z } from 'zod'
-import { ATTACHMENT_MEDIA_TYPES, MAX_FILENAME_LENGTH, isAttachmentPart } from './attachments'
+import type { UIMessage } from 'ai';
+import { z } from 'zod';
+import {
+  ATTACHMENT_MEDIA_TYPES,
+  MAX_FILENAME_LENGTH,
+  isAttachmentPart,
+} from './attachments';
 
 // Shape of a message as saved, synced or on this device. Decrypted messages
 // are parsed with it before they're shown. Attached files are saved without
@@ -9,64 +13,104 @@ import { ATTACHMENT_MEDIA_TYPES, MAX_FILENAME_LENGTH, isAttachmentPart } from '.
 export const storedMessage = z.object({
   id: z.string(),
   role: z.enum(['user', 'assistant']),
-  parts: z.array(z.discriminatedUnion('type', [
-    z.object({ type: z.literal('text'), text: z.string() }),
-    z.object({
-      type: z.literal('file'),
-      mediaType: z.enum(ATTACHMENT_MEDIA_TYPES),
-      filename: z.string().max(MAX_FILENAME_LENGTH).optional(),
-    }),
-  ])).min(1).max(128),
-})
+  parts: z
+    .array(
+      z.discriminatedUnion('type', [
+        z.object({ type: z.literal('text'), text: z.string() }),
+        z.object({
+          type: z.literal('file'),
+          mediaType: z.enum(ATTACHMENT_MEDIA_TYPES),
+          filename: z.string().max(MAX_FILENAME_LENGTH).optional(),
+        }),
+      ]),
+    )
+    .min(1)
+    .max(128),
+});
 
-export type StoredMessage = z.infer<typeof storedMessage>
+export type StoredMessage = z.infer<typeof storedMessage>;
 
 export function textParts(message: UIMessage) {
-  return message.parts.flatMap(part => part.type === 'text' && part.text ? [{ type: 'text' as const, text: part.text }] : [])
+  return message.parts.flatMap((part) =>
+    part.type === 'text' && part.text
+      ? [{ type: 'text' as const, text: part.text }]
+      : [],
+  );
 }
 
 // Only users attach files.
 export function fileParts(message: UIMessage) {
-  return message.role === 'user' ? message.parts.filter(isAttachmentPart) : []
+  return message.role === 'user' ? message.parts.filter(isAttachmentPart) : [];
 }
 
 function storedParts(message: UIMessage): StoredMessage['parts'] {
-  return message.parts.flatMap(part => {
-    if (part.type === 'text') return part.text ? [{ type: 'text' as const, text: part.text }] : []
+  // Typed explicitly: TypeScript can't infer one element type from the text
+  // and file branches.
+  return message.parts.flatMap<StoredMessage['parts'][number]>((part) => {
+    if (part.type === 'text')
+      return part.text ? [{ type: 'text' as const, text: part.text }] : [];
     if (message.role === 'user' && isAttachmentPart(part)) {
-      return [{ type: 'file' as const, mediaType: part.mediaType, ...(part.filename ? { filename: part.filename } : {}) }]
+      return [
+        {
+          type: 'file' as const,
+          mediaType: part.mediaType,
+          ...(part.filename ? { filename: part.filename } : {}),
+        },
+      ];
     }
-    return []
-  })
+    return [];
+  });
 }
 
 export function storedFileCount(message: StoredMessage) {
-  return message.parts.filter(part => part.type === 'file').length
+  return message.parts.filter((part) => part.type === 'file').length;
 }
 
 // Puts a saved message's file contents (data URLs, in order) back in place.
-export function restoreMessage(message: StoredMessage, fileUrls: string[]): UIMessage {
-  if (fileUrls.length !== storedFileCount(message)) throw new Error('Invalid message.')
-  let index = 0
+export function restoreMessage(
+  message: StoredMessage,
+  fileUrls: string[],
+): UIMessage {
+  if (fileUrls.length !== storedFileCount(message))
+    throw new Error('Invalid message.');
+  let index = 0;
   return {
     id: message.id,
     role: message.role,
-    parts: message.parts.map(part => part.type === 'file' ? { ...part, url: fileUrls[index++] } : part),
-  }
+    parts: message.parts.map((part) =>
+      part.type === 'file' ? { ...part, url: fileUrls[index++] } : part,
+    ),
+  };
 }
 
 // Messages without text or files (a reply that failed before any output)
 // aren't saved, so positions match what the model sees.
 export function savableMessages(messages: UIMessage[]) {
-  return messages.filter(message => storedParts(message).length > 0 && (message.role === 'user' || message.role === 'assistant'))
+  return messages.filter(
+    (message) =>
+      storedParts(message).length > 0 &&
+      (message.role === 'user' || message.role === 'assistant'),
+  );
 }
 
 export function serializeMessage(message: UIMessage) {
-  return JSON.stringify({ id: message.id, role: message.role, parts: storedParts(message) })
+  return JSON.stringify({
+    id: message.id,
+    role: message.role,
+    parts: storedParts(message),
+  });
 }
 
 export function titleFrom(message: UIMessage) {
-  const text = textParts(message).map(part => part.text).join(' ').replace(/\s+/g, ' ').trim()
-    || fileParts(message).map(part => part.filename).filter(Boolean).join(', ')
-  return text.length > 80 ? `${text.slice(0, 79)}…` : text || 'New chat'
+  const text =
+    textParts(message)
+      .map((part) => part.text)
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim() ||
+    fileParts(message)
+      .map((part) => part.filename)
+      .filter(Boolean)
+      .join(', ');
+  return text.length > 80 ? `${text.slice(0, 79)}…` : text || 'New chat';
 }

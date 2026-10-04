@@ -7,8 +7,8 @@ import { requireActiveUser } from "../../lib/access";
 const DELETE_BATCH = 16;
 
 // Deletes one of the caller's chats. The chat disappears from the list right
-// away; its attachments and messages are deleted in batches afterwards. Deleting a chat that
-// doesn't exist (or was already deleted) does nothing.
+// away; its attachments and messages are deleted in batches afterwards.
+// Deleting a chat that doesn't exist (or was already deleted) does nothing.
 export const deleteChat = mutation({
   args: { chatId: v.string() },
   returns: v.null(),

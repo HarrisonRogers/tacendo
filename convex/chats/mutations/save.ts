@@ -11,13 +11,11 @@ const MAX_MESSAGE_BYTES = 512 * 1024;
 const MAX_TITLE_BYTES = 1024;
 const CHAT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MESSAGE_ID = /^[A-Za-z0-9_-]{1,64}$/;
-// An encrypted image: MAX_IMAGE_BYTES in src/lib/attachments.ts, plus the
-// 16-byte GCM tag. Text files are smaller.
-const MAX_ATTACHMENT_BYTES = 1_000_000 + 16;
 // Error code for a save from an out-of-date copy; useEncryptedHistory checks it.
 const STALE_HISTORY = "staleHistory";
-// Error code for a message whose attachments are no longer saved (another
-// device removed it); useEncryptedHistory uploads them again.
+// Error code for a message whose files must be uploaded again: one already
+// saved was removed (by another device), or a new upload expired or isn't the
+// caller's. useEncryptedHistory uploads them again.
 const MISSING_ATTACHMENTS = "missingAttachments";
 
 // Saves one encrypted message at position `seq`, creating the chat on its
@@ -27,10 +25,11 @@ const MISSING_ATTACHMENTS = "missingAttachments";
 // saved at `seq - 1`, so a client whose copy is out of date (another device
 // changed the chat) can't leave gaps; it saves its whole copy again instead.
 //
-// `attachments` lists the message's files in order. Each is either a new
-// upload (from generateUploadUrl, with its IV) or null for one already saved
-// with this message. Retrying with the same uploads is idempotent; a second
-// upload of a file that's already saved is deleted.
+// `attachments` lists the message's files in order. Each is either one of
+// the caller's uploads (from the upload endpoint in convex/http.ts, with its
+// IV) or null for one already saved with this message. Retrying with the same
+// uploads is idempotent; a second upload of a file that's already saved is
+// deleted, and saved files past the end of the list are removed.
 export const saveMessage = mutation({
   args: {
     chatId: v.string(),
@@ -104,10 +103,13 @@ export const saveMessage = mutation({
     }
 
     // Check every attachment first; a failure rolls back the whole save.
+    // Collects the caller's uploads to save, or to discard where the file is
+    // already saved.
     const slots: {
       index: number;
-      upload: (typeof attachments)[number];
+      iv: ArrayBuffer;
       saved: Doc<"chatAttachments"> | null;
+      pending: Doc<"chatUploads">;
     }[] = [];
     for (const [index, upload] of attachments.entries()) {
       const saved = await ctx.db
@@ -118,19 +120,24 @@ export const saveMessage = mutation({
         .unique();
       if (upload === null) {
         if (!saved) throw new ConvexError({ code: MISSING_ATTACHMENTS });
-      } else if (!saved) {
-        const file = await ctx.db.system.get("_storage", upload.storageId);
-        if (!file || file.size < 16 || file.size > MAX_ATTACHMENT_BYTES || upload.iv.byteLength !== 12) {
-          throw new ConvexError("Invalid encrypted data.");
-        }
-        // An upload can only be claimed once, by one attachment.
-        const claimed = await ctx.db
-          .query("chatAttachments")
-          .withIndex("by_storageId", (q) => q.eq("storageId", upload.storageId))
-          .unique();
-        if (claimed) throw new ConvexError("Invalid encrypted data.");
+        continue;
       }
-      slots.push({ index, upload, saved });
+      // Already saved with this upload: a retry.
+      if (saved?.storageId === upload.storageId) continue;
+      // An upload stays pending until it's saved, so it can be saved once.
+      const pending = await ctx.db
+        .query("chatUploads")
+        .withIndex("by_storageId", (q) => q.eq("storageId", upload.storageId))
+        .unique();
+      const owned = pending?.ownerId === user._id ? pending : null;
+      if (!saved) {
+        if (!owned) throw new ConvexError({ code: MISSING_ATTACHMENTS });
+        // The upload endpoint has already checked the file's size.
+        if (upload.iv.byteLength !== 12) throw new ConvexError("Invalid encrypted data.");
+      }
+      // Otherwise a second upload of a file already saved, discarded below
+      // if it's the caller's.
+      if (owned) slots.push({ index, iv: upload.iv, saved, pending: owned });
     }
 
     const replaced = await ctx.db
@@ -144,30 +151,21 @@ export const saveMessage = mutation({
       }
     }
 
-    for (const { index, upload, saved } of slots) {
-      if (upload === null) continue;
+    for (const { index, iv, saved, pending } of slots) {
       if (saved) {
-        // Already saved: a retry, or a second upload of the same file.
-        if (
-          saved.storageId !== upload.storageId &&
-          (await ctx.db.system.get("_storage", upload.storageId)) &&
-          !(await ctx.db
-            .query("chatAttachments")
-            .withIndex("by_storageId", (q) => q.eq("storageId", upload.storageId))
-            .unique())
-        ) {
-          await ctx.storage.delete(upload.storageId);
-        }
+        await ctx.storage.delete(pending.storageId);
       } else {
         await ctx.db.insert("chatAttachments", {
           chatId,
           clientMessageId: args.messageId,
           index,
-          storageId: upload.storageId,
-          iv: upload.iv,
+          storageId: pending.storageId,
+          iv,
         });
       }
+      await ctx.db.delete("chatUploads", pending._id);
     }
+    await deleteMessageAttachments(ctx, chatId, args.messageId, attachments.length);
 
     const existing = await ctx.db
       .query("chatMessages")

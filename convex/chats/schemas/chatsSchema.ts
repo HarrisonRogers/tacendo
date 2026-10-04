@@ -39,5 +39,15 @@ export function chatsSchema() {
     })
       .index("by_chatId_and_clientMessageId_and_index", ["chatId", "clientMessageId", "index"])
       .index("by_storageId", ["storageId"]),
+
+    // An uploaded file not yet saved with a message. Only its owner can save
+    // it; one left unsaved expires (see expireUploads in
+    // ../mutations/upload.ts).
+    chatUploads: defineTable({
+      ownerId: v.id("users"),
+      storageId: v.id("_storage"),
+    })
+      .index("by_ownerId", ["ownerId"])
+      .index("by_storageId", ["storageId"]),
   };
 }

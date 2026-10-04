@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useConvex, useMutation, usePaginatedQuery } from 'convex/react'
+import { usePrivy } from '@privy-io/react-auth'
 import type { FunctionReturnType } from 'convex/server'
 import { ConvexError } from 'convex/values'
 import type { UIMessage } from 'ai'
@@ -48,12 +49,23 @@ function isStaleHistory(error: unknown) {
   return error instanceof ConvexError && (error.data as { code?: unknown } | null)?.code === 'staleHistory'
 }
 
-// A message's attachments were removed by another device and must be uploaded again.
+// A message's files must be uploaded again: another device removed them, or
+// an upload expired before it was saved.
 function isMissingAttachments(error: unknown) {
   return error instanceof ConvexError && (error.data as { code?: unknown } | null)?.code === 'missingAttachments'
 }
 
 type Upload = { storageId: Id<'_storage'>, iv: ArrayBuffer }
+
+// The upload endpoint in convex/http.ts. HTTP actions are served from the
+// deployment's .convex.site domain; set VITE_CONVEX_SITE_URL where that can't
+// be derived from VITE_CONVEX_URL (e.g. a local or self-hosted backend).
+function uploadEndpoint() {
+  const site = (import.meta.env.VITE_CONVEX_SITE_URL as string | undefined)?.trim()
+    || (import.meta.env.VITE_CONVEX_URL as string | undefined)?.trim().replace(/\.convex\.cloud\/?$/, '.convex.site')
+  if (!site) throw new Error('Upload failed.')
+  return new URL('/chats/attachments', site).toString()
+}
 
 // Synced, encrypted chat history for the unlocked vault. Keys and plaintext live only
 // in this hook's memory and are dropped when it unmounts on lock or sign-out.
@@ -61,7 +73,7 @@ export function useEncryptedHistory(): ChatHistory {
   const { userId, masterKey, trackSaves } = useVault()
   const convex = useConvex()
   const saveMessage = useMutation(api.chats.mutations.save.saveMessage)
-  const generateUploadUrl = useMutation(api.chats.mutations.upload.generateUploadUrl)
+  const { getAccessToken } = usePrivy()
   const deleteChat = useMutation(api.chats.mutations.remove.deleteChat)
   const { results, status, loadMore } = usePaginatedQuery(api.chats.queries.list.chats, {}, { initialNumItems: 10 })
   const [titles, setTitles] = useState(new Map<string, string | null>())
@@ -201,16 +213,18 @@ export function useEncryptedHistory(): ChatHistory {
   // Encrypts and uploads one file. Only ciphertext leaves the browser.
   const upload = useCallback(async (key: CryptoKey, chatId: string, messageId: string, index: number, file: AttachmentFilePart): Promise<Upload> => {
     const { iv, ct } = await encryptBytes(key, dataUrlBytes(file.url), contexts.attachment(userId, chatId, messageId, index))
+    const token = await getAccessToken()
     assertAlive()
-    const response = await fetch(await generateUploadUrl(), {
+    if (!token) throw new Error('Upload failed.')
+    const response = await fetch(uploadEndpoint(), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/octet-stream' },
+      headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/octet-stream' },
       body: ct,
     })
     if (!response.ok) throw new Error('Upload failed.')
     const { storageId } = await response.json() as { storageId: Id<'_storage'> }
     return { storageId, iv }
-  }, [generateUploadUrl, userId, assertAlive])
+  }, [getAccessToken, userId, assertAlive])
 
   const saveOne = useCallback(async (chatId: string, message: UIMessage, seq: number, prevMessageId?: string) => {
     const key = await chatKey(chatId)
@@ -239,6 +253,7 @@ export function useEncryptedHistory(): ChatHistory {
     } catch (error) {
       if (!isMissingAttachments(error)) throw error
       savedFilesRef.current.delete(filesKey)
+      uploadsRef.current.delete(filesKey)
       await save()
     }
     newChatsRef.current.delete(chatId)

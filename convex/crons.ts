@@ -19,6 +19,14 @@ crons.interval(
   {},
 );
 
+// Deletes attachment uploads never saved with a message.
+crons.interval(
+  "expire unsaved chat uploads",
+  { minutes: 15 },
+  internal.chats.mutations.upload.expireUploads,
+  {},
+);
+
 // Not scheduled yet. Uncomment to prune processed Privy webhook event IDs
 // older than 7 days. Until then the table grows by one small row per event.
 // crons.interval(

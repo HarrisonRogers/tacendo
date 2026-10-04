@@ -5,6 +5,11 @@ import { requireActiveUser } from "../../lib/access";
 import { encryptedBlob } from "../../vaults/schemas/vaultsSchema";
 import { MAX_ATTACHMENTS_PER_MESSAGE } from "../lib/attachments";
 
+// Messages can be up to 512 KiB each, so a page stops early rather than read
+// past the query limits; the client follows the cursor for the rest.
+const MAX_MESSAGE_PAGE_ITEMS = 100;
+const MAX_MESSAGE_PAGE_BYTES = 4 * 1024 * 1024;
+
 // The caller's chats, most recently updated first.
 export const chats = query({
   args: { paginationOpts: paginationOptsValidator },
@@ -57,7 +62,11 @@ export const messages = query({
     const result = await ctx.db
       .query("chatMessages")
       .withIndex("by_chatId_and_seq", (q) => q.eq("chatId", chat._id))
-      .paginate(args.paginationOpts);
+      .paginate({
+        ...args.paginationOpts,
+        numItems: Math.min(args.paginationOpts.numItems, MAX_MESSAGE_PAGE_ITEMS),
+        maximumBytesRead: MAX_MESSAGE_PAGE_BYTES,
+      });
     const page = [];
     for (const message of result.page) {
       const attachments = await ctx.db
