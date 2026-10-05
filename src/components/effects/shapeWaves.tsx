@@ -1107,7 +1107,7 @@ export default function ShapeWaves({
       document.removeEventListener('visibilitychange', handleWake);
       reduceMotion.removeEventListener('change', handleWake);
       window.removeEventListener('pointermove', handlePointerMove);
-      window.removeEventListener('scroll', handleScroll, { capture: true } as EventListenerOptions);
+      window.removeEventListener('scroll', handleScroll, { capture: true });
       resizeObserver?.disconnect();
       visibilityObserver?.disconnect();
       unsubscribeGpuError?.();

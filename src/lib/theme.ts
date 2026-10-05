@@ -20,7 +20,7 @@ const listeners = new Set<() => void>()
 // Used when storage is blocked, so a choice still applies until the page reloads.
 let unsavedTheme: Theme = 'system'
 
-function isTheme(value: unknown): value is Theme {
+export function isTheme(value: unknown): value is Theme {
   return value === 'light' || value === 'dark' || value === 'system'
 }
 
