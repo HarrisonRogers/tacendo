@@ -9,7 +9,7 @@ import type { FileUIPart } from 'ai'
 // copy of the size limit; see convex/chats/mutations/save.ts.
 
 export const IMAGE_MEDIA_TYPE = 'image/jpeg'
-export const TEXT_MEDIA_TYPE = 'text/plain'
+const TEXT_MEDIA_TYPE = 'text/plain'
 export const ATTACHMENT_MEDIA_TYPES = [IMAGE_MEDIA_TYPE, TEXT_MEDIA_TYPE] as const
 export type AttachmentMediaType = (typeof ATTACHMENT_MEDIA_TYPES)[number]
 

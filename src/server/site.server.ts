@@ -1,13 +1,5 @@
 import '@tanstack/react-start/server-only'
 
-export function readSiteInfo() {
-  return {
-    name: 'Tacendo',
-    stage: 'Foundation',
-    features: ['File-based routes', 'Typed server functions', 'Streaming SSR'],
-  }
-}
-
 export function readWorkspaceInfo() {
   return {
     description: 'A little space for your next big idea.',

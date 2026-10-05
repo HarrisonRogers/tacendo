@@ -1,10 +1,9 @@
 import type { FunctionReturnType } from 'convex/server'
 import type { api } from '../../convex/_generated/api'
 
-export type BillingConfig = FunctionReturnType<typeof api.billing.queries.config.get>
+type BillingConfig = FunctionReturnType<typeof api.billing.queries.config.get>
 export type BillingNetworkConfig = BillingConfig['networks'][number]
 export type BillingNetwork = BillingNetworkConfig['network']
-export type BillingAsset = BillingNetworkConfig['tokens'][number]['asset']
 
 const NANOS_PER_CENT = 10_000_000n
 

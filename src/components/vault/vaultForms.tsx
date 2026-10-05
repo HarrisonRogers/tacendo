@@ -331,7 +331,7 @@ export function VaultDialogScreens({ children }: { children: ReactNode }) {
   return <InDialogContext.Provider value>{children}</InDialogContext.Provider>
 }
 
-export function VaultScreen({ title, description, onSubmit, children }: {
+function VaultScreen({ title, description, onSubmit, children }: {
   title: string
   description: string
   onSubmit?: () => Promise<void>

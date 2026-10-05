@@ -6,7 +6,7 @@ import { SetupVault, UnlockVault, VaultDialogScreens } from './vaultForms'
 import { Dialog, DialogContent } from '../ui/dialog'
 import { useSyncPrompt } from '../../hooks/useSyncPrompt'
 
-export type SyncStatus = 'off' | 'locked' | 'unlocked'
+type SyncStatus = 'off' | 'locked' | 'unlocked'
 
 type SyncControls = {
   userId: Id<'users'>

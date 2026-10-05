@@ -30,7 +30,7 @@ export const storedMessage = z.object({
 
 export type StoredMessage = z.infer<typeof storedMessage>;
 
-export function textParts(message: UIMessage) {
+function textParts(message: UIMessage) {
   return message.parts.flatMap((part) =>
     part.type === 'text' && part.text
       ? [{ type: 'text' as const, text: part.text }]

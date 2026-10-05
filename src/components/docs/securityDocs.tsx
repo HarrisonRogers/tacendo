@@ -13,7 +13,7 @@ import {
   Wallet01Icon,
 } from '@hugeicons/core-free-icons'
 
-export type DocsSection = {
+type DocsSection = {
   id: string
   label: string
   title: string
