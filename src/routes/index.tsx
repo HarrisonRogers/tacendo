@@ -6,7 +6,7 @@ import { motion, useMotionValue, useMotionValueEvent, useScroll, useTransform } 
 import DecryptedText from '../components/effects/decryptedText';
 import ShapeWaves from '../components/effects/shapeWaves';
 import MessagePath from '../components/home/messagePath';
-import PromptNav, { HERO_PROMPT_TOP, NAV_BOTTOM } from '../components/home/promptNav';
+import PromptNav, { HERO_GAP, HERO_HEIGHT, HERO_WORDMARK_HEIGHT, NAV_BOTTOM } from '../components/home/promptNav';
 import StorageDemo from '../components/home/storageDemo';
 import { useTheme } from '../components/theme/themeProvider';
 import { canvasColors } from '../lib/theme';
@@ -42,6 +42,7 @@ function Home() {
   const promptRef = useRef('');
   const promptAnchorRef = useRef<HTMLDivElement>(null);
   const promptBarRef = useRef<HTMLDivElement>(null);
+  const wordmarkRef = useRef<HTMLDivElement>(null);
   const heroRef = useRef<HTMLElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const { scrollY } = useScroll();
@@ -120,7 +121,7 @@ function Home() {
           // backdrop follows the CSS token to avoid a flash in light mode.
           className="bg-background!"
           text="Tacendo"
-          textSize={0.6}
+          textRef={wordmarkRef}
           textHidden={wordmarkHidden}
           shapes="mixed"
           cellSize={10}
@@ -143,7 +144,7 @@ function Home() {
           // Clears the shapes around the prompt bar so it sits in the backdrop
           // rather than over it, following the bar as it docks.
           cutoutRef={promptBarRef}
-          cutoutPadding={12}
+          cutoutPadding={4}
           intro
           introDuration={1.6}
           exiting={exiting}
@@ -156,13 +157,13 @@ function Home() {
       </div>
       <section ref={heroRef} aria-label="Intro" className="relative grid min-h-dvh place-items-center">
         <h1 className="sr-only">Tacendo</h1>
-        {/* Marks where the prompt bar starts; the bar itself is fixed so it can dock. */}
-        <div
-          ref={promptAnchorRef}
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0"
-          style={{ top: HERO_PROMPT_TOP }}
-        />
+        {/* The wordmark and prompt are centered as one group. Both slots are empty:
+            the backdrop draws the wordmark into its box, and the prompt bar is fixed
+            so it can dock, starting where its slot sits. */}
+        <div aria-hidden="true" className="pointer-events-none flex w-full flex-col items-center" style={{ gap: HERO_GAP }}>
+          <div ref={wordmarkRef} className="w-[90vw]" style={{ height: HERO_WORDMARK_HEIGHT }} />
+          <div ref={promptAnchorRef} className="w-full" style={{ height: HERO_HEIGHT }} />
+        </div>
         {/* Hidden on short screens, where it would sit under the prompt bar. */}
         <motion.div style={{ opacity: hintOpacity }} className="absolute bottom-4 [@media(max-height:32rem)]:hidden">
           <a

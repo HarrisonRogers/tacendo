@@ -148,6 +148,13 @@ fn shapeDistance(p: vec2f, shape: i32, c: f32) -> f32 {
   return sdIsoscelesTriangle(vec2f(p.x, p.y + c), vec2f(c, 2.0 * c));
 }
 
+// Signed distance to the pill-shaped hole: center in xy, half size in zw.
+fn cutoutDistance(point: vec2f) -> f32 {
+  let radius = min(params.cutout.z, params.cutout.w);
+  let q = abs(point - params.cutout.xy) - params.cutout.zw + radius;
+  return length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - radius;
+}
+
 fn hash21(p: vec2f) -> f32 {
   return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453);
 }
@@ -178,13 +185,14 @@ fn hash21(p: vec2f) -> f32 {
     return vec4f(background, select(0.0, 1.0, toSurface));
   }
 
-  // A pill-shaped hole: center in xy, half size in zw.
+  // Shapes centered in the hole go entirely, and the ones left along its edge
+  // are trimmed to it, so the hole is a smooth pill rather than following the grid.
+  var outside = 1.0;
   if (params.cutout.z > 0.0) {
-    let radius = min(params.cutout.z, params.cutout.w);
-    let q = abs(center - params.cutout.xy) - params.cutout.zw + radius;
-    if (length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - radius < 0.0) {
+    if (cutoutDistance(center) < 0.0) {
       return vec4f(background, select(0.0, 1.0, toSurface));
     }
+    outside = smoothstep(-0.5, 0.5, cutoutDistance(pixel));
   }
 
   var level = 1.0;
@@ -226,7 +234,7 @@ fn hash21(p: vec2f) -> f32 {
     front = 1.0 - smoothstep(0.0, 1.0, abs(introProgress - spread) / band);
   }
   let aa = 2.0 / cellPx;
-  let coverage = smoothstep(aa, -aa, shapeDistance(local, shape, size));
+  let coverage = smoothstep(aa, -aa, shapeDistance(local, shape, size)) * outside;
 
   let tint = mix(params.color.rgb, params.hover.rgb, max(smoothstep(0.15, 0.85, charge), front * 0.35));
 
@@ -287,6 +295,12 @@ export interface ShapeWavesProps {
   fontFamily?: string;
   fontWeight?: string | number;
   textSize?: number;
+  /**
+   * An element whose box the text fills, instead of being centered on the whole surface
+   * at `textSize`. Lets the page lay the text out alongside its own elements. It's measured
+   * with the page at the top, as the surface is meant to stay pinned behind the page.
+   */
+  textRef?: RefObject<HTMLElement | null>;
   /** Dissolves the text into the shapes, and brings it back when unset. */
   textHidden?: boolean;
   shapes?: ShapeWavesShapes;
@@ -330,6 +344,7 @@ interface ShapeWavesSettings {
   fontFamily: string;
   fontWeight: string | number;
   textSize: number;
+  textRef: RefObject<HTMLElement | null> | undefined;
   textHidden: boolean;
   shapes: ShapeWavesShapes;
   cellSize: number;
@@ -362,6 +377,7 @@ export default function ShapeWaves({
   fontFamily = 'Geist, "Geist Sans", system-ui, sans-serif',
   fontWeight = 500,
   textSize = 0.6,
+  textRef,
   textHidden = false,
   shapes = 'mixed',
   cellSize = 10,
@@ -408,6 +424,7 @@ export default function ShapeWaves({
     fontFamily,
     fontWeight,
     textSize,
+    textRef,
     textHidden,
     shapes,
     cellSize: Math.max(2, cellSize),
@@ -901,7 +918,39 @@ export default function ShapeWaves({
           maskContext.fillStyle = '#000';
           maskContext.fillRect(0, 0, maskWidth, maskHeight);
 
-          if (hasText) {
+          // The text element's box in mask pixels, as it sits with the page at the top.
+          const element = settings.textRef?.current;
+          const surface = element ? root.getBoundingClientRect() : null;
+          const box = element?.getBoundingClientRect();
+          const textBox =
+            surface && box && box.width > 0 && box.height > 0 && surface.width > 0 && surface.height > 0
+              ? {
+                  x: ((box.left - surface.left) * maskWidth) / surface.width,
+                  y: ((box.top + window.scrollY - surface.top) * maskHeight) / surface.height,
+                  width: (box.width * maskWidth) / surface.width,
+                  height: (box.height * maskHeight) / surface.height
+                }
+              : null;
+
+          if (hasText && textBox) {
+            // Fits the glyphs themselves to the box, rather than the font's line
+            // height, so the text lines up with the elements laid out around it.
+            maskContext.font = `${settings.fontWeight} 100px ${settings.fontFamily}`;
+            const sample = maskContext.measureText(content);
+            const inkWidth = sample.actualBoundingBoxLeft + sample.actualBoundingBoxRight;
+            const inkHeight = sample.actualBoundingBoxAscent + sample.actualBoundingBoxDescent;
+            const fontPx = Math.max(1, 100 * Math.min(textBox.width / Math.max(1, inkWidth), textBox.height / Math.max(1, inkHeight)));
+            maskContext.font = `${settings.fontWeight} ${fontPx}px ${settings.fontFamily}`;
+            const ink = maskContext.measureText(content);
+            maskContext.textAlign = 'left';
+            maskContext.textBaseline = 'alphabetic';
+            maskContext.fillStyle = '#fff';
+            maskContext.fillText(
+              content,
+              textBox.x + (textBox.width - ink.actualBoundingBoxRight + ink.actualBoundingBoxLeft) / 2,
+              textBox.y + (textBox.height + ink.actualBoundingBoxAscent - ink.actualBoundingBoxDescent) / 2
+            );
+          } else if (hasText) {
             let fontPx = Math.max(1, settings.textSize * maskHeight);
             maskContext.font = `${settings.fontWeight} ${fontPx}px ${settings.fontFamily}`;
             const measured = maskContext.measureText(content).width;
@@ -995,6 +1044,9 @@ export default function ShapeWaves({
 
         resizeObserver = new ResizeObserver(resize);
         resizeObserver.observe(root);
+        // Refits the text when its box changes size without the surface changing.
+        const textElement = settingsRef.current.textRef?.current;
+        if (textElement) resizeObserver.observe(textElement);
         visibilityObserver = new IntersectionObserver(
           entries => {
             visible = entries.some(entry => entry.isIntersecting);

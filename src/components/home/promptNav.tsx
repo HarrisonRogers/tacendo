@@ -17,12 +17,15 @@ import {
 } from 'motion/react';
 import { z } from 'zod';
 
-// Where the prompt sits in the hero, just below the wordmark. The anchor element
-// uses it to measure the start position, and the bar uses it until that's measured.
-export const HERO_PROMPT_TOP = 'calc(50dvh + min(22dvh, 9vw) + 2.5rem)';
+// The hero stacks the wordmark over the prompt and centers the two together.
+// The wordmark's height is the height of its glyphs, sized so it fits the width.
+export const HERO_WORDMARK_HEIGHT = 'min(36dvh, 16vw)';
+export const HERO_GAP = '4rem';
+export const HERO_HEIGHT = 56;
+// Where the prompt starts in that stack, for the bar to use until the anchor is measured.
+const HERO_PROMPT_TOP = `calc(50dvh + (${HERO_WORDMARK_HEIGHT} + ${HERO_GAP} - ${HERO_HEIGHT}px) / 2)`;
 
-const HERO_HEIGHT = 56;
-const HERO_MAX_WIDTH = 640;
+const HERO_MAX_WIDTH = 720;
 const NAV_TOP = 24;
 const NAV_HEIGHT = 48;
 const NAV_MAX_WIDTH = 900;
@@ -118,8 +121,8 @@ export default function PromptNav({ anchorRef, barRef, revealed, exiting, onSubm
     };
     measure();
     // The hero follows the dynamic viewport height, which changes as mobile
-    // browser chrome shows and hides. The anchor sits directly in the hero, so
-    // its offset parent is the hero.
+    // browser chrome shows and hides. The hero is the anchor's nearest
+    // positioned ancestor, so it's the anchor's offset parent.
     const observer = new ResizeObserver(measure);
     if (anchor.offsetParent) observer.observe(anchor.offsetParent);
     window.addEventListener('resize', measure);
@@ -156,7 +159,7 @@ export default function PromptNav({ anchorRef, barRef, revealed, exiting, onSubm
   return (
     <motion.div
       ref={barRef}
-      className={`fixed inset-x-0 z-40 mx-auto rounded-full transition-[opacity,translate] has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-ring/50 motion-reduce:transition-none ${
+      className={`fixed inset-x-0 z-40 mx-auto rounded-full transition-[opacity,translate] motion-reduce:transition-none ${
         exiting
           ? 'pointer-events-none opacity-0 duration-300'
           : revealed

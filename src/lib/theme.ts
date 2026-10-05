@@ -5,10 +5,11 @@ const THEME_STORAGE_KEY = 'theme'
 const DARK_QUERY = '(prefers-color-scheme: dark)'
 
 // Colors for canvas effects, which can't read CSS variables. Keep them in sync
-// with the matching tokens in src/styles.css.
+// with the matching tokens in src/styles.css. `ink` is a mid gray nudged toward
+// `brand`, so the backdrop reads as on-brand without competing with content.
 export const canvasColors = {
-  light: { background: '#fafafa', ink: '#8f8f8f', highlight: '#0a0a0a', brand: '#6d4ae8' },
-  dark: { background: '#0a0a0a', ink: '#929292', highlight: '#ffffff', brand: '#b39dff' },
+  light: { background: '#fafafa', ink: '#8d85ad', highlight: '#0a0a0a', brand: '#6d4ae8' },
+  dark: { background: '#0a0a0a', ink: '#9a92b4', highlight: '#ffffff', brand: '#b39dff' },
 } satisfies Record<ResolvedTheme, Record<string, string>>
 
 // Inlined in <head> so the saved theme applies before the first paint. Mirrors
