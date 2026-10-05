@@ -23,9 +23,11 @@ export const HERO_PROMPT_TOP = 'calc(50dvh + min(22dvh, 9vw) + 2.5rem)';
 
 const HERO_HEIGHT = 56;
 const HERO_MAX_WIDTH = 640;
-const NAV_TOP = 12;
+const NAV_TOP = 24;
 const NAV_HEIGHT = 48;
 const NAV_MAX_WIDTH = 900;
+/** Where the docked navbar ends, from the top of the viewport. */
+export const NAV_BOTTOM = NAV_TOP + NAV_HEIGHT;
 const GUTTER = 16;
 // Share of the scroll to the docked position that the bar rides with the page
 // before it starts to morph.
@@ -41,7 +43,7 @@ const NAV_LINKS = [
 type PromptNavProps = {
   /** An element in the hero that marks where the prompt starts. */
   anchorRef: RefObject<HTMLElement | null>;
-  /** Receives the bar itself, so the hero backdrop can wrap around it. */
+  /** Receives the bar itself, so the backdrop can wrap around it. */
   barRef?: RefObject<HTMLDivElement | null>;
   /** Fades the bar in; until then it's hidden and inert. */
   revealed: boolean;
@@ -51,22 +53,18 @@ type PromptNavProps = {
 };
 
 // A hero prompt that, as the page scrolls, rises and morphs into a docked navbar.
+// The backdrop stays behind the page and wraps around the bar, so the bar has no
+// surface of its own and blends in like the wordmark.
 export default function PromptNav({ anchorRef, barRef, revealed, exiting, onSubmit }: PromptNavProps) {
   const reduceMotion = useReducedMotion();
   const inputRef = useRef<HTMLInputElement>(null);
   const focusOnUndock = useRef(false);
   const { scrollY } = useScroll();
   const anchorTop = useMotionValue(0);
-  // Starts unbounded so the bar counts as inside the hero until it's measured,
-  // matching the initial state below.
-  const heroBottom = useMotionValue(Infinity);
   const viewportWidth = useMotionValue(0);
   // Until measured, CSS places the bar in the hero so the server render matches.
   const [measured, setMeasured] = useState(false);
   const [docked, setDocked] = useState(false);
-  // While the bar is over the hero, the backdrop wraps around it, so it drops
-  // its own surface and blends in like the wordmark.
-  const [blended, setBlended] = useState(true);
 
   const form = useForm({
     defaultValues: { prompt: '' },
@@ -106,19 +104,13 @@ export default function PromptNav({ anchorRef, barRef, revealed, exiting, onSubm
   const heroOpacity = useTransform(progress, [0, 0.4], [1, 0]);
   const navOpacity = useTransform(progress, [0.35, 1], [0, 1]);
 
-  // Whether the whole bar is still inside the hero, measured in page coordinates.
-  const insideHero = useTransform(() => scrolled.get() + top.get() + height.get() <= heroBottom.get());
-
   useMotionValueEvent(progress, 'change', value => setDocked(value > 0.5));
-  useMotionValueEvent(insideHero, 'change', setBlended);
 
   useEffect(() => {
     const anchor = anchorRef.current;
     if (!anchor) return;
     const measure = () => {
       anchorTop.set(anchor.getBoundingClientRect().top + window.scrollY);
-      // The anchor sits directly in the hero, so its offset parent is the hero.
-      if (anchor.offsetParent) heroBottom.set(anchor.offsetParent.getBoundingClientRect().bottom + window.scrollY);
       // Excludes the scrollbar, matching the box a fixed element is laid out in.
       viewportWidth.set(document.documentElement.clientWidth);
       setMeasured(true);
@@ -126,7 +118,8 @@ export default function PromptNav({ anchorRef, barRef, revealed, exiting, onSubm
     };
     measure();
     // The hero follows the dynamic viewport height, which changes as mobile
-    // browser chrome shows and hides.
+    // browser chrome shows and hides. The anchor sits directly in the hero, so
+    // its offset parent is the hero.
     const observer = new ResizeObserver(measure);
     if (anchor.offsetParent) observer.observe(anchor.offsetParent);
     window.addEventListener('resize', measure);
@@ -134,7 +127,7 @@ export default function PromptNav({ anchorRef, barRef, revealed, exiting, onSubm
       observer.disconnect();
       window.removeEventListener('resize', measure);
     };
-  }, [anchorRef, anchorTop, heroBottom, viewportWidth, progress]);
+  }, [anchorRef, anchorTop, viewportWidth, progress]);
 
   // The bar is fixed, so it can't follow the page's rubber-band bounce. Turn
   // the bounce off here so the page can't pull away from it.
@@ -177,13 +170,6 @@ export default function PromptNav({ anchorRef, barRef, revealed, exiting, onSubm
           : { top: HERO_PROMPT_TOP, width: `min(${HERO_MAX_WIDTH}px, 100% - ${GUTTER * 2}px)`, height: HERO_HEIGHT }
       }
     >
-      {/* The bar's surface, on its own layer so it fades without the reveal's delay. */}
-      <div
-        aria-hidden="true"
-        className={`absolute inset-0 rounded-full border border-border bg-background/75 shadow-lg shadow-black/5 backdrop-blur-xl transition-opacity duration-300 motion-reduce:transition-none dark:bg-card/70 dark:shadow-black/40 ${
-          blended ? 'opacity-0' : 'opacity-100'
-        }`}
-      />
       <div className="absolute inset-0 overflow-hidden rounded-full">
         <motion.form
           style={{ opacity: heroOpacity }}

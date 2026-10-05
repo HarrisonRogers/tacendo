@@ -14,7 +14,7 @@ export default function MessagePath() {
         return (
           <li
             key={step.name}
-            className={`flex flex-col gap-1.5 rounded-2xl border p-4.5 ${isTee ? 'border-brand/35 bg-brand/6' : 'border-border bg-foreground/2'}`}
+            className={`flex flex-col gap-1.5 rounded-2xl border p-4.5 ${isTee ? 'border-brand/35 bg-[color-mix(in_oklab,var(--color-brand)_6%,var(--color-background))]' : 'border-border bg-[color-mix(in_oklab,var(--color-foreground)_2%,var(--color-background))]'}`}
           >
             <span className={`font-mono text-xs ${isTee ? 'text-brand' : 'text-muted-foreground'}`}>
               {String(index + 1).padStart(2, '0')}

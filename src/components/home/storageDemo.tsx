@@ -58,7 +58,7 @@ export default function StorageDemo() {
   }
 
   return (
-    <div className="grid overflow-hidden rounded-3xl border border-border md:grid-cols-2">
+    <div className="grid overflow-hidden rounded-3xl border border-border bg-background md:grid-cols-2">
       <section aria-labelledby="storage-demo-browser" className="flex flex-col bg-card">
         <div className="flex min-h-14 items-center gap-2.5 border-b border-border px-6">
           <span aria-hidden="true" className="size-2 rounded-full bg-emerald-500" />

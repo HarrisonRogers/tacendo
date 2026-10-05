@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { ArrowDown01Icon } from '@hugeicons/core-free-icons';
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router';
-import { motion, useScroll, useTransform } from 'motion/react';
+import { motion, useMotionValue, useMotionValueEvent, useScroll, useTransform } from 'motion/react';
 import DecryptedText from '../components/effects/decryptedText';
 import ShapeWaves from '../components/effects/shapeWaves';
 import MessagePath from '../components/home/messagePath';
-import PromptNav, { HERO_PROMPT_TOP } from '../components/home/promptNav';
+import PromptNav, { HERO_PROMPT_TOP, NAV_BOTTOM } from '../components/home/promptNav';
 import StorageDemo from '../components/home/storageDemo';
 import { useTheme } from '../components/theme/themeProvider';
 import { canvasColors } from '../lib/theme';
@@ -24,6 +24,15 @@ export const Route = createFileRoute('/')({
   component: Home,
 });
 
+// The content fades out as it scrolls up to the docked navbar, so the navbar
+// always sits over the backdrop rather than the content, without a hard edge.
+// It's fully hidden from the navbar's bottom up, and fully shown this far below it.
+const CONTENT_FADE = 64;
+// Share of the hero scrolled past before the wordmark dissolves.
+const WORDMARK_HIDE_AT = 0.15;
+// How much the backdrop is muted behind the content, so the text stays readable.
+const BACKDROP_DIM = 0.85;
+
 function Home() {
   const router = useRouter();
   const [exiting, setExiting] = useState(false);
@@ -33,17 +42,59 @@ function Home() {
   const promptRef = useRef('');
   const promptAnchorRef = useRef<HTMLDivElement>(null);
   const promptBarRef = useRef<HTMLDivElement>(null);
+  const heroRef = useRef<HTMLElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const { scrollY } = useScroll();
   const hintOpacity = useTransform(scrollY, [0, 120], [1, 0]);
+  // The content's top in page coordinates. Starts unbounded so nothing is
+  // masked until it's measured, matching the server render.
+  const contentTop = useMotionValue(Infinity);
+  const contentMask = useTransform(() => {
+    const top = contentTop.get();
+    if (!Number.isFinite(top)) return 'none';
+    // Where the navbar's bottom falls within the content.
+    const start = NAV_BOTTOM - (top - Math.max(0, scrollY.get()));
+    return `linear-gradient(to bottom, transparent ${start}px, black ${start + CONTENT_FADE}px)`;
+  });
   const { resolvedTheme } = useTheme();
   // The canvas can't read CSS variables, so it gets the theme's colors directly.
   const colors = canvasColors[resolvedTheme];
+
+  // The wordmark belongs to the intro, so it dissolves once the page scrolls on.
+  const [wordmarkHidden, setWordmarkHidden] = useState(false);
+  const { scrollYProgress: heroProgress } = useScroll({ target: heroRef, offset: ['start start', 'end start'] });
+  useMotionValueEvent(heroProgress, 'change', value => setWordmarkHidden(value > WORDMARK_HIDE_AT));
+  useEffect(() => {
+    setWordmarkHidden(heroProgress.get() > WORDMARK_HIDE_AT);
+  }, [heroProgress]);
+  // Mutes the backdrop as the content comes up over it. The function form keeps
+  // it on the main thread: a range mapping would hand it to the browser's scroll
+  // timeline, which drops the value once the hero leaves the viewport.
+  const backdropDim = useTransform(
+    () => Math.min(1, Math.max(0, (heroProgress.get() - WORDMARK_HIDE_AT) / (0.6 - WORDMARK_HIDE_AT))) * BACKDROP_DIM,
+  );
 
   // Shows them anyway if the background is slow or never draws.
   useEffect(() => {
     const timeout = window.setTimeout(() => setBackdropReady(true), 3000);
     return () => window.clearTimeout(timeout);
   }, []);
+
+  // The content starts below the hero, which follows the dynamic viewport height.
+  useEffect(() => {
+    const hero = heroRef.current;
+    const content = contentRef.current;
+    if (!hero || !content) return;
+    const measure = () => contentTop.set(content.getBoundingClientRect().top + window.scrollY);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(hero);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [contentTop]);
 
   const openChat = () => {
     if (navigatingRef.current) return;
@@ -60,16 +111,17 @@ function Home() {
   };
 
   return (
-    <main aria-busy={exiting} className="bg-background text-foreground">
+    <main aria-busy={exiting} className="relative isolate text-foreground">
       <PromptNav anchorRef={promptAnchorRef} barRef={promptBarRef} revealed={backdropReady} exiting={exiting} onSubmit={startChat} />
-      <section aria-label="Intro" className="relative isolate grid min-h-dvh place-items-center overflow-hidden">
-        <h1 className="sr-only">Tacendo</h1>
+      {/* Pinned behind the page, so it stays in view while the content scrolls over it. */}
+      <div className="fixed inset-x-0 top-0 -z-10 h-dvh">
         <ShapeWaves
           // The server renders the dark colors before the theme is known, so the
           // backdrop follows the CSS token to avoid a flash in light mode.
           className="bg-background!"
           text="Tacendo"
           textSize={0.6}
+          textHidden={wordmarkHidden}
           shapes="mixed"
           cellSize={10}
           dotSize={0.75}
@@ -100,6 +152,10 @@ function Home() {
           onError={() => setBackdropReady(true)}
           paused={false}
         />
+        <motion.div aria-hidden="true" style={{ opacity: backdropDim }} className="absolute inset-0 bg-background" />
+      </div>
+      <section ref={heroRef} aria-label="Intro" className="relative grid min-h-dvh place-items-center">
+        <h1 className="sr-only">Tacendo</h1>
         {/* Marks where the prompt bar starts; the bar itself is fixed so it can dock. */}
         <div
           ref={promptAnchorRef}
@@ -129,77 +185,79 @@ function Home() {
         {exiting && <span role="status" className="sr-only">Opening chat…</span>}
       </section>
 
-      <div className="mx-auto max-w-6xl px-4 sm:px-6">
-        <section id="how-it-works" aria-labelledby="home-heading" className="scroll-mt-6 pt-24 pb-14 sm:pt-32">
-          <h2
-            id="home-heading"
-            className="max-w-3xl font-heading text-4xl leading-[1.05] font-semibold tracking-tight sm:text-6xl"
-          >
-            <DecryptedText
-              text="Chats you can read. Records we can’t."
-              animateOn="view"
-              sequential
-              speed={35}
-              encryptedClassName="text-brand"
-            />
-          </h2>
-          <p className="mt-5 max-w-xl text-lg leading-relaxed text-muted-foreground">
-            Tacendo runs open-weight models inside trusted execution environments. Your chats stay
-            in your browser by default. Turn on sync and they’re encrypted on your device first, so
-            our database only ever holds ciphertext.
-          </p>
-        </section>
-
-        <section aria-label="What you see and what we store" className="pb-24">
-          <StorageDemo />
-        </section>
-
-        <section id="message-path" aria-labelledby="message-path-heading" className="scroll-mt-20 space-y-6 pb-24">
-          <div className="space-y-2">
-            <h2 id="message-path-heading" className="font-heading text-2xl font-semibold tracking-tight sm:text-3xl">
-              Where a message goes
-            </h2>
-            <p className="max-w-2xl text-[15px] leading-relaxed text-muted-foreground">
-              Every hop uses HTTPS, and each one decrypts what it receives. The trusted execution
-              environment is the one step that keeps your words hidden from the people running it.
-              Tacendo isn’t end-to-end encrypted.
-            </p>
-          </div>
-          <MessagePath />
-          <Link
-            to="/docs"
-            hash="limits"
-            className="inline-flex min-h-11 items-center text-sm font-medium text-link underline decoration-link-underline underline-offset-4"
-          >
-            What we don’t claim
-          </Link>
-        </section>
-
-        <section aria-labelledby="home-cta-heading" className="pb-24">
-          <div className="flex flex-wrap items-center justify-between gap-6 rounded-3xl border border-border bg-card p-8 sm:p-10">
-            <div className="space-y-2">
-              <h2 id="home-cta-heading" className="font-heading text-2xl font-semibold tracking-tight sm:text-3xl">
-                Ask anything. We’ll keep quiet.
-              </h2>
-              <p className="text-[15px] text-muted-foreground">Sign in with a Solana wallet. No email, no name.</p>
-            </div>
-            <Link
-              to="/chat"
-              preload="intent"
-              className="inline-flex min-h-12 items-center rounded-full bg-primary px-6 text-[15px] font-semibold text-primary-foreground transition-colors hover:bg-primary/85 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+      <motion.div ref={contentRef} style={{ maskImage: contentMask, WebkitMaskImage: contentMask }}>
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <section id="how-it-works" aria-labelledby="home-heading" className="scroll-mt-18 pt-24 pb-14 sm:pt-32">
+            <h2
+              id="home-heading"
+              className="max-w-3xl font-heading text-4xl leading-[1.05] font-semibold tracking-tight sm:text-6xl"
             >
-              Start a chat
-            </Link>
-          </div>
-        </section>
-      </div>
+              <DecryptedText
+                text="Chats you can read. Records we can’t."
+                animateOn="view"
+                sequential
+                speed={35}
+                encryptedClassName="text-brand"
+              />
+            </h2>
+            <p className="mt-5 max-w-xl text-lg leading-relaxed text-muted-foreground">
+              Tacendo runs open-weight models inside trusted execution environments. Your chats stay
+              in your browser by default. Turn on sync and they’re encrypted on your device first, so
+              our database only ever holds ciphertext.
+            </p>
+          </section>
 
-      <footer className="border-t border-border/50">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-6 text-[13px] text-muted-foreground sm:px-6">
-          <span>Tacendo</span>
-          <Link to="/docs" className="transition-colors hover:text-foreground">Security docs</Link>
+          <section aria-label="What you see and what we store" className="pb-24">
+            <StorageDemo />
+          </section>
+
+          <section id="message-path" aria-labelledby="message-path-heading" className="scroll-mt-20 space-y-6 pb-24">
+            <div className="space-y-2">
+              <h2 id="message-path-heading" className="font-heading text-2xl font-semibold tracking-tight sm:text-3xl">
+                Where a message goes
+              </h2>
+              <p className="max-w-2xl text-[15px] leading-relaxed text-muted-foreground">
+                Every hop uses HTTPS, and each one decrypts what it receives. The trusted execution
+                environment is the one step that keeps your words hidden from the people running it.
+                Tacendo isn’t end-to-end encrypted.
+              </p>
+            </div>
+            <MessagePath />
+            <Link
+              to="/docs"
+              hash="limits"
+              className="inline-flex min-h-11 items-center text-sm font-medium text-link underline decoration-link-underline underline-offset-4"
+            >
+              What we don’t claim
+            </Link>
+          </section>
+
+          <section aria-labelledby="home-cta-heading" className="pb-24">
+            <div className="flex flex-wrap items-center justify-between gap-6 rounded-3xl border border-border bg-card p-8 sm:p-10">
+              <div className="space-y-2">
+                <h2 id="home-cta-heading" className="font-heading text-2xl font-semibold tracking-tight sm:text-3xl">
+                  Ask anything. We’ll keep quiet.
+                </h2>
+                <p className="text-[15px] text-muted-foreground">Sign in with a Solana wallet. No email, no name.</p>
+              </div>
+              <Link
+                to="/chat"
+                preload="intent"
+                className="inline-flex min-h-12 items-center rounded-full bg-primary px-6 text-[15px] font-semibold text-primary-foreground transition-colors hover:bg-primary/85 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+              >
+                Start a chat
+              </Link>
+            </div>
+          </section>
         </div>
-      </footer>
+
+        <footer className="border-t border-border/50">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-6 text-[13px] text-muted-foreground sm:px-6">
+            <span>Tacendo</span>
+            <Link to="/docs" className="transition-colors hover:text-foreground">Security docs</Link>
+          </div>
+        </footer>
+      </motion.div>
     </main>
   );
 }

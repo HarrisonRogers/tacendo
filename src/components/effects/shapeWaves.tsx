@@ -20,6 +20,8 @@ const INTRO_BAND = 0.2;
 const INTRO_WARP = 0.3;
 const INTRO_JITTER = 0.16;
 const INTRO_END = 1 + INTRO_WARP + INTRO_JITTER + INTRO_BAND;
+// How long the text takes to dissolve into the shapes, or back out of them.
+const TEXT_FADE_SECONDS = 0.6;
 
 const NOISE_WGSL = `
 fn mod289v3(x: vec3f) -> vec3f { return x - floor(x * (1.0 / 289.0)) * 289.0; }
@@ -170,7 +172,9 @@ fn hash21(p: vec2f) -> f32 {
   let local = (pixel - center) / (cellPx * 0.5);
   let cellUv = center / resolution;
 
-  if (params.motion.z > 0.5 && textureSampleLevel(maskTexture, maskSampler, cellUv, 0.0).r > 0.5) {
+  // motion.z is how much of the text shows. Each cell has its own threshold, so
+  // the text dissolves into the shapes rather than fading as a whole.
+  if (textureSampleLevel(maskTexture, maskSampler, cellUv, 0.0).r > 0.5 && hash21(cell + vec2f(41.0, 23.0)) < params.motion.z) {
     return vec4f(background, select(0.0, 1.0, toSurface));
   }
 
@@ -283,6 +287,8 @@ export interface ShapeWavesProps {
   fontFamily?: string;
   fontWeight?: string | number;
   textSize?: number;
+  /** Dissolves the text into the shapes, and brings it back when unset. */
+  textHidden?: boolean;
   shapes?: ShapeWavesShapes;
   cellSize?: number;
   dotSize?: number;
@@ -324,6 +330,7 @@ interface ShapeWavesSettings {
   fontFamily: string;
   fontWeight: string | number;
   textSize: number;
+  textHidden: boolean;
   shapes: ShapeWavesShapes;
   cellSize: number;
   dotSize: number;
@@ -355,6 +362,7 @@ export default function ShapeWaves({
   fontFamily = 'Geist, "Geist Sans", system-ui, sans-serif',
   fontWeight = 500,
   textSize = 0.6,
+  textHidden = false,
   shapes = 'mixed',
   cellSize = 10,
   dotSize = 0.75,
@@ -400,6 +408,7 @@ export default function ShapeWaves({
     fontFamily,
     fontWeight,
     textSize,
+    textHidden,
     shapes,
     cellSize: Math.max(2, cellSize),
     dotSize,
@@ -449,6 +458,7 @@ export default function ShapeWaves({
   }, [exiting, ready, finishExit]);
 
   const settingsSignature = [
+    textHidden,
     shapes,
     cellSize,
     dotSize,
@@ -517,6 +527,7 @@ export default function ShapeWaves({
     let introArmed = false;
     let exitStart: number | null = null;
     let exitFrom = INTRO_END;
+    let textVisibility = settingsRef.current.textHidden ? 0 : 1;
     let chargesActive = false;
     let bounds: DOMRect | null = null;
     let unsubscribeGpuError: (() => void) | undefined;
@@ -830,7 +841,13 @@ export default function ShapeWaves({
               time
             ]
           });
-          params.set({ motion: [drift[0], drift[1], settings.text.trim() ? 1 : 0, settings.fade] });
+          const textTarget = settings.textHidden ? 0 : 1;
+          const textStep = reduceMotion.matches ? 1 : deltaSeconds / TEXT_FADE_SECONDS;
+          textVisibility = textVisibility < textTarget
+            ? Math.min(textTarget, textVisibility + textStep)
+            : Math.max(textTarget, textVisibility - textStep);
+          const textFading = textVisibility !== textTarget;
+          params.set({ motion: [drift[0], drift[1], settings.text.trim() ? textVisibility : 0, settings.fade] });
           params.set({ cutout: measureCutout() });
           try {
             frame(activeGpu, currentFrame => {
@@ -858,7 +875,7 @@ export default function ShapeWaves({
           }
           // A fading cutout only matters while the canvas is on screen.
           const cutoutChanging = cutoutFading && visible && !document.hidden;
-          if (animating || hovering || introPlaying || cutoutChanging || settings.exiting) {
+          if (animating || hovering || introPlaying || cutoutChanging || textFading || settings.exiting) {
             frameId = requestAnimationFrame(render);
           } else {
             lastFrameTime = 0;
