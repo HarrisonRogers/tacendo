@@ -115,7 +115,10 @@ async function readBody(request: Request, limit: number) {
 
 // An attachment's contents, or null if it isn't a file the browser would have
 // prepared: a JPEG image or UTF-8 text, within the size limits.
-function readAttachment(part: { mediaType: AttachmentMediaType; url: string }) {
+function readAttachment(part: {
+  mediaType: AttachmentMediaType;
+  url: string;
+}): { image: Uint8Array } | { text: string } | null {
   const prefix = `data:${part.mediaType};base64,`;
   if (!part.url.startsWith(prefix)) return null;
   const base64 = part.url.slice(prefix.length);
