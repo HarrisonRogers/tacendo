@@ -38,6 +38,15 @@ const MORPH_DELAY = 0.15;
 
 const heroPromptSchema = z.object({ prompt: z.string() });
 
+// Shown under the hero prompt. Hovering one previews its prompt in the input,
+// and clicking keeps it.
+const SUGGESTIONS = [
+  { label: 'Explain my lab results', prompt: 'Explain these blood test results in plain language and flag anything worth asking my doctor about.' },
+  { label: 'Draft a tough message', prompt: 'Help me write a calm, honest message to my manager about feeling burned out.' },
+  { label: 'Check a contract', prompt: 'Review this contract clause and point out anything unusual or risky for me.' },
+  { label: 'Plan a budget', prompt: 'Help me build a monthly budget to pay off my credit card debt.' },
+];
+
 const NAV_LINKS = [
   { href: '#how-it-works', label: 'How it works' },
   { href: '#message-path', label: 'Message path' },
@@ -62,6 +71,8 @@ export default function PromptNav({ anchorRef, barRef, revealed, exiting, onSubm
   const reduceMotion = useReducedMotion();
   const inputRef = useRef<HTMLInputElement>(null);
   const focusOnUndock = useRef(false);
+  // The draft from before a suggestion was previewed, restored when the preview ends.
+  const draftBeforePreview = useRef<string | null>(null);
   const { scrollY } = useScroll();
   const anchorTop = useMotionValue(0);
   const viewportWidth = useMotionValue(0);
@@ -149,6 +160,27 @@ export default function PromptNav({ anchorRef, barRef, revealed, exiting, onSubm
     focusOnUndock.current = false;
     inputRef.current?.focus({ preventScroll: true });
   }, [docked]);
+
+  const previewSuggestion = (prompt: string) => {
+    draftBeforePreview.current ??= form.getFieldValue('prompt');
+    form.setFieldValue('prompt', prompt);
+  };
+
+  const endPreview = () => {
+    if (draftBeforePreview.current === null) return;
+    form.setFieldValue('prompt', draftBeforePreview.current);
+    draftBeforePreview.current = null;
+  };
+
+  const applySuggestion = (prompt: string) => {
+    draftBeforePreview.current = null;
+    form.setFieldValue('prompt', prompt);
+    const input = inputRef.current;
+    if (!input) return;
+    input.focus({ preventScroll: true });
+    // Puts the caret after the prompt once the new value has rendered.
+    requestAnimationFrame(() => input.setSelectionRange(prompt.length, prompt.length));
+  };
 
   const returnToPrompt = () => {
     focusOnUndock.current = true;
@@ -276,6 +308,31 @@ export default function PromptNav({ anchorRef, barRef, revealed, exiting, onSubm
           </form.Subscribe>
         </motion.nav>
       </div>
+
+      <motion.ul
+        aria-label="Example prompts"
+        style={{ opacity: heroOpacity }}
+        inert={docked || exiting || !revealed}
+        className="absolute inset-x-0 top-full mt-5 flex flex-wrap justify-center gap-x-4 gap-y-3 px-2"
+      >
+        {SUGGESTIONS.map(suggestion => (
+          <li key={suggestion.label}>
+            {/* Marked so the backdrop clears a hole around each one, like the bar. */}
+            <button
+              type="button"
+              data-cutout
+              onPointerEnter={() => previewSuggestion(suggestion.prompt)}
+              onPointerLeave={endPreview}
+              onFocus={() => previewSuggestion(suggestion.prompt)}
+              onBlur={endPreview}
+              onClick={() => applySuggestion(suggestion.prompt)}
+              className="inline-flex h-8 items-center rounded-full px-3 text-[13px] text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:bg-foreground/10 focus-visible:text-foreground motion-reduce:transition-none [@media(pointer:coarse)]:h-9"
+            >
+              {suggestion.label}
+            </button>
+          </li>
+        ))}
+      </motion.ul>
     </motion.div>
   );
 }

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { effect, frame, init, sampler, storage, surface, target, uniforms } from 'vgpu';
 import type { Gpu, StorageBuffer, Texture } from 'vgpu';
 
-type ChargeBuffer = StorageBuffer & { destroy(): void };
+type DisposableBuffer = StorageBuffer & { destroy(): void };
 
 const SHAPE_MODES = { mixed: 0, squares: 1, circles: 2, triangles: 3 } as const;
 
@@ -22,6 +22,8 @@ const INTRO_JITTER = 0.16;
 const INTRO_END = 1 + INTRO_WARP + INTRO_JITTER + INTRO_BAND;
 // How long the text takes to dissolve into the shapes, or back out of them.
 const TEXT_FADE_SECONDS = 0.6;
+// The most holes the shapes can be kept clear of at once.
+const MAX_CUTOUTS = 8;
 
 const NOISE_WGSL = `
 fn mod289v3(x: vec3f) -> vec3f { return x - floor(x * (1.0 / 289.0)) * 289.0; }
@@ -122,12 +124,12 @@ struct Params {
   color: vec4f,
   hover: vec4f,
   background: vec4f,
-  cutout: vec4f,
 }
 @group(0) @binding(0) var<uniform> params: Params;
 @group(0) @binding(1) var maskTexture: texture_2d<f32>;
 @group(0) @binding(2) var maskSampler: sampler;
 @group(0) @binding(3) var<storage, read> charges: array<f32>;
+@group(0) @binding(4) var<storage, read> cutouts: array<vec4f>;
 
 const SEED = vec2f(12.9898, 78.233);
 const GLOW_THRESHOLD = 0.6;
@@ -148,11 +150,18 @@ fn shapeDistance(p: vec2f, shape: i32, c: f32) -> f32 {
   return sdIsoscelesTriangle(vec2f(p.x, p.y + c), vec2f(c, 2.0 * c));
 }
 
-// Signed distance to the pill-shaped hole: center in xy, half size in zw.
+// Signed distance to the nearest pill-shaped hole. Each hole has its center in
+// xy and half size in zw; unused ones have no size.
 fn cutoutDistance(point: vec2f) -> f32 {
-  let radius = min(params.cutout.z, params.cutout.w);
-  let q = abs(point - params.cutout.xy) - params.cutout.zw + radius;
-  return length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - radius;
+  var nearest = 1e9;
+  for (var i = 0u; i < arrayLength(&cutouts); i++) {
+    let cutout = cutouts[i];
+    if (cutout.z <= 0.0) { continue; }
+    let radius = min(cutout.z, cutout.w);
+    let q = abs(point - cutout.xy) - cutout.zw + radius;
+    nearest = min(nearest, length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - radius);
+  }
+  return nearest;
 }
 
 fn hash21(p: vec2f) -> f32 {
@@ -185,15 +194,12 @@ fn hash21(p: vec2f) -> f32 {
     return vec4f(background, select(0.0, 1.0, toSurface));
   }
 
-  // Shapes centered in the hole go entirely, and the ones left along its edge
+  // Shapes centered in a hole go entirely, and the ones left along its edge
   // are trimmed to it, so the hole is a smooth pill rather than following the grid.
-  var outside = 1.0;
-  if (params.cutout.z > 0.0) {
-    if (cutoutDistance(center) < 0.0) {
-      return vec4f(background, select(0.0, 1.0, toSurface));
-    }
-    outside = smoothstep(-0.5, 0.5, cutoutDistance(pixel));
+  if (cutoutDistance(center) < 0.0) {
+    return vec4f(background, select(0.0, 1.0, toSurface));
   }
+  let outside = smoothstep(-0.5, 0.5, cutoutDistance(pixel));
 
   var level = 1.0;
   let fade = params.motion.w;
@@ -323,6 +329,8 @@ export interface ShapeWavesProps {
   /**
    * An element to keep the shapes clear of, as a pill around its box. It's tracked as it
    * moves, and the hole scales with the element's opacity so it opens as the element fades in.
+   * Descendants marked with `data-cutout` get holes of their own, so parts of it that sit
+   * outside its box stay clear too.
    */
   cutoutRef?: RefObject<HTMLElement | null>;
   /** Space between the cutout element and the nearest shapes, in CSS pixels. */
@@ -523,7 +531,8 @@ export default function ShapeWaves({
     let failed = false;
     let gpu: Gpu | undefined;
     let maskTexture: Texture | undefined;
-    let chargeBuffer: ChargeBuffer | undefined;
+    let chargeBuffer: DisposableBuffer | undefined;
+    let cutoutBuffer: DisposableBuffer | undefined;
     let frameId = 0;
     let lastFrameTime = 0;
     let time = 0;
@@ -650,8 +659,7 @@ export default function ShapeWaves({
           motion: [0, 0, 0, 0.25],
           color: [0.573, 0.573, 0.573, 1],
           hover: [1, 1, 1, 0],
-          background: [0, 0, 0, 1],
-          cutout: [0, 0, 0, 0]
+          background: [0, 0, 0, 1]
         });
         const linearSampler = sampler(activeGpu, {
           minFilter: 'linear',
@@ -668,13 +676,23 @@ export default function ShapeWaves({
           });
         const initialMaskTexture = createMaskTexture(1, 1);
         maskTexture = initialMaskTexture;
-        const initialChargeBuffer = storage(activeGpu, 4, 'read') as ChargeBuffer;
-        initialChargeBuffer.write(charges);
-        chargeBuffer = initialChargeBuffer;
+        const initialDisposableBuffer = storage(activeGpu, 4, 'read') as DisposableBuffer;
+        initialDisposableBuffer.write(charges);
+        chargeBuffer = initialDisposableBuffer;
+        const cutouts = new Float32Array(MAX_CUTOUTS * 4);
+        const initialCutoutBuffer = storage(activeGpu, cutouts.byteLength, 'read') as DisposableBuffer;
+        initialCutoutBuffer.write(cutouts);
+        cutoutBuffer = initialCutoutBuffer;
 
         const scene = effect(activeGpu, SCENE_SHADER, {
           label: 'shape-waves-scene',
-          set: { params, maskTexture: initialMaskTexture, maskSampler: linearSampler, charges: initialChargeBuffer }
+          set: {
+            params,
+            maskTexture: initialMaskTexture,
+            maskSampler: linearSampler,
+            charges: initialDisposableBuffer,
+            cutouts: initialCutoutBuffer
+          }
         });
         const sceneTarget = target(activeGpu, { size: initialSize, format: 'rgba8unorm', label: 'shape-waves-scene' });
         const glowSize = (size: readonly [number, number]): [number, number] => [
@@ -732,7 +750,7 @@ export default function ShapeWaves({
           heights = new Float32Array(cols * rows);
           previousHeights = new Float32Array(cols * rows);
           chargesActive = false;
-          const nextBuffer = storage(activeGpu, charges.byteLength, 'read') as ChargeBuffer;
+          const nextBuffer = storage(activeGpu, charges.byteLength, 'read') as DisposableBuffer;
           nextBuffer.write(charges);
           scene.set({ charges: nextBuffer });
           chargeBuffer?.destroy();
@@ -785,26 +803,39 @@ export default function ShapeWaves({
           return chargesActive;
         };
 
-        // Whether the cutout element is partway through a fade, so the hole keeps redrawing.
+        // Whether a cutout element is partway through a fade, so its hole keeps redrawing.
         let cutoutFading = false;
-        const measureCutout = (): [number, number, number, number] => {
+        const measureCutouts = () => {
           cutoutFading = false;
+          cutouts.fill(0);
           const settings = settingsRef.current;
           const element = settings.cutoutRef?.current;
-          if (!element) return [0, 0, 0, 0];
-          // Follows the element's fade, so the hole doesn't show before the element does.
-          const opacity = Number(getComputedStyle(element).opacity);
-          cutoutFading = opacity < 1;
-          if (!(opacity > 0)) return [0, 0, 0, 0];
-          if (!bounds) bounds = root.getBoundingClientRect();
-          const box = element.getBoundingClientRect();
-          if (box.width === 0 || box.height === 0) return [0, 0, 0, 0];
-          return [
-            (box.left + box.width / 2 - bounds.left) * dpr,
-            (box.top + box.height / 2 - bounds.top) * dpr,
-            (box.width / 2 + settings.cutoutPadding) * dpr * opacity,
-            (box.height / 2 + settings.cutoutPadding) * dpr * opacity
-          ];
+          if (element) {
+            const elements = [element, ...element.querySelectorAll<HTMLElement>('[data-cutout]')].slice(0, MAX_CUTOUTS);
+            elements.forEach((current, index) => {
+              // Follows the element's fade, including its ancestors' up to the cutout
+              // element, so the hole doesn't show before the element does.
+              let opacity = 1;
+              for (let node: HTMLElement | null = current; node; node = node === element ? null : node.parentElement) {
+                opacity *= Number(getComputedStyle(node).opacity);
+              }
+              if (opacity < 1) cutoutFading = true;
+              if (!(opacity > 0)) return;
+              if (!bounds) bounds = root.getBoundingClientRect();
+              const box = current.getBoundingClientRect();
+              if (box.width === 0 || box.height === 0) return;
+              cutouts.set(
+                [
+                  (box.left + box.width / 2 - bounds.left) * dpr,
+                  (box.top + box.height / 2 - bounds.top) * dpr,
+                  (box.width / 2 + settings.cutoutPadding) * dpr * opacity,
+                  (box.height / 2 + settings.cutoutPadding) * dpr * opacity
+                ],
+                index * 4
+              );
+            });
+          }
+          cutoutBuffer?.write(cutouts);
         };
 
         const isAnimating = () => {
@@ -865,7 +896,7 @@ export default function ShapeWaves({
             : Math.max(textTarget, textVisibility - textStep);
           const textFading = textVisibility !== textTarget;
           params.set({ motion: [drift[0], drift[1], settings.text.trim() ? textVisibility : 0, settings.fade] });
-          params.set({ cutout: measureCutout() });
+          measureCutouts();
           try {
             frame(activeGpu, currentFrame => {
               if (!glowEnabled()) {
@@ -1083,6 +1114,7 @@ export default function ShapeWaves({
       if (frameId) cancelAnimationFrame(frameId);
       maskTexture?.destroy();
       chargeBuffer?.destroy();
+      cutoutBuffer?.destroy();
       gpu?.dispose();
     };
   }, []);
