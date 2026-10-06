@@ -1,5 +1,6 @@
 import { SparklesIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
+import anthropic from '../../assets/model-providers/anthropic.svg?url'
 import deepseek from '../../assets/model-providers/deepseek.svg?url'
 import google from '../../assets/model-providers/google.svg?url'
 import meta from '../../assets/model-providers/meta.svg?url'
@@ -11,6 +12,7 @@ import qwen from '../../assets/model-providers/qwen.svg?url'
 import zai from '../../assets/model-providers/zai.svg?url'
 
 const providerLogos = new Map([
+  ['anthropic', anthropic],
   ['deepseek', deepseek],
   ['google', google],
   ['meta', meta],
@@ -21,6 +23,7 @@ const providerLogos = new Map([
   ['phala', phala],
   ['qwen', qwen],
   ['z-ai', zai],
+  ['zai-org', zai],
 ])
 
 export default function ModelProviderIcon({ modelId }: { modelId: string }) {

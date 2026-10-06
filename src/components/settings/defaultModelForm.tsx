@@ -6,8 +6,8 @@ import { defaultModelForm } from '../../../convex/users/lib/modelPreference'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
 
 type DefaultModelFormProps = {
-  models: { key: string, name: string }[]
-  // Used when nothing is saved: Kimi K3, unless the server overrides it.
+  models: { key: string, name: string, privacy?: string }[]
+  // Used when nothing is saved: the selected provider's application default.
   appDefault: string
   saved: string | null
 }
@@ -34,12 +34,12 @@ export default function DefaultModelForm({ models, appDefault, saved }: DefaultM
     },
   })
 
-  // A saved model Phala no longer offers stays listed so the form reflects it;
+  // A saved model the active provider doesn't offer stays listed so the form reflects it;
   // the workspace falls back to the app default until it's changed.
   const savedUnavailable = saved !== null && !models.some(model => model.key === saved)
   const items = [
     ...(savedUnavailable ? [{ value: saved, label: `${saved} (unavailable)` }] : []),
-    ...models.map(model => ({ value: model.key, label: model.name })),
+    ...models.map(model => ({ value: model.key, label: model.privacy ? `${model.name} (${model.privacy})` : model.name })),
   ]
 
   return (

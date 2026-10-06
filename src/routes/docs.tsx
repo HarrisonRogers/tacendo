@@ -115,7 +115,7 @@ function Docs() {
             to="/chat"
             className="rounded-full border border-input bg-foreground/10 px-4 py-1.5 text-sm font-medium text-foreground transition-colors hover:bg-foreground/20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           >
-            Start a chat
+            Start chatting
           </Link>
         </div>
       </header>

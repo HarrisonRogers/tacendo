@@ -1,7 +1,7 @@
 import '@tanstack/react-start/server-only';
 import { z } from 'zod';
-
-export const PHALA_BASE_URL = 'https://inference.phala.com/v1';
+import { readInferenceProvider, type InferenceProvider } from './inference.server';
+import { standardReasoningControl, type ReasoningControl } from '../lib/reasoning';
 
 // Phala's decimal USD-per-token price, parsed exactly into USD nanos per
 // million tokens (price x 10^15), rounded up: "0.00000044" -> 440_000_000n.
@@ -26,6 +26,8 @@ const companies = new Map([
   ['deepseek', 'DeepSeek'], ['google', 'Google'], ['meta', 'Meta'],
   ['meta-llama', 'Meta'], ['moonshotai', 'Moonshot AI'], ['nvidia', 'NVIDIA'],
   ['openai', 'OpenAI'], ['phala', 'Phala'], ['qwen', 'Qwen (Alibaba)'], ['z-ai', 'Z.ai'],
+  ['zai-org', 'Z.ai'], ['anthropic', 'Anthropic'], ['nearai', 'NEAR AI'],
+  ['x-ai', 'xAI'],
 ]);
 
 const catalogSchema = z.object({
@@ -44,14 +46,72 @@ const catalogSchema = z.object({
   })),
 });
 
+// NEAR's /model/list includes privacy metadata missing from /models.
+const nearPriceSchema = z.object({
+  amount: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+  scale: z.number().int().min(0).max(30),
+  currency: z.literal('USD'),
+}).nullish().catch(null);
+
+const nearCatalogSchema = z.object({
+  models: z.array(z.object({
+    modelId: z.string().min(1),
+    inputCostPerToken: nearPriceSchema,
+    outputCostPerToken: nearPriceSchema,
+    cacheReadCostPerToken: nearPriceSchema,
+    metadata: z.object({
+      modelDisplayName: z.string(),
+      verifiable: z.boolean(),
+      attestationSupported: z.boolean(),
+      providerType: z.string(),
+      isReady: z.boolean().nullish(),
+      architecture: z.object({
+        inputModalities: z.array(z.string()),
+        outputModalities: z.array(z.string()),
+      }).nullish(),
+      supportedSamplingParameters: z.array(z.string()).optional().default([]),
+      supportedFeatures: z.array(z.string()).optional().default([]),
+    }),
+  })),
+  total: z.number().int().nonnegative(),
+});
+
+function nearNanosPerMillion(price: z.infer<typeof nearPriceSchema>): bigint | null {
+  if (!price) return null;
+  const amount = BigInt(price.amount);
+  const scale = 15 - price.scale;
+  if (scale >= 0) return amount * 10n ** BigInt(scale);
+  const divisor = 10n ** BigInt(-scale);
+  return (amount + divisor - 1n) / divisor;
+}
+
+async function readNearCatalog(provider: InferenceProvider, signal: AbortSignal) {
+  const data: z.infer<typeof nearCatalogSchema>['models'] = [];
+  for (let offset = 0; ; ) {
+    const response = await fetch(`${provider.baseURL}/model/list?limit=100&offset=${offset}`, {
+      signal,
+      headers: { Accept: 'application/json' },
+    });
+    if (!response.ok) throw new Error('Catalog request failed.');
+    const page = nearCatalogSchema.parse(await response.json());
+    data.push(...page.models);
+    offset += page.models.length;
+    if (offset >= page.total) break;
+    if (!page.models.length) throw new Error('Incomplete model catalog.');
+  }
+  return data;
+}
+
 type Model = {
   key: string;
   name: string;
   company: string;
+  privacy: 'Private TEE' | 'Attested TEE' | 'Incognito';
   // USD per million tokens, for display. Billing uses BillingPricing.
   inputPrice: number;
   outputPrice: number;
   supportsReasoningEffort: boolean;
+  reasoning: ReasoningControl | null;
   // Thinks before answering, so replies can take much longer to finish.
   reasons: boolean;
   // Reads attached images. Text files work with every model.
@@ -67,73 +127,118 @@ export type BillingPricing = {
 
 // Pricing is kept server-side, out of the model list sent to the browser.
 type Catalog = { models: Model[]; pricing: Map<string, BillingPricing> };
-let cache: (Catalog & { expiresAt: number }) | undefined;
-let pending: Promise<Catalog> | undefined;
+const caches = new Map<InferenceProvider['name'], Catalog & { expiresAt: number }>();
+const pendingCatalogs = new Map<InferenceProvider['name'], Promise<Catalog>>();
 
 function usdPerMillion(nanos: bigint) {
   return Number(nanos) / 1e9;
 }
 
-export async function readPhalaModels(): Promise<Model[]> {
-  return (await readCatalog()).models;
+export async function readModels(provider = readInferenceProvider()): Promise<Model[]> {
+  return (await readCatalog(provider)).models;
 }
 
-export async function readBillingPricing(modelId: string): Promise<BillingPricing | null> {
-  return (await readCatalog()).pricing.get(modelId) ?? null;
+export async function readBillingPricing(modelId: string, provider = readInferenceProvider()): Promise<BillingPricing | null> {
+  return (await readCatalog(provider)).pricing.get(modelId) ?? null;
 }
 
-async function readCatalog(): Promise<Catalog> {
+async function readCatalog(provider: InferenceProvider): Promise<Catalog> {
+  const cache = caches.get(provider.name);
   if (cache && cache.expiresAt > Date.now()) return cache;
+  const pending = pendingCatalogs.get(provider.name);
   if (pending) return pending;
 
-  pending = (async () => {
+  const request = (async () => {
     try {
-      const response = await fetch(`${PHALA_BASE_URL}/models?tee=true`, {
-        signal: AbortSignal.timeout(10_000),
-        headers: { Accept: 'application/json' },
-      });
-      if (!response.ok) throw new Error('Catalog request failed.');
-      const catalog = catalogSchema.parse(await response.json());
+      const signal = AbortSignal.timeout(10_000);
+      const entries = provider.name === 'near'
+        ? (await readNearCatalog(provider, signal)).map(model => {
+            const isTee = model.metadata.verifiable && model.metadata.attestationSupported &&
+              ['vllm', 'chutes'].includes(model.metadata.providerType);
+            const privacy: Model['privacy'] = !isTee
+              ? 'Incognito'
+              : model.metadata.providerType === 'chutes' ? 'Attested TEE' : 'Private TEE';
+            return {
+              id: model.modelId,
+              name: model.metadata.modelDisplayName,
+              // Classify privacy for display; NEAR's Incognito routes are allowed.
+              is_tee: isTee,
+              privacy,
+              input_modalities: model.metadata.architecture?.inputModalities ?? [],
+              output_modalities: model.metadata.architecture?.outputModalities ?? [],
+              supported_parameters: model.metadata.supportedSamplingParameters,
+              reasons: model.metadata.supportedFeatures.includes('reasoning'),
+              // Exclude embeddings, rerankers and privacy classifiers from chat.
+              // External chat models may omit their sampling metadata. Keep all
+              // listed chat models, including those currently marked not ready.
+              available: model.metadata.providerType === 'external' ||
+                model.metadata.supportedSamplingParameters.includes('max_tokens'),
+              input: nearNanosPerMillion(model.inputCostPerToken),
+              output: nearNanosPerMillion(model.outputCostPerToken),
+              cachedInput: nearNanosPerMillion(model.cacheReadCostPerToken),
+            };
+          })
+        : await (async () => {
+            const response = await fetch(`${provider.baseURL}/models?tee=true`, {
+              signal,
+              headers: { Accept: 'application/json' },
+            });
+            if (!response.ok) throw new Error('Catalog request failed.');
+            return catalogSchema.parse(await response.json()).data.map(model => ({
+              ...model,
+              privacy: 'Private TEE' as const,
+              reasons: model.supported_parameters.includes('reasoning'),
+              available: true,
+              input: nanosPerMillion(model.pricing?.prompt),
+              output: nanosPerMillion(model.pricing?.completion),
+              cachedInput: nanosPerMillion(model.pricing?.input_cache_read),
+            }));
+          })();
       const models: Model[] = [];
       const pricing = new Map<string, BillingPricing>();
-      for (const model of catalog.data) {
-        if (!model.is_tee || !model.input_modalities.includes('text') || !model.output_modalities.includes('text')) continue;
+      for (const model of entries) {
+        if (!model.available || (provider.name === 'phala' && !model.is_tee) ||
+          !model.input_modalities.includes('text') || !model.output_modalities.includes('text')) continue;
         // Models without a price can't be billed, so they aren't offered.
-        const input = nanosPerMillion(model.pricing?.prompt);
-        const output = nanosPerMillion(model.pricing?.completion);
+        const { input, output, cachedInput } = model;
         if (input === null || output === null) continue;
-        const cachedInput = nanosPerMillion(model.pricing?.input_cache_read);
         pricing.set(model.id, {
           inputUsdNanosPerMillion: input,
           outputUsdNanosPerMillion: output,
           ...(cachedInput !== null ? { cachedInputUsdNanosPerMillion: cachedInput } : {}),
         });
+        const reasoning = model.supported_parameters.includes('reasoning_effort')
+          ? standardReasoningControl : null;
         models.push({
           key: model.id,
           name: model.name?.trim() || model.id,
-          company: companies.get(model.id.split('/')[0]) ?? model.id.split('/')[0],
+          company: companies.get(model.id.split('/')[0].toLowerCase()) ?? model.id.split('/')[0],
+          privacy: model.privacy,
           inputPrice: usdPerMillion(input),
           outputPrice: usdPerMillion(output),
-          supportsReasoningEffort: model.supported_parameters.includes('reasoning_effort'),
-          reasons: model.supported_parameters.includes('reasoning'),
+          supportsReasoningEffort: reasoning !== null,
+          reasoning,
+          reasons: reasoning !== null || model.reasons,
           acceptsImages: model.input_modalities.includes('image'),
         });
       }
       models.sort((a, b) => a.name.localeCompare(b.name));
-      cache = { models, pricing, expiresAt: Date.now() + 60_000 };
-      return cache;
+      const catalog = { models, pricing, expiresAt: Date.now() + 60_000 };
+      caches.set(provider.name, catalog);
+      return catalog;
     } catch {
       // Never forward provider response bodies or internal errors to the browser.
       throw new Error('Unable to load models. Please retry.');
     } finally {
-      pending = undefined;
+      pendingCatalogs.delete(provider.name);
     }
   })();
 
-  return pending;
+  pendingCatalogs.set(provider.name, request);
+  return request;
 }
 
-export function defaultPhalaModel(models: Model[]) {
-  const preferred = process.env.PHALA_MODEL?.trim() || 'moonshotai/kimi-k3';
+export function defaultModel(models: Model[], provider = readInferenceProvider()) {
+  const preferred = provider.defaultModel;
   return models.find(model => model.key === preferred)?.key ?? models[0]?.key ?? '';
 }

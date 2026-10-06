@@ -21,12 +21,13 @@ import {
 } from '../lib/attachments';
 import { verifyPrivySession } from './auth.server';
 import { billingConfigured, reserveCredit, settleUsage, type UsageOutcome } from './billing.server';
+import { readInferenceProvider } from './inference.server';
+import { reasoningValues, type ReasoningValue } from '../lib/reasoning';
 import {
   type BillingPricing,
-  defaultPhalaModel,
-  PHALA_BASE_URL,
+  defaultModel,
   readBillingPricing,
-  readPhalaModels,
+  readModels,
 } from './models.server';
 
 const MAX_OUTPUT_TOKENS = 8192;
@@ -42,7 +43,7 @@ const IMAGE_INPUT_TOKENS = 4096;
 const MAX_REQUEST_BYTES = MAX_IMAGES_PER_CHAT * dataUrlLength(IMAGE_MEDIA_TYPE, MAX_IMAGE_BYTES) + 4_000_000;
 
 // Rough token count for a reply that ended without usage (~3 characters per
-// token; errs toward charging slightly more than Phala did).
+// token; errs toward charging slightly more than the provider did).
 function estimateTokens(characters: number) {
   return Math.ceil(characters / 3);
 }
@@ -52,7 +53,7 @@ function estimateTokens(characters: number) {
 // client-selected provider or system prompt.
 const chatRequestSchema = z.object({
   model: z.string().trim().min(1).max(256).optional(),
-  effort: z.enum(['low', 'medium', 'high']).optional(),
+  effort: z.enum(reasoningValues).optional(),
   messages: z
     .array(
       z.object({
@@ -162,7 +163,7 @@ function streamError(error: unknown) {
     ) {
       return 'We couldn’t verify the selected model’s confidential server. Retry later or choose another model.';
     }
-    if (error.statusCode === 401 || error.statusCode === 403) {
+    if (error.statusCode === 401 || error.statusCode === 402 || error.statusCode === 403) {
       return 'Chat is temporarily unavailable. Please try again later.';
     }
     if (error.statusCode === 429) {
@@ -181,13 +182,14 @@ export async function handleChat(request: Request) {
     return errorResponse('Cross-origin chat requests are not allowed.', 403);
   }
 
-  // Fail closed: Phala is never called without a verified Privy session.
+  // Fail closed: inference is never called without a verified Privy session.
   const session = await verifyPrivySession(request);
   if (!session.ok) {
     return errorResponse(session.message, session.status);
   }
 
-  const apiKey = process.env.PHALA_API_KEY?.trim();
+  const provider = readInferenceProvider();
+  const { apiKey } = provider;
   if (!apiKey) {
     return errorResponse(
       'Chat is not configured yet. Please try again later.',
@@ -269,12 +271,12 @@ export async function handleChat(request: Request) {
   }
 
   let modelId: string;
-  let reasoningEffort: 'low' | 'medium' | 'high' | undefined;
+  let reasoningEffort: ReasoningValue | undefined;
   let reasons: boolean;
   let pricing: BillingPricing | null;
   try {
-    const models = await readPhalaModels();
-    modelId = parsed.data.model ?? defaultPhalaModel(models);
+    const models = await readModels(provider);
+    modelId = parsed.data.model ?? defaultModel(models, provider);
     const model = models.find(model => model.key === modelId);
     if (!model) {
       return errorResponse('This model is no longer available. Reload the page and choose another model.', 400);
@@ -282,12 +284,12 @@ export async function handleChat(request: Request) {
     if (imageCount && !model.acceptsImages) {
       return errorResponse('This model can’t read images. Choose a model marked Images, or start a new chat.', 400);
     }
-    if (parsed.data.effort && !model.supportsReasoningEffort) {
-      return errorResponse('This model does not support adjustable effort. Reload the page and try again.', 400);
+    if (parsed.data.effort && !model.reasoning?.options.some(option => option.value === parsed.data.effort)) {
+      return errorResponse('This reasoning setting is not supported by this model. Reload the page and choose another setting.', 400);
     }
-    reasoningEffort = model.supportsReasoningEffort ? parsed.data.effort ?? 'low' : undefined;
+    reasoningEffort = model.reasoning ? parsed.data.effort ?? model.reasoning.defaultValue : undefined;
     reasons = model.reasons;
-    pricing = await readBillingPricing(modelId);
+    pricing = await readBillingPricing(modelId, provider);
   } catch {
     return errorResponse('Unable to load models. Please retry.', 503);
   }
@@ -295,7 +297,7 @@ export async function handleChat(request: Request) {
     return errorResponse('This model is no longer available. Reload the page and choose another model.', 400);
   }
 
-  // Hold the worst case before calling Phala: at most about one token per
+  // Hold the worst case before calling inference: at most about one token per
   // input character and the upper estimate per image, plus the output cap.
   const requestId = crypto.randomUUID();
   const imageTokens = imageCount * IMAGE_INPUT_TOKENS;
@@ -332,9 +334,9 @@ export async function handleChat(request: Request) {
       outputTokens: estimateTokens(outputCharacters),
     });
 
-  const phala = createOpenAICompatible({
-    name: 'phala',
-    baseURL: PHALA_BASE_URL,
+  const inference = createOpenAICompatible({
+    name: provider.name,
+    baseURL: provider.baseURL,
     apiKey,
     // Streams token usage in the final chunk, which billing depends on.
     includeUsage: true,
@@ -342,11 +344,11 @@ export async function handleChat(request: Request) {
 
   try {
     const result = streamText({
-      model: phala.chatModel(modelId),
+      model: inference.chatModel(modelId),
       messages,
       providerOptions: {
-        phala: {
-          provider: { aci_verified: true },
+        [provider.name]: {
+          ...(provider.name === 'phala' ? { provider: { aci_verified: true } } : {}),
           ...(reasoningEffort ? { reasoningEffort } : {}),
         },
       },
@@ -378,10 +380,10 @@ export async function handleChat(request: Request) {
             : {}),
         });
       },
-      // Phala still bills for what it generated before the user stopped.
+      // Account for what the provider generated before the user stopped.
       onAbort: settleEstimate,
       // Suppress SDK error logging; provider errors can contain request content.
-      // A failure before any output was never billed by Phala.
+      // Release the reservation on a failure before any output.
       onError: () => {
         if (outputCharacters > 0) settleEstimate();
         else settle({ kind: 'release' });

@@ -51,8 +51,8 @@ function Note({ children }: { children: ReactNode }) {
 const REQUEST_PATH = [
   { name: 'Your browser', detail: 'Conversation held in memory' },
   { name: 'Tacendo server', detail: 'Checks sign-in, forwards request' },
-  { name: 'Inference gateway', detail: 'Routes to a verified server' },
-  { name: 'Model in a TEE', detail: 'Runs in isolated hardware' },
+  { name: 'Inference gateway', detail: 'Routes to your selected model' },
+  { name: 'Selected model', detail: 'TEE or Incognito, as labelled' },
 ]
 
 function RequestPath() {
@@ -68,8 +68,8 @@ function RequestPath() {
         ))}
       </ol>
       <figcaption className="text-xs text-muted-foreground/75">
-        Each hop uses HTTPS (TLS). Each hop also decrypts what it receives, so the TEE is the
-        only step that keeps your messages hidden from the people running it.
+        Each hop uses HTTPS (TLS). TEE models protect inference in isolated hardware.
+        Incognito models send the conversation to the model provider outside a TEE.
       </figcaption>
     </figure>
   )
@@ -78,7 +78,7 @@ function RequestPath() {
 const TRUSTED_PARTIES = [
   {
     name: 'Our inference provider and the hardware vendors',
-    role: 'The provider runs the confidential servers, and the hardware makers provide the isolation and attestation that the models rely on.',
+    role: 'For TEE models, the provider and hardware vendors supply isolation and attestation. For Incognito models, NEAR forwards the conversation to the upstream model provider, which can process its contents under its own policies.',
   },
   {
     name: 'Tacendo (us)',
@@ -110,15 +110,15 @@ export const docsGroups: DocsGroup[] = [
         body: (
           <>
             <p>
-              Tacendo runs open-weight models on{' '}
-              <strong className="font-medium text-foreground">confidential computing hardware</strong>{' '}
-              through our inference provider. Models run inside trusted execution environments (TEEs). These are
-              areas of the processor whose memory is encrypted, which keeps it hidden from the
-              machine’s operating system and from the people who run the servers.
+              Tacendo offers models labelled{' '}
+              <strong className="font-medium text-foreground">Private TEE, Attested TEE or Incognito</strong>.
+              TEE models run on confidential computing hardware with isolated, encrypted memory.
+              NEAR’s Incognito models run at the upstream model provider, which receives your
+              conversation. Their inference does not have the same hardware privacy guarantees.
             </p>
             <List>
               <li>Every connection between your browser, our server and our inference provider uses HTTPS.</li>
-              <li>You can only choose models that our inference provider lists as running in a TEE.</li>
+              <li>The model selector shows each model’s privacy category. Incognito models are available when NEAR AI is enabled.</li>
               <li>Saved chats are encrypted in your browser with a key only you can unlock, so our database can’t read them.</li>
               <li>We don’t intentionally log what you write or what the model replies.</li>
               <li>You sign in with a Solana wallet. We don’t ask for an email address or name.</li>
@@ -157,8 +157,9 @@ export const docsGroups: DocsGroup[] = [
               </li>
               <li>
                 <strong className="font-medium text-foreground">Your browser doesn’t check attestation.</strong>{' '}
-                We ask our inference provider to use only verified confidential servers. The app doesn’t yet
-                show you the hardware’s evidence or check it for you.
+                Phala requests ask for verified confidential routing. NEAR’s privacy labels come
+                from its catalog metadata. The app doesn’t retrieve or check attestation evidence
+                for either provider, and Incognito inference has no model-level TEE attestation.
               </li>
               <li>
                 <strong className="font-medium text-foreground">We don’t set other companies’ policies.</strong>{' '}
@@ -187,7 +188,9 @@ export const docsGroups: DocsGroup[] = [
         body: (
           <>
             <p>
-              Your messages make two network hops, and both use TLS. That’s the same encryption
+              Your browser connects to Tacendo, which connects to the inference service over TLS.
+              Incognito requests also pass from NEAR to the upstream model provider.
+              TLS is the same encryption
               behind the padlock in your browser’s address bar.
             </p>
             <List>
@@ -208,7 +211,8 @@ export const docsGroups: DocsGroup[] = [
             </List>
             <Note>
               TLS protects your messages from anyone watching the network, but whoever
-              receives them can read them. That’s why the model runs in a TEE.
+              receives them can read them. TEE models protect inference with hardware isolation;
+              Incognito models let the upstream provider process your conversation.
             </Note>
           </>
         ),
@@ -234,8 +238,8 @@ export const docsGroups: DocsGroup[] = [
             </p>
             <List>
               <li>
-                The model list is loaded from our inference provider’s catalog of TEE models. The
-                server then filters it again so only TEE models are shown.
+                Phala’s model list is filtered to TEE chat models. NEAR’s list includes both TEE
+                and Incognito chat models, with privacy labels based on the catalog metadata.
               </li>
               <li>
                 Before sending a request, the server checks that the model you picked is still in
@@ -247,23 +251,28 @@ export const docsGroups: DocsGroup[] = [
       },
       {
         id: 'verified-routing',
-        label: 'Verified routing',
-        title: 'Verified routing',
+        label: 'Provider routing',
+        title: 'Provider routing',
         icon: Route01Icon,
         body: (
           <>
             <p>
-              Every chat request asks our inference provider for verified routing. This asks it
-              to send your request only to confidential servers that pass its checks.
+              Tacendo uses either Phala or NEAR AI, selected by the server configuration. Phala
+              requests ask for verified routing, so it should only use confidential servers that
+              pass its checks. NEAR offers its own TEE models, attested third-party TEE models,
+              and Incognito models. With Incognito, NEAR uses its own provider account and
+              doesn’t forward your NEAR API key. The upstream provider still receives the
+              conversation and attachments, and executes the model outside a TEE.
             </p>
             <p>
-              If the provider can’t verify the server for the model you picked, you won’t get a
+              If Phala reports that it can’t verify the server for the model you picked, you won’t get a
               reply. Instead you’ll see this message: “We couldn’t verify the selected model’s
               confidential server.” You can then retry or choose another model.
             </p>
             <Note>
-              Our inference provider runs this check, not your browser. The provider publishes
-              attestation reports and receipts for each response, but Tacendo doesn’t show them yet.
+              We rely on the provider’s routing and catalog claims, not checks by your browser.
+              Verification evidence varies by provider and route; Tacendo doesn’t retrieve or
+              show it yet.
             </Note>
           </>
         ),

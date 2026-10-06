@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import DefaultModelForm from './defaultModelForm'
 import ThemeTabs from './themeTabs'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog'
-import { getPhalaModels } from '../../functions/models'
+import { getModels } from '../../functions/models'
 
 type SettingsDialogProps = {
   open: boolean
@@ -30,7 +30,7 @@ export default function SettingsDialog({ open, onOpenChange, savedModel }: Setti
   )
 }
 
-type Catalog = Awaited<ReturnType<typeof getPhalaModels>>
+type Catalog = Awaited<ReturnType<typeof getModels>>
 
 // Mounted only while the dialog is open, so the catalog is fetched on open and
 // the form starts from the latest saved value.
@@ -41,7 +41,7 @@ function DefaultModelSection({ savedModel }: { savedModel: string | null }) {
   useEffect(() => {
     let cancelled = false
     setCatalog(null)
-    void getPhalaModels().then(result => {
+    void getModels().then(result => {
       if (!cancelled) setCatalog(result)
     }).catch(() => {
       if (!cancelled) setCatalog({ models: [], defaultModel: '', error: 'Unable to load models. Please retry.' })

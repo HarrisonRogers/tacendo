@@ -42,10 +42,25 @@ const heroPromptSchema = z.object({ prompt: z.string() });
 // Shown under the hero prompt. Hovering one previews its prompt in the input,
 // and clicking keeps it.
 const SUGGESTIONS = [
-  { label: 'Explain my lab results', prompt: 'Explain these blood test results in plain language and flag anything worth asking my doctor about.' },
-  { label: 'Draft a tough message', prompt: 'Help me write a calm, honest message to my manager about feeling burned out.' },
-  { label: 'Check a contract', prompt: 'Review this contract clause and point out anything unusual or risky for me.' },
-  { label: 'Plan a budget', prompt: 'Help me build a monthly budget to pay off my credit card debt.' },
+  {
+    label: 'Explain my lab results',
+    prompt:
+      'Explain these blood test results in plain language and flag anything worth asking my doctor about.',
+  },
+  {
+    label: 'Draft a tough message',
+    prompt:
+      'Help me write a calm, honest message to my manager about feeling burned out.',
+  },
+  {
+    label: 'Check a contract',
+    prompt:
+      'Review this contract clause and point out anything unusual or risky for me.',
+  },
+  {
+    label: 'Plan a budget',
+    prompt: 'Help me build a monthly budget to pay off my credit card debt.',
+  },
 ];
 
 const NAV_LINKS = [
@@ -68,7 +83,13 @@ type PromptNavProps = {
 // A hero prompt that, as the page scrolls, rises and morphs into a docked navbar.
 // The backdrop stays behind the page and wraps around the bar, so the bar has no
 // surface of its own and blends in like the wordmark.
-export default function PromptNav({ anchorRef, barRef, revealed, exiting, onSubmit }: PromptNavProps) {
+export default function PromptNav({
+  anchorRef,
+  barRef,
+  revealed,
+  exiting,
+  onSubmit,
+}: PromptNavProps) {
   const reduceMotion = useReducedMotion();
   const inputRef = useRef<HTMLInputElement>(null);
   const focusOnUndock = useRef(false);
@@ -101,7 +122,11 @@ export default function PromptNav({ anchorRef, barRef, revealed, exiting, onSubm
   // reads as a glide. On the way up the exact value is lower, so the bar tracks
   // the page and lands on its start as the page reaches the top, rather than
   // lagging behind and dropping into place afterwards.
-  const smoothed = useSpring(target, { stiffness: 160, damping: 28, mass: 0.8 });
+  const smoothed = useSpring(target, {
+    stiffness: 160,
+    damping: 28,
+    mass: 0.8,
+  });
   const progress = useTransform(() => {
     const exact = target.get();
     const soft = smoothed.get();
@@ -111,17 +136,25 @@ export default function PromptNav({ anchorRef, barRef, revealed, exiting, onSubm
   // Rides with the page, then eases into the docked position. It stays between
   // the docked position and where it started.
   const top = useTransform(() =>
-    clamp(NAV_TOP, Math.max(NAV_TOP, anchorTop.get()), mix(anchorTop.get() - scrolled.get(), NAV_TOP, progress.get())),
+    clamp(
+      NAV_TOP,
+      Math.max(NAV_TOP, anchorTop.get()),
+      mix(anchorTop.get() - scrolled.get(), NAV_TOP, progress.get()),
+    ),
   );
   const width = useTransform(() => {
     const available = viewportWidth.get() - GUTTER * 2;
-    return mix(Math.min(HERO_MAX_WIDTH, available), Math.min(NAV_MAX_WIDTH, available), progress.get());
+    return mix(
+      Math.min(HERO_MAX_WIDTH, available),
+      Math.min(NAV_MAX_WIDTH, available),
+      progress.get(),
+    );
   });
   const height = useTransform(progress, [0, 1], [HERO_HEIGHT, NAV_HEIGHT]);
   const heroOpacity = useTransform(progress, [0, 0.4], [1, 0]);
   const navOpacity = useTransform(progress, [0.35, 1], [0, 1]);
 
-  useMotionValueEvent(progress, 'change', value => {
+  useMotionValueEvent(progress, 'change', (value) => {
     setDocked(value > 0.5);
     setCornersHidden(value > 0);
   });
@@ -186,7 +219,9 @@ export default function PromptNav({ anchorRef, barRef, revealed, exiting, onSubm
     if (!input) return;
     input.focus({ preventScroll: true });
     // Puts the caret after the prompt once the new value has rendered.
-    requestAnimationFrame(() => input.setSelectionRange(prompt.length, prompt.length));
+    requestAnimationFrame(() =>
+      input.setSelectionRange(prompt.length, prompt.length),
+    );
   };
 
   const returnToPrompt = () => {
@@ -204,7 +239,9 @@ export default function PromptNav({ anchorRef, barRef, revealed, exiting, onSubm
         ? 'translate-y-0 opacity-100 delay-1300 duration-700 ease-out'
         : 'pointer-events-none -translate-y-2 opacity-0'
   }`;
-  const cornerHideClass = cornersHidden ? 'pointer-events-none opacity-0' : 'opacity-100';
+  const cornerHideClass = cornersHidden
+    ? 'pointer-events-none opacity-0'
+    : 'opacity-100';
   const cornersInert = cornersHidden || exiting || !revealed;
 
   return (
@@ -214,7 +251,9 @@ export default function PromptNav({ anchorRef, barRef, revealed, exiting, onSubm
         className={`${cornerRevealClass} left-4 sm:left-6`}
         style={{ top: NAV_TOP, height: NAV_HEIGHT }}
       >
-        <span className={`flex transition-opacity duration-300 motion-reduce:transition-none ${cornerHideClass}`}>
+        <span
+          className={`flex transition-opacity duration-300 motion-reduce:transition-none ${cornerHideClass}`}
+        >
           <TacendoMark className="size-9" />
         </span>
       </div>
@@ -223,8 +262,8 @@ export default function PromptNav({ anchorRef, barRef, revealed, exiting, onSubm
         className={`${cornerRevealClass} right-4 sm:right-6`}
         style={{ top: NAV_TOP, height: NAV_HEIGHT }}
       >
-        <form.Subscribe selector={state => state.values.prompt.trim()}>
-          {draft => (
+        <form.Subscribe selector={(state) => state.values.prompt.trim()}>
+          {(draft) => (
             <Link
               to="/chat"
               search={draft ? { prompt: draft } : {}}
@@ -242,14 +281,18 @@ export default function PromptNav({ anchorRef, barRef, revealed, exiting, onSubm
           exiting
             ? 'pointer-events-none opacity-0 duration-300'
             : revealed
-              // Delayed to land as the background's intro finishes.
-              ? 'translate-y-0 opacity-100 delay-1300 duration-700 ease-out'
+              ? // Delayed to land as the background's intro finishes.
+                'translate-y-0 opacity-100 delay-1300 duration-700 ease-out'
               : 'pointer-events-none translate-y-3 opacity-0'
         }`}
         style={
           measured
             ? { top, width, height }
-            : { top: HERO_PROMPT_TOP, width: `min(${HERO_MAX_WIDTH}px, 100% - ${GUTTER * 2}px)`, height: HERO_HEIGHT }
+            : {
+                top: HERO_PROMPT_TOP,
+                width: `min(${HERO_MAX_WIDTH}px, 100% - ${GUTTER * 2}px)`,
+                height: HERO_HEIGHT,
+              }
         }
       >
         <div className="absolute inset-0 overflow-hidden rounded-full">
@@ -257,19 +300,19 @@ export default function PromptNav({ anchorRef, barRef, revealed, exiting, onSubm
             style={{ opacity: heroOpacity }}
             inert={docked || exiting || !revealed}
             className="absolute inset-0 flex items-center gap-2 pr-2 pl-6"
-            onSubmit={event => {
+            onSubmit={(event) => {
               event.preventDefault();
               void form.handleSubmit();
             }}
           >
             <form.Field name="prompt">
-              {field => (
+              {(field) => (
                 <input
                   ref={inputRef}
                   id="home-prompt"
                   name={field.name}
                   value={field.state.value}
-                  onChange={event => field.handleChange(event.target.value)}
+                  onChange={(event) => field.handleChange(event.target.value)}
                   onBlur={field.handleBlur}
                   placeholder="Ask anything…"
                   aria-label="Message"
@@ -279,14 +322,20 @@ export default function PromptNav({ anchorRef, barRef, revealed, exiting, onSubm
                 />
               )}
             </form.Field>
-            <form.Subscribe selector={state => state.values.prompt.trim().length > 0}>
-              {hasText => (
+            <form.Subscribe
+              selector={(state) => state.values.prompt.trim().length > 0}
+            >
+              {(hasText) => (
                 <button
                   type="submit"
-                  aria-label={hasText ? 'Continue in chat' : 'Start a chat'}
+                  aria-label={hasText ? 'Continue in chat' : 'Start chatting'}
                   className={`grid size-10 shrink-0 place-items-center rounded-full outline-none transition-colors duration-200 motion-reduce:transition-none ${hasText ? 'bg-primary text-primary-foreground hover:bg-primary/85' : 'bg-foreground/5 text-muted-foreground hover:bg-foreground/10 hover:text-foreground'}`}
                 >
-                  <HugeiconsIcon icon={ArrowUp02Icon} size={18} strokeWidth={2} />
+                  <HugeiconsIcon
+                    icon={ArrowUp02Icon}
+                    size={18}
+                    strokeWidth={2}
+                  />
                 </button>
               )}
             </form.Subscribe>
@@ -307,25 +356,34 @@ export default function PromptNav({ anchorRef, barRef, revealed, exiting, onSubm
               <TacendoMark />
               Tacendo
             </button>
-            <form.Subscribe selector={state => state.values.prompt.trim()}>
-              {draft => (
+            <form.Subscribe selector={(state) => state.values.prompt.trim()}>
+              {(draft) => (
                 <button
                   type="button"
                   onClick={returnToPrompt}
                   aria-label={draft ? `Edit message: ${draft}` : 'Ask anything'}
                   className="flex h-8 max-w-44 min-w-0 shrink items-center gap-1.5 rounded-full border border-border bg-foreground/5 pr-1 pl-3 outline-none transition-colors hover:bg-foreground/10 focus-visible:bg-foreground/10 motion-reduce:transition-none"
                 >
-                  <span className={`truncate text-[12px] ${draft ? 'text-foreground' : 'text-muted-foreground'}`}>
+                  <span
+                    className={`truncate text-[12px] ${draft ? 'text-foreground' : 'text-muted-foreground'}`}
+                  >
                     {draft || 'Ask anything…'}
                   </span>
-                  <span className="grid size-6 shrink-0 place-items-center rounded-full bg-foreground/5 text-muted-foreground" aria-hidden="true">
-                    <HugeiconsIcon icon={ArrowUp02Icon} size={12} strokeWidth={2.25} />
+                  <span
+                    className="grid size-6 shrink-0 place-items-center rounded-full bg-foreground/5 text-muted-foreground"
+                    aria-hidden="true"
+                  >
+                    <HugeiconsIcon
+                      icon={ArrowUp02Icon}
+                      size={12}
+                      strokeWidth={2.25}
+                    />
                   </span>
                 </button>
               )}
             </form.Subscribe>
             <div className="hidden flex-1 items-center justify-center md:flex">
-              {NAV_LINKS.map(link => (
+              {NAV_LINKS.map((link) => (
                 <a
                   key={link.href}
                   href={link.href}
@@ -342,15 +400,15 @@ export default function PromptNav({ anchorRef, barRef, revealed, exiting, onSubm
               </Link>
             </div>
             <div className="flex-1 md:hidden" />
-            <form.Subscribe selector={state => state.values.prompt.trim()}>
-              {draft => (
+            <form.Subscribe selector={(state) => state.values.prompt.trim()}>
+              {(draft) => (
                 <Link
                   to="/chat"
                   search={draft ? { prompt: draft } : {}}
                   preload="intent"
                   className="inline-flex h-9 shrink-0 items-center rounded-full bg-primary px-4 text-[13px] font-semibold text-primary-foreground outline-none transition-colors hover:bg-primary/85 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none"
                 >
-                  Start a chat
+                  Start chatting
                 </Link>
               )}
             </form.Subscribe>
@@ -364,7 +422,7 @@ export default function PromptNav({ anchorRef, barRef, revealed, exiting, onSubm
           // Left out on phones, where they'd crowd the hero.
           className="absolute inset-x-0 top-full mt-5 hidden flex-wrap justify-center gap-x-4 gap-y-3 px-2 sm:flex"
         >
-          {SUGGESTIONS.map(suggestion => (
+          {SUGGESTIONS.map((suggestion) => (
             <li key={suggestion.label}>
               {/* Marked so the backdrop clears a hole around each one, like the bar. */}
               <button

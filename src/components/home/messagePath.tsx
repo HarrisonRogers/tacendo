@@ -2,8 +2,8 @@
 const STEPS = [
   { name: 'Your browser', detail: 'Holds the conversation in memory.' },
   { name: 'Tacendo server', detail: 'Checks your sign-in, forwards the request and keeps no copy.' },
-  { name: 'Inference gateway', detail: 'Routes only to verified confidential servers.' },
-  { name: 'Model in a TEE', detail: 'Runs in hardware-encrypted memory its operators can’t read.' },
+  { name: 'Inference gateway', detail: 'Routes to your selected model.' },
+  { name: 'Selected model', detail: 'TEE models use isolated memory. Incognito models send your prompt to the model provider.' },
 ]
 
 export default function MessagePath() {

@@ -9,9 +9,14 @@ import React, {
   type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
-  type ReactNode
+  type ReactNode,
 } from 'react';
-import { animate, useMotionValue, useMotionValueEvent, useReducedMotion } from 'motion/react';
+import {
+  animate,
+  useMotionValue,
+  useMotionValueEvent,
+  useReducedMotion,
+} from 'motion/react';
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react';
 import {
   ArrowDown01Icon,
@@ -20,13 +25,12 @@ import {
   Cancel01Icon,
   ChartLineData01Icon,
   File02Icon,
-  Globe02Icon,
   HelpCircleIcon,
   Mail01Icon,
   Mic01Icon,
   PlusSignIcon,
   SparklesIcon,
-  Tick02Icon
+  Tick02Icon,
 } from '@hugeicons/core-free-icons';
 import { Skeleton } from '@/components/ui/skeleton';
 import PromptBarAnimation from './promptBarAnimation';
@@ -34,7 +38,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
-  TooltipTrigger
+  TooltipTrigger,
 } from '@/components/animate-ui/components/animate/tooltip';
 export interface PromptBarSource {
   key: string;
@@ -56,6 +60,7 @@ export interface PromptBarModel {
   tag?: string;
   icon?: ReactNode | IconSvgElement;
   company?: string;
+  privacy?: 'Private TEE' | 'Attested TEE' | 'Incognito';
   /** USD per million tokens. */
   inputPrice?: number | null;
   outputPrice?: number | null;
@@ -88,6 +93,7 @@ export interface PromptBarProps {
   selectedModel?: string;
   onModelChange?: (model: string) => void;
   efforts?: string[];
+  reasoningAutomatic?: boolean;
   defaultEffort?: string;
   selectedEffort?: string;
   onEffortChange?: (effort: string) => void;
@@ -102,7 +108,10 @@ export interface PromptBarProps {
    * Prepares files picked, pasted or dropped into the composer, given the ones
    * already attached. Without it, files can't be attached.
    */
-  onAttachFiles?: (files: File[], current: PromptBarAttachment[]) => Promise<PromptBarAttachment[]>;
+  onAttachFiles?: (
+    files: File[],
+    current: PromptBarAttachment[],
+  ) => Promise<PromptBarAttachment[]>;
   /** File types the file picker offers, as an input `accept` list. */
   accept?: string;
   /** Label for the attach button. */
@@ -135,7 +144,10 @@ type Row = {
   outputPrice?: number | null;
 };
 type Token = { kind: 'at' | 'slash'; query: string; start: number };
-type Latest = Pick<PromptBarProps, 'onSend' | 'onStop' | 'onAttachFiles' | 'onDictate' | 'onEffortChange'>;
+type Latest = Pick<
+  PromptBarProps,
+  'onSend' | 'onStop' | 'onAttachFiles' | 'onDictate' | 'onEffortChange'
+>;
 type Spark = {
   x: number;
   y: number;
@@ -154,7 +166,9 @@ interface SendGlyphProps {
   tilt: number;
 }
 
-const ARROW_UP = [12, 4.5, 18.5, 11, 14.25, 11, 14.25, 19.5, 9.75, 19.5, 9.75, 11, 5.5, 11];
+const ARROW_UP = [
+  12, 4.5, 18.5, 11, 14.25, 11, 14.25, 19.5, 9.75, 19.5, 9.75, 11, 5.5, 11,
+];
 const SQUARE = [12, 6, 18, 6, 18, 12, 18, 18, 6, 18, 6, 12, 6, 6];
 const EASE_IN_OUT: [number, number, number, number] = [0.77, 0, 0.175, 1];
 const LINE = 22;
@@ -166,25 +180,52 @@ const DEFAULT_SOURCES: PromptBarSource[] = [
     name: 'Photos & files',
     description: 'Upload from this device',
     icon: Attachment01Icon,
-    attach: true
+    attach: true,
   },
-  { key: 'web', name: 'Web search', description: 'Live results', icon: Globe02Icon },
-  { key: 'sales', name: 'Sales data', description: 'Revenue and churn', icon: ChartLineData01Icon },
-  { key: 'docs', name: 'Documents', description: 'Specs, notes, briefs', icon: File02Icon },
-  { key: 'mail', name: 'Mail', description: 'Read and draft mail', icon: Mail01Icon },
-  { key: 'calendar', name: 'Calendar', description: 'Events and availability', icon: Calendar03Icon }
+  {
+    key: 'sales',
+    name: 'Sales data',
+    description: 'Revenue and churn',
+    icon: ChartLineData01Icon,
+  },
+  {
+    key: 'docs',
+    name: 'Documents',
+    description: 'Specs, notes, briefs',
+    icon: File02Icon,
+  },
+  {
+    key: 'mail',
+    name: 'Mail',
+    description: 'Read and draft mail',
+    icon: Mail01Icon,
+  },
+  {
+    key: 'calendar',
+    name: 'Calendar',
+    description: 'Events and availability',
+    icon: Calendar03Icon,
+  },
 ];
 const DEFAULT_COMMANDS: PromptBarCommand[] = [
-  { key: 'summarize', name: '/summarize', description: 'Digest the thread so far' },
+  {
+    key: 'summarize',
+    name: '/summarize',
+    description: 'Digest the thread so far',
+  },
   { key: 'compare', name: '/compare', description: 'Two options side by side' },
   { key: 'draft', name: '/draft', description: 'Write a first version' },
-  { key: 'explain', name: '/explain', description: 'A plain-language walkthrough' },
-  { key: 'tasks', name: '/tasks', description: 'Turn this into a to-do list' }
+  {
+    key: 'explain',
+    name: '/explain',
+    description: 'A plain-language walkthrough',
+  },
+  { key: 'tasks', name: '/tasks', description: 'Turn this into a to-do list' },
 ];
 const DEFAULT_MODELS: PromptBarModel[] = [
   { key: 'nova-3', name: 'Nova 3', tag: 'Flagship' },
   { key: 'nova-mini', name: 'Nova Mini', tag: 'Fast' },
-  { key: 'nova-2', name: 'Nova 2', tag: 'Legacy' }
+  { key: 'nova-2', name: 'Nova 2', tag: 'Legacy' },
 ];
 const DEFAULT_EFFORTS = ['Low', 'Medium', 'High', 'Extra', 'Max'];
 
@@ -200,11 +241,23 @@ const pathAt = (a: number[], b: number[], t: number) => {
 const parseToken = (draft: string): Token | null => {
   const m = /(^|\s)([@/])([\w-]*)$/.exec(draft);
   if (!m) return null;
-  return { kind: m[2] === '@' ? 'at' : 'slash', query: m[3].toLowerCase(), start: m.index + m[1].length };
+  return {
+    kind: m[2] === '@' ? 'at' : 'slash',
+    query: m[3].toLowerCase(),
+    start: m.index + m[1].length,
+  };
 };
 
 const renderIcon = (icon: ReactNode | IconSvgElement, size: number) =>
-  isValidElement(icon) ? icon : <HugeiconsIcon icon={icon as IconSvgElement} size={size} strokeWidth={1.8} />;
+  isValidElement(icon) ? (
+    icon
+  ) : (
+    <HugeiconsIcon
+      icon={icon as IconSvgElement}
+      size={size}
+      strokeWidth={1.8}
+    />
+  );
 
 function SendGlyph({ busy, morphDuration, squash, tilt }: SendGlyphProps) {
   const reduce = useReducedMotion();
@@ -220,17 +273,21 @@ function SendGlyph({ busy, morphDuration, squash, tilt }: SendGlyphProps) {
     const controls = animate(
       t,
       target,
-      reduce ? { duration: 0 } : { duration: morphDuration / 1000, ease: EASE_IN_OUT }
+      reduce
+        ? { duration: 0 }
+        : { duration: morphDuration / 1000, ease: EASE_IN_OUT },
     );
     return () => controls.stop();
   }, [busy, morphDuration, reduce, t]);
 
-  useMotionValueEvent(t, 'change', v => {
+  useMotionValueEvent(t, 'change', (v) => {
     pathRef.current?.setAttribute('d', pathAt(ARROW_UP, SQUARE, v));
     const goo = reduce ? 0 : Math.sin(v * Math.PI);
     const sx = 1 - squash * goo;
     if (svgRef.current) {
-      svgRef.current.style.transform = goo ? `rotate(${dir.current * tilt * goo}deg) scale(${sx}, ${1 / sx})` : '';
+      svgRef.current.style.transform = goo
+        ? `rotate(${dir.current * tilt * goo}deg) scale(${sx}, ${1 / sx})`
+        : '';
     }
   });
 
@@ -256,9 +313,13 @@ const STYLE = `
 `;
 
 const priceFormatter = new Intl.NumberFormat('en-US', {
-  style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 4,
+  style: 'currency',
+  currency: 'USD',
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 4,
 });
-const formatPrice = (price?: number | null) => price == null ? '—' : priceFormatter.format(price);
+const formatPrice = (price?: number | null) =>
+  price == null ? '—' : priceFormatter.format(price);
 
 const PromptBar: React.FC<PromptBarProps> = ({
   placeholder = 'Ask anything',
@@ -271,6 +332,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
   selectedModel,
   onModelChange,
   efforts = DEFAULT_EFFORTS,
+  reasoningAutomatic = false,
   defaultEffort = '',
   selectedEffort,
   onEffortChange,
@@ -295,7 +357,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
   squash = 0.12,
   tilt = 8,
   pressScale = 0.96,
-  className = ''
+  className = '',
 }) => {
   const reduce = useReducedMotion();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -319,7 +381,9 @@ const PromptBar: React.FC<PromptBarProps> = ({
   const [modelKey, setModelKey] = useState(defaultModel);
   const [plusOpen, setPlusOpen] = useState(false);
   const [modelOpen, setModelOpen] = useState(false);
-  const [modelView, setModelView] = useState<'cheapest' | 'company'>('cheapest');
+  const [modelView, setModelView] = useState<
+    'cheapest' | 'company' | 'private'
+  >('cheapest');
   const [effortOpen, setEffortOpen] = useState(false);
   const [storedEffortIndex, setEffortIndex] = useState(() => {
     const i = efforts.indexOf(defaultEffort);
@@ -330,32 +394,67 @@ const PromptBar: React.FC<PromptBarProps> = ({
   const [listening, setListening] = useState(false);
   const [pressed, setPressed] = useState(false);
 
-  const model = models.find(m => m.key === (selectedModel ?? modelKey)) ?? models[0];
-  const orderedModels = useMemo(() => [...models].sort((a, b) => {
-    if (modelView === 'company') {
-      return (a.company ?? 'Other').localeCompare(b.company ?? 'Other') || a.name.localeCompare(b.name);
-    }
-    return (a.inputPrice ?? Infinity) - (b.inputPrice ?? Infinity)
-      || (a.outputPrice ?? Infinity) - (b.outputPrice ?? Infinity)
-      || a.name.localeCompare(b.name);
-  }), [models, modelView]);
-  const effortIndex = selectedEffort === undefined
-    ? Math.min(storedEffortIndex, Math.max(0, efforts.length - 1))
-    : Math.max(0, efforts.indexOf(selectedEffort));
+  const model =
+    models.find((m) => m.key === (selectedModel ?? modelKey)) ?? models[0];
+  const orderedModels = useMemo(
+    () =>
+      models
+        .filter(
+          (model) =>
+            modelView !== 'private' ||
+            model.privacy === 'Private TEE' ||
+            model.privacy === 'Attested TEE',
+        )
+        .sort((a, b) => {
+          if (modelView === 'company') {
+            return (
+              (a.company ?? 'Other').localeCompare(b.company ?? 'Other') ||
+              a.name.localeCompare(b.name)
+            );
+          }
+          return (
+            (a.inputPrice ?? Infinity) - (b.inputPrice ?? Infinity) ||
+            (a.outputPrice ?? Infinity) - (b.outputPrice ?? Infinity) ||
+            a.name.localeCompare(b.name)
+          );
+        }),
+    [models, modelView],
+  );
+  const effortIndex =
+    selectedEffort === undefined
+      ? Math.min(storedEffortIndex, Math.max(0, efforts.length - 1))
+      : Math.max(0, efforts.indexOf(selectedEffort));
   const parsedToken = dismissed ? null : parseToken(draft);
-  const token = parsedToken?.kind === 'at' && sources.length === 0
-    ? null
-    : parsedToken?.kind === 'slash' && commands.length === 0 ? null : parsedToken;
-  const open = plusOpen ? 'at' : (token?.kind ?? (modelOpen && models.length && !modelsLoading ? 'model' : effortOpen && efforts.length ? 'effort' : null));
+  const token =
+    parsedToken?.kind === 'at' && sources.length === 0
+      ? null
+      : parsedToken?.kind === 'slash' && commands.length === 0
+        ? null
+        : parsedToken;
+  const open = plusOpen
+    ? 'at'
+    : (token?.kind ??
+      (modelOpen && models.length && !modelsLoading
+        ? 'model'
+        : effortOpen && efforts.length
+          ? 'effort'
+          : null));
   const query = plusOpen ? '' : (token?.query ?? '');
   const list = useMemo<Row[]>(() => {
-    if (open === 'at') return sources.filter(s => s.name.toLowerCase().includes(query));
-    if (open === 'slash') return commands.filter(c => c.name.replace(/^\//, '').toLowerCase().startsWith(query));
+    if (open === 'at')
+      return sources.filter((s) => s.name.toLowerCase().includes(query));
+    if (open === 'slash')
+      return commands.filter((c) =>
+        c.name.replace(/^\//, '').toLowerCase().startsWith(query),
+      );
     if (open === 'model') return orderedModels;
     return [];
   }, [open, query, sources, commands, orderedModels]);
   const cursor = Math.min(active, Math.max(0, list.length - 1));
-  const canSend = !sendDisabled && attaching === 0 && (draft.trim().length > 0 || attachments.length > 0);
+  const canSend =
+    !sendDisabled &&
+    attaching === 0 &&
+    (draft.trim().length > 0 || attachments.length > 0);
   const armed = busy || canSend;
   const level = efforts[effortIndex] ?? '';
   const maxed = efforts.length > 1 && effortIndex === efforts.length - 1;
@@ -413,7 +512,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
     () => () => {
       dictation.current += 1;
     },
-    []
+    [],
   );
 
   useEffect(() => {
@@ -448,7 +547,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
         sway: (Math.random() - 0.5) * 10,
         phase: Math.random() * Math.PI * 2,
         life: burst ? Math.random() * 1.2 : 0,
-        span: 2.4 + Math.random() * 2.4
+        span: 2.4 + Math.random() * 2.4,
       });
     };
     const tick = (now: number) => {
@@ -481,21 +580,28 @@ const PromptBar: React.FC<PromptBarProps> = ({
           continue;
         }
         const k = p.life / p.span;
-        const twinkle = 0.7 + 0.3 * Math.sin((now / 160) * (1 + energy) + p.phase);
+        const twinkle =
+          0.7 + 0.3 * Math.sin((now / 160) * (1 + energy) + p.phase);
         p.y += p.vy * dt * speed;
         if (p.y < -4) {
           p.y = h + 3;
           p.x = Math.random() * w;
         }
-        const edge = Math.min(1, Math.max(0, p.y / 14), Math.max(0, (h - p.y) / 14));
-        ctx.globalAlpha = Math.min(1, Math.sin(k * Math.PI) * (0.9 + energy * 0.25) * twinkle) * edge;
+        const edge = Math.min(
+          1,
+          Math.max(0, p.y / 14),
+          Math.max(0, (h - p.y) / 14),
+        );
+        ctx.globalAlpha =
+          Math.min(1, Math.sin(k * Math.PI) * (0.9 + energy * 0.25) * twinkle) *
+          edge;
         ctx.beginPath();
         ctx.arc(
           p.x + Math.sin((now / 900) * (1 + energy * 0.8) + p.phase) * p.sway,
           p.y,
           p.r * twinkle * (1 + energy * 0.35),
           0,
-          Math.PI * 2
+          Math.PI * 2,
         );
         ctx.fill();
       }
@@ -522,12 +628,17 @@ const PromptBar: React.FC<PromptBarProps> = ({
   };
   const effortFromPointer = (e: PointerEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
-    const k = (e.clientX - rect.left - EDGE) / Math.max(1, rect.width - 2 * EDGE);
+    const k =
+      (e.clientX - rect.left - EDGE) / Math.max(1, rect.width - 2 * EDGE);
     setEffort(Math.round(k * (efforts.length - 1)));
   };
   const onEffortKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const step =
-      e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -1 : 0;
+      e.key === 'ArrowRight' || e.key === 'ArrowUp'
+        ? 1
+        : e.key === 'ArrowLeft' || e.key === 'ArrowDown'
+          ? -1
+          : 0;
     if (step) {
       e.preventDefault();
       setEffort(effortIndex + step);
@@ -542,8 +653,10 @@ const PromptBar: React.FC<PromptBarProps> = ({
       focusInput();
     }
   };
-  const stepAt = (i: number) => `calc(${EDGE}px + (100% - ${EDGE * 2}px) * ${i / Math.max(1, efforts.length - 1)})`;
-  const fillAt = (i: number) => (i === efforts.length - 1 ? '100%' : `calc(${stepAt(i)} + 7px)`);
+  const stepAt = (i: number) =>
+    `calc(${EDGE}px + (100% - ${EDGE * 2}px) * ${i / Math.max(1, efforts.length - 1)})`;
+  const fillAt = (i: number) =>
+    i === efforts.length - 1 ? '100%' : `calc(${stepAt(i)} + 7px)`;
 
   const pick = (row: Row) => {
     if (open === 'model') {
@@ -570,17 +683,27 @@ const PromptBar: React.FC<PromptBarProps> = ({
   const addFiles = (files: File[]) => {
     const prepare = latest.current.onAttachFiles;
     if (!files.length || !prepare) return;
-    setAttaching(n => n + 1);
+    setAttaching((n) => n + 1);
     prepare(files, attachments)
-      .then(added => {
-        if (added.length) setAttachments(a => [...a, ...added]);
-      }, () => {})
-      .finally(() => setAttaching(n => n - 1));
+      .then(
+        (added) => {
+          if (added.length) setAttachments((a) => [...a, ...added]);
+        },
+        () => {},
+      )
+      .finally(() => setAttaching((n) => n - 1));
   };
 
   const send = () => {
     if (!canSend || busy) return;
-    if (latest.current.onSend?.(draft.trim(), { attachments, model, effort: level || undefined }) === false) return;
+    if (
+      latest.current.onSend?.(draft.trim(), {
+        attachments,
+        model,
+        effort: level || undefined,
+      }) === false
+    )
+      return;
     setDraft('');
     setAttachments([]);
     setDismissed(false);
@@ -597,23 +720,30 @@ const PromptBar: React.FC<PromptBarProps> = ({
     const seq = ++dictation.current;
     setListening(true);
     Promise.resolve(latest.current.onDictate?.()).then(
-      text => {
+      (text) => {
         if (seq !== dictation.current) return;
         setListening(false);
-        if (text) setDraft(d => (d.trim() ? `${d.trimEnd()} ${text}` : text));
+        if (text) setDraft((d) => (d.trim() ? `${d.trimEnd()} ${text}` : text));
         focusInput();
       },
       () => {
         if (seq === dictation.current) setListening(false);
-      }
+      },
     );
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (open === 'model' && !list.length && e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      return;
+    }
     if (open && list.length) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
-        setActive((cursor + (e.key === 'ArrowDown' ? 1 : list.length - 1)) % list.length);
+        setActive(
+          (cursor + (e.key === 'ArrowDown' ? 1 : list.length - 1)) %
+            list.length,
+        );
         return;
       }
       if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
@@ -648,10 +778,11 @@ const PromptBar: React.FC<PromptBarProps> = ({
       className={`prompt-bar-composer group relative mt-16 text-[14px] leading-[22px] [width:min(var(--pb-w),100%)] [color:var(--pb-ink)]${className ? ` ${className}` : ''}`}
       data-busy={busy ? '' : undefined}
       data-max={maxed ? '' : undefined}
-      onDragOver={e => {
-        if (onAttachFiles && e.dataTransfer.types.includes('Files')) e.preventDefault();
+      onDragOver={(e) => {
+        if (onAttachFiles && e.dataTransfer.types.includes('Files'))
+          e.preventDefault();
       }}
-      onDrop={e => {
+      onDrop={(e) => {
         if (!onAttachFiles || !e.dataTransfer.files.length) return;
         e.preventDefault();
         addFiles(Array.from(e.dataTransfer.files));
@@ -665,73 +796,112 @@ const PromptBar: React.FC<PromptBarProps> = ({
           '--pb-w': `${width}px`,
           '--pb-radius': `${radius}px`,
           '--pb-spark': sparkColor,
-          '--pb-press': pressScale
+          '--pb-press': pressScale,
         } as CSSProperties
       }
     >
       <style>{STYLE}</style>
-      <PromptBarAnimation state={busy ? (thinking ? 'thinking' : 'typing') : (draft.trim() ? 'typing' : 'idle')} />
+      <PromptBarAnimation
+        state={
+          busy
+            ? thinking
+              ? 'thinking'
+              : 'typing'
+            : draft.trim()
+              ? 'typing'
+              : 'idle'
+        }
+      />
       {open ? (
         <div
           className="absolute inset-x-0 bottom-[calc(100%+8px)] z-[2] origin-bottom rounded-xl p-1 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.35),0_1px_2px_rgba(0,0,0,0.08)] [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] [background:var(--pb-menu)] data-[kind=model]:right-auto data-[kind=model]:w-[360px] data-[kind=model]:max-w-full data-[kind=model]:origin-bottom-left data-[kind=effort]:right-auto data-[kind=effort]:w-[248px] data-[kind=effort]:origin-bottom-left data-[kind=effort]:px-3.5 data-[kind=effort]:pt-3 data-[kind=effort]:pb-3.5 motion-reduce:[animation:none]"
           role={open === 'effort' || open === 'model' ? 'dialog' : 'listbox'}
           aria-label={
-            open === 'at' ? 'Sources' : open === 'slash' ? 'Commands' : open === 'model' ? 'Models' : 'Effort'
+            open === 'at'
+              ? 'Sources'
+              : open === 'slash'
+                ? 'Commands'
+                : open === 'model'
+                  ? 'Models'
+                  : 'Effort'
           }
           data-kind={open}
         >
           {open === 'model' ? (
             <div className="px-2 pt-2 pb-2.5">
-              <div role="group" aria-label="Organize models" className="flex gap-1 rounded-lg p-1 [background:color-mix(in_srgb,var(--pb-ink)_5%,transparent)]">
-                {(['cheapest', 'company'] as const).map(view => (
+              <div
+                role="group"
+                aria-label="Organize models"
+                className="flex gap-1 rounded-lg p-1 [background:color-mix(in_srgb,var(--pb-ink)_5%,transparent)]"
+              >
+                {(['cheapest', 'company', 'private'] as const).map((view) => (
                   <button
                     key={view}
                     type="button"
                     aria-pressed={modelView === view}
                     className="flex-1 rounded-md px-3 py-1.5 text-xs font-medium outline-none aria-pressed:shadow-sm aria-pressed:[background:color-mix(in_srgb,var(--pb-ink)_10%,transparent)] focus-visible:ring-1 focus-visible:ring-current"
-                    onMouseDown={e => e.preventDefault()}
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => {
                       setModelView(view);
                       setActive(0);
                       focusInput();
                     }}
-                  >{view === 'cheapest' ? 'Cheapest' : 'By company'}</button>
+                  >
+                    {view === 'cheapest'
+                      ? 'Cheapest'
+                      : view === 'company'
+                        ? 'Company'
+                        : 'Privacy'}
+                  </button>
                 ))}
               </div>
               <p className="mt-2 px-1 text-[11px] leading-4 [color:color-mix(in_srgb,var(--pb-ink)_55%,transparent)]">
-                {modelView === 'cheapest' ? 'Lowest input price first · USD / 1M tokens' : 'Input / output prices · USD / 1M tokens'}
+                {modelView === 'private'
+                  ? 'TEE models only · Lowest input price first · USD / 1M tokens'
+                  : modelView === 'cheapest'
+                    ? 'Lowest input price first · USD / 1M tokens'
+                    : 'Input / output prices · USD / 1M tokens'}
               </p>
             </div>
           ) : null}
           {open === 'effort' ? (
             <>
               <div className="flex items-center gap-2 text-[13px] leading-[18px]">
-                <span className="[color:color-mix(in_srgb,var(--pb-ink)_55%,transparent)]">Effort</span>
+                <span className="[color:color-mix(in_srgb,var(--pb-ink)_55%,transparent)]">
+                  Reasoning
+                </span>
                 <span className="font-medium">{level}</span>
                 <span
                   className="ml-auto inline-flex [color:color-mix(in_srgb,var(--pb-ink)_55%,transparent)]"
-                  title="Higher effort thinks longer before answering"
+                  title="Higher effort can think longer and use more tokens before answering"
                 >
-                  <HugeiconsIcon icon={HelpCircleIcon} size={14} strokeWidth={1.8} />
+                  <HugeiconsIcon
+                    icon={HelpCircleIcon}
+                    size={14}
+                    strokeWidth={1.8}
+                  />
                 </span>
               </div>
               <div className="mt-3 flex justify-between text-[12px] leading-4 [color:color-mix(in_srgb,var(--pb-ink)_55%,transparent)]">
                 <span>Faster</span>
-                <span>Smarter</span>
+                <span>More thinking</span>
               </div>
               <div
                 className="relative mt-2 h-[22px] cursor-pointer touch-none rounded-[11px] outline-none select-none [background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)]"
                 role="slider"
                 tabIndex={0}
-                aria-label="Effort"
+                aria-label="Reasoning effort"
                 aria-valuemin={0}
                 aria-valuemax={efforts.length - 1}
                 aria-valuenow={effortIndex}
                 aria-valuetext={level}
                 style={
-                  { '--pb-effort-x': stepAt(effortIndex), '--pb-effort-fill': fillAt(effortIndex) } as CSSProperties
+                  {
+                    '--pb-effort-x': stepAt(effortIndex),
+                    '--pb-effort-fill': fillAt(effortIndex),
+                  } as CSSProperties
                 }
-                onPointerDown={e => {
+                onPointerDown={(e) => {
                   if (e.button !== 0) return;
                   try {
                     e.currentTarget.setPointerCapture(e.pointerId);
@@ -739,7 +909,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
                   e.currentTarget.focus({ preventScroll: true });
                   effortFromPointer(e);
                 }}
-                onPointerMove={e => {
+                onPointerMove={(e) => {
                   if (e.buttons & 1) effortFromPointer(e);
                 }}
                 onKeyDown={onEffortKey}
@@ -754,12 +924,27 @@ const PromptBar: React.FC<PromptBarProps> = ({
                 ))}
                 <span className="absolute -top-[3px] -ml-[7px] h-7 w-3.5 rounded-[7px] shadow-[0_2px_6px_rgba(0,0,0,0.25)] [left:var(--pb-effort-x)] [background:var(--pb-ink)] [transition:left_220ms_cubic-bezier(0.23,1,0.32,1),background-color_300ms_ease] group-data-[max]:[background:var(--pb-spark)] motion-reduce:[transition:background-color_300ms_ease]" />
               </div>
+              <div className="mt-3 flex gap-1" role="group" aria-label="Reasoning settings">
+                {efforts.map((label, i) => (
+                  <button
+                    key={label}
+                    type="button"
+                    aria-pressed={i === effortIndex}
+                    onClick={() => setEffort(i)}
+                    className="min-w-0 flex-1 cursor-pointer rounded-md px-1 py-1.5 text-[11px] [color:color-mix(in_srgb,var(--pb-ink)_65%,transparent)] aria-pressed:[background:color-mix(in_srgb,var(--pb-ink)_12%,transparent)] aria-pressed:[color:var(--pb-ink)]"
+                  >{label}</button>
+                ))}
+              </div>
             </>
           ) : (
             <div
               role={open === 'model' ? 'listbox' : undefined}
               aria-label={open === 'model' ? 'Models' : undefined}
-              className={open === 'model' ? 'relative max-h-[min(320px,40dvh)] overflow-y-auto overscroll-contain' : undefined}
+              className={
+                open === 'model'
+                  ? 'relative max-h-[min(320px,40dvh)] overflow-y-auto overscroll-contain'
+                  : undefined
+              }
             >
               <span
                 ref={glowRef}
@@ -768,21 +953,28 @@ const PromptBar: React.FC<PromptBarProps> = ({
               />
               {list.map((row, i) => (
                 <React.Fragment key={row.key}>
-                  {open === 'model' && modelView === 'company' && (i === 0 || row.company !== list[i - 1].company) ? (
-                    <div role="presentation" className="px-2 pt-3 pb-1.5 text-[11px] font-semibold tracking-wide [color:color-mix(in_srgb,var(--pb-ink)_55%,transparent)]">
+                  {open === 'model' &&
+                  modelView === 'company' &&
+                  (i === 0 || row.company !== list[i - 1].company) ? (
+                    <div
+                      role="presentation"
+                      className="px-2 pt-3 pb-1.5 text-[11px] font-semibold tracking-wide [color:color-mix(in_srgb,var(--pb-ink)_55%,transparent)]"
+                    >
                       {row.company ?? 'Other'}
                     </div>
                   ) : null}
                   <button
-                    ref={el => {
+                    ref={(el) => {
                       rowRefs.current[i] = el;
                     }}
                     type="button"
                     role="option"
-                    aria-selected={open === 'model' ? row.key === model?.key : i === cursor}
+                    aria-selected={
+                      open === 'model' ? row.key === model?.key : i === cursor
+                    }
                     title={open === 'model' ? row.key : undefined}
                     className={`relative z-[1] flex w-full cursor-pointer items-center gap-2.5 rounded-lg border-0 bg-transparent px-2 text-left text-inherit outline-none [font:inherit] [-webkit-tap-highlight-color:transparent] ${open === 'model' ? 'min-h-12 py-2 focus-visible:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)]' : 'h-9'}`}
-                    onMouseDown={e => e.preventDefault()}
+                    onMouseDown={(e) => e.preventDefault()}
                     onPointerEnter={() => setActive(i)}
                     onClick={() => pick(row)}
                   >
@@ -798,7 +990,9 @@ const PromptBar: React.FC<PromptBarProps> = ({
                     ) : null}
                     {open === 'model' ? (
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[13px] font-medium leading-5">{row.name}</span>
+                        <span className="block truncate text-[13px] font-medium leading-5">
+                          {row.name}
+                        </span>
                         <span className="block text-[11px] leading-4 tabular-nums [color:color-mix(in_srgb,var(--pb-ink)_55%,transparent)]">
                           {row.inputPrice == null && row.outputPrice == null
                             ? 'Price unavailable'
@@ -806,7 +1000,9 @@ const PromptBar: React.FC<PromptBarProps> = ({
                         </span>
                       </span>
                     ) : (
-                      <span className="flex-none text-[13px] font-medium">{row.name}</span>
+                      <span className="flex-none text-[13px] font-medium">
+                        {row.name}
+                      </span>
                     )}
                     {row.description ? (
                       <span className="min-w-0 flex-auto truncate text-[12px] [color:color-mix(in_srgb,var(--pb-ink)_55%,transparent)]">
@@ -822,7 +1018,11 @@ const PromptBar: React.FC<PromptBarProps> = ({
                           className="inline-flex w-4 flex-none justify-center opacity-0 data-[on]:opacity-100"
                           data-on={row.key === model?.key ? '' : undefined}
                         >
-                          <HugeiconsIcon icon={Tick02Icon} size={13} strokeWidth={2.5} />
+                          <HugeiconsIcon
+                            icon={Tick02Icon}
+                            size={13}
+                            strokeWidth={2.5}
+                          />
                         </span>
                       </>
                     ) : null}
@@ -831,7 +1031,9 @@ const PromptBar: React.FC<PromptBarProps> = ({
               ))}
               {list.length === 0 ? (
                 <div className="flex h-9 items-center px-2 text-[12px] [color:color-mix(in_srgb,var(--pb-ink)_55%,transparent)]">
-                  No matches for “{query}”
+                  {open === 'model' && modelView === 'private'
+                    ? 'No private models are currently available.'
+                    : `No matches for “${query}”`}
                 </div>
               ) : null}
             </div>
@@ -843,8 +1045,9 @@ const PromptBar: React.FC<PromptBarProps> = ({
         className="relative isolate flex cursor-text flex-col gap-2 p-3 [background:var(--pb-bg)] [border-radius:var(--pb-radius)] before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:rounded-[inherit] before:opacity-0 before:content-[''] before:[background:radial-gradient(140%_120%_at_0%_100%,color-mix(in_srgb,var(--pb-spark)_26%,transparent),transparent_62%)] before:[transition:opacity_500ms_ease] data-[max]:before:opacity-100"
         role="presentation"
         data-max={maxed ? '' : undefined}
-        onPointerDown={e => {
-          if (e.target === e.currentTarget || e.target === inputRef.current) closeMenus();
+        onPointerDown={(e) => {
+          if (e.target === e.currentTarget || e.target === inputRef.current)
+            closeMenus();
         }}
         onClick={focusInput}
       >
@@ -855,13 +1058,17 @@ const PromptBar: React.FC<PromptBarProps> = ({
         />
         {attachments.length > 0 || attaching > 0 ? (
           <div className="flex flex-wrap gap-1.5">
-            {attachments.map(file => (
+            {attachments.map((file) => (
               <span
                 key={file.id}
                 className="inline-flex h-[26px] items-center gap-1.5 rounded-lg pr-1 pl-2 text-[12px] [animation:prompt-bar-pop_200ms_cubic-bezier(0.23,1,0.32,1)_both] [background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] motion-reduce:[animation:none]"
               >
                 {file.mediaType.startsWith('image/') ? (
-                  <img src={file.url} alt="" className="-ml-1 h-[18px] w-[18px] rounded-[5px] object-cover" />
+                  <img
+                    src={file.url}
+                    alt=""
+                    className="-ml-1 h-[18px] w-[18px] rounded-[5px] object-cover"
+                  />
                 ) : (
                   <HugeiconsIcon icon={File02Icon} size={12} strokeWidth={2} />
                 )}
@@ -870,9 +1077,17 @@ const PromptBar: React.FC<PromptBarProps> = ({
                   type="button"
                   className="inline-grid h-[18px] w-[18px] cursor-pointer place-items-center rounded-[5px] border-0 bg-transparent p-0 text-inherit opacity-60 outline-none [transition:opacity_120ms_ease,background-color_120ms_ease] hover:opacity-100 hover:[background:color-mix(in_srgb,var(--pb-ink)_10%,transparent)]"
                   aria-label={`Remove ${file.name}`}
-                  onClick={() => setAttachments(a => a.filter(other => other.id !== file.id))}
+                  onClick={() =>
+                    setAttachments((a) =>
+                      a.filter((other) => other.id !== file.id),
+                    )
+                  }
                 >
-                  <HugeiconsIcon icon={Cancel01Icon} size={10} strokeWidth={2.5} />
+                  <HugeiconsIcon
+                    icon={Cancel01Icon}
+                    size={10}
+                    strokeWidth={2.5}
+                  />
                 </button>
               </span>
             ))}
@@ -893,7 +1108,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
           value={draft}
           placeholder={listening ? 'Listening…' : placeholder}
           aria-label="Prompt"
-          onChange={e => {
+          onChange={(e) => {
             setDraft(e.target.value);
             typing.current.energy = Math.min(1.6, typing.current.energy + 0.22);
             typing.current.strokes = Math.min(4, typing.current.strokes + 1);
@@ -903,11 +1118,16 @@ const PromptBar: React.FC<PromptBarProps> = ({
           }}
           onFocus={closeMenus}
           onKeyDown={onKeyDown}
-          onPaste={e => {
+          onPaste={(e) => {
             // Copied text can carry an image of itself (e.g. from a
             // spreadsheet); paste it as text.
             const files = Array.from(e.clipboardData.files);
-            if (!files.length || !onAttachFiles || e.clipboardData.types.includes('text/plain')) return;
+            if (
+              !files.length ||
+              !onAttachFiles ||
+              e.clipboardData.types.includes('text/plain')
+            )
+              return;
             e.preventDefault();
             addFiles(files);
           }}
@@ -923,40 +1143,48 @@ const PromptBar: React.FC<PromptBarProps> = ({
                 accept={accept}
                 hidden
                 tabIndex={-1}
-                onChange={e => {
+                onChange={(e) => {
                   addFiles(Array.from(e.target.files ?? []));
                   e.target.value = '';
                 }}
               />
             ) : null}
-            {sources.length > 0 || onAttachFiles ? <Tooltip>
-              <TooltipTrigger asChild>
-                <button
-                  type="button"
-                  className="inline-grid h-7 w-7 flex-none cursor-pointer touch-manipulation place-items-center rounded-lg border-0 bg-transparent p-0 outline-none select-none [color:color-mix(in_srgb,var(--pb-ink)_60%,transparent)] [font:inherit] [-webkit-tap-highlight-color:transparent] [transition:background-color_150ms_ease,color_150ms_ease,transform_160ms_cubic-bezier(0.23,1,0.32,1)] active:[transform:scale(0.94)] data-[on]:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] data-[on]:[color:var(--pb-ink)] motion-reduce:active:[transform:none] [@media(hover:hover)_and_(pointer:fine)]:hover:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:[color:var(--pb-ink)]"
-                  aria-label={sources.length > 0 ? 'Add files and sources' : attachLabel}
-                  aria-expanded={sources.length > 0 ? plusOpen : undefined}
-                  data-on={plusOpen ? '' : undefined}
-                  onMouseDown={e => e.preventDefault()}
-                  onClick={() => {
-                    setModelOpen(false);
-                    setEffortOpen(false);
-                    if (sources.length === 0) {
-                      fileRef.current?.click();
-                      return;
+            {sources.length > 0 || onAttachFiles ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    className="inline-grid h-7 w-7 flex-none cursor-pointer touch-manipulation place-items-center rounded-lg border-0 bg-transparent p-0 outline-none select-none [color:color-mix(in_srgb,var(--pb-ink)_60%,transparent)] [font:inherit] [-webkit-tap-highlight-color:transparent] [transition:background-color_150ms_ease,color_150ms_ease,transform_160ms_cubic-bezier(0.23,1,0.32,1)] active:[transform:scale(0.94)] data-[on]:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] data-[on]:[color:var(--pb-ink)] motion-reduce:active:[transform:none] [@media(hover:hover)_and_(pointer:fine)]:hover:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:[color:var(--pb-ink)]"
+                    aria-label={
+                      sources.length > 0 ? 'Add files and sources' : attachLabel
                     }
-                    setActive(0);
-                    setPlusOpen(v => !v);
-                    focusInput();
-                  }}
-                >
-                  <HugeiconsIcon icon={PlusSignIcon} size={16} strokeWidth={2} />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent hidden={plusOpen}>
-                {sources.length > 0 ? 'Add files and sources' : attachLabel}
-              </TooltipContent>
-            </Tooltip> : null}
+                    aria-expanded={sources.length > 0 ? plusOpen : undefined}
+                    data-on={plusOpen ? '' : undefined}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      setModelOpen(false);
+                      setEffortOpen(false);
+                      if (sources.length === 0) {
+                        fileRef.current?.click();
+                        return;
+                      }
+                      setActive(0);
+                      setPlusOpen((v) => !v);
+                      focusInput();
+                    }}
+                  >
+                    <HugeiconsIcon
+                      icon={PlusSignIcon}
+                      size={16}
+                      strokeWidth={2}
+                    />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent hidden={plusOpen}>
+                  {sources.length > 0 ? 'Add files and sources' : attachLabel}
+                </TooltipContent>
+              </Tooltip>
+            ) : null}
             {modelsLoading ? (
               <Skeleton
                 role="status"
@@ -970,15 +1198,19 @@ const PromptBar: React.FC<PromptBarProps> = ({
                     type="button"
                     className="inline-flex h-7 flex-none cursor-pointer touch-manipulation items-center gap-1 rounded-lg border-0 bg-transparent px-2 text-[12px] font-medium outline-none select-none [color:color-mix(in_srgb,var(--pb-ink)_70%,transparent)] [font:inherit] [-webkit-tap-highlight-color:transparent] [transition:background-color_150ms_ease,color_150ms_ease] data-[on]:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] data-[on]:[color:var(--pb-ink)] [@media(hover:hover)_and_(pointer:fine)]:hover:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:[color:var(--pb-ink)] data-[max]:[color:var(--pb-spark)]! "
                     aria-label="Choose model"
-                    style={{ maxWidth: 'calc(100% - 48px)', minWidth: 0, flexShrink: 1 }}
+                    style={{
+                      maxWidth: 'calc(100% - 48px)',
+                      minWidth: 0,
+                      flexShrink: 1,
+                    }}
                     aria-expanded={modelOpen}
                     data-on={modelOpen ? '' : undefined}
-                    onMouseDown={e => e.preventDefault()}
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => {
                       setPlusOpen(false);
                       setEffortOpen(false);
                       setActive(Math.max(0, orderedModels.indexOf(model)));
-                      setModelOpen(v => !v);
+                      setModelOpen((v) => !v);
                       focusInput();
                     }}
                   >
@@ -988,7 +1220,12 @@ const PromptBar: React.FC<PromptBarProps> = ({
                       </span>
                     ) : null}
                     <span className="truncate">{model.name}</span>
-                    <HugeiconsIcon className="shrink-0" icon={ArrowDown01Icon} size={12} strokeWidth={2.4} />
+                    <HugeiconsIcon
+                      className="shrink-0"
+                      icon={ArrowDown01Icon}
+                      size={12}
+                      strokeWidth={2.4}
+                    />
                   </button>
                 </TooltipTrigger>
                 <TooltipContent hidden={modelOpen}>Choose model</TooltipContent>
@@ -1000,23 +1237,39 @@ const PromptBar: React.FC<PromptBarProps> = ({
                   <button
                     type="button"
                     className="inline-flex h-7 flex-none cursor-pointer touch-manipulation items-center gap-1 rounded-lg border-0 bg-transparent px-2 text-[12px] font-medium outline-none select-none [color:color-mix(in_srgb,var(--pb-ink)_70%,transparent)] [font:inherit] [-webkit-tap-highlight-color:transparent] [transition:background-color_150ms_ease,color_150ms_ease] data-[on]:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] data-[on]:[color:var(--pb-ink)] [@media(hover:hover)_and_(pointer:fine)]:hover:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:[color:var(--pb-ink)] data-[max]:[color:var(--pb-spark)]! "
-                    aria-label="Choose effort"
+                    aria-label={`Choose reasoning: ${level}`}
                     aria-expanded={effortOpen}
                     data-on={effortOpen ? '' : undefined}
                     data-max={maxed ? '' : undefined}
-                    onMouseDown={e => e.preventDefault()}
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => {
                       setPlusOpen(false);
                       setModelOpen(false);
-                      setEffortOpen(v => !v);
+                      setEffortOpen((v) => !v);
                       focusInput();
                     }}
                   >
-                    <HugeiconsIcon icon={SparklesIcon} size={13} strokeWidth={2} />
+                    <HugeiconsIcon
+                      icon={SparklesIcon}
+                      size={13}
+                      strokeWidth={2}
+                    />
                     <span>{level}</span>
                   </button>
                 </TooltipTrigger>
-                <TooltipContent hidden={effortOpen}>Reasoning effort</TooltipContent>
+                <TooltipContent hidden={effortOpen}>
+                  Reasoning effort
+                </TooltipContent>
+              </Tooltip>
+            ) : reasoningAutomatic ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span tabIndex={0} className="inline-flex h-7 items-center gap-1 px-2 text-[12px] [color:color-mix(in_srgb,var(--pb-ink)_55%,transparent)]">
+                    <HugeiconsIcon icon={SparklesIcon} size={13} strokeWidth={2} />
+                    Automatic
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent>Reasoning uses this model’s defaults. The catalog does not advertise adjustable effort.</TooltipContent>
               </Tooltip>
             ) : null}
             <span className="flex-auto" />
@@ -1027,7 +1280,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
                 aria-label={listening ? 'Stop dictation' : 'Dictate'}
                 aria-pressed={listening}
                 data-on={listening ? '' : undefined}
-                onMouseDown={e => e.preventDefault()}
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={toggleListen}
               >
                 {listening ? (
@@ -1051,7 +1304,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
               aria-label={busy ? 'Stop' : 'Send'}
               data-armed={armed ? '' : undefined}
               data-pressed={pressed ? '' : undefined}
-              onMouseDown={e => e.preventDefault()}
+              onMouseDown={(e) => e.preventDefault()}
               onPointerDown={down}
               onPointerUp={up}
               onPointerCancel={up}
@@ -1061,7 +1314,12 @@ const PromptBar: React.FC<PromptBarProps> = ({
                 else send();
               }}
             >
-              <SendGlyph busy={busy} morphDuration={morphDuration} squash={squash} tilt={tilt} />
+              <SendGlyph
+                busy={busy}
+                morphDuration={morphDuration}
+                squash={squash}
+                tilt={tilt}
+              />
             </button>
           </div>
         </TooltipProvider>

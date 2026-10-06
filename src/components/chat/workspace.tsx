@@ -25,9 +25,10 @@ import {
 } from '../ui/messageScroller'
 import { useTheme } from '../theme/themeProvider'
 import { canvasColors } from '../../lib/theme'
-import { getPhalaModels } from '../../functions/models'
+import { getModels } from '../../functions/models'
 import type { WorkspaceHistory } from '../../hooks/useWorkspaceHistory'
 import { ChatNotFoundError } from '../../lib/historyMessages'
+import type { ReasoningValue } from '../../lib/reasoning'
 import {
   AttachmentError,
   MAX_ATTACHMENTS_PER_MESSAGE,
@@ -39,7 +40,6 @@ import {
   type AttachmentFilePart,
 } from '../../lib/attachments'
 
-const EFFORTS = ['Low', 'Medium', 'High']
 const NO_EFFORTS: string[] = []
 
 // Without history (preview mode), chats live only in memory.
@@ -153,15 +153,15 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
   const [initialDraft] = useState(() => initialPrompt?.trim() ?? '')
   const initialPromptHandledRef = useRef(false)
   const { resolvedTheme } = useTheme()
-  const [models, setModels] = useState<Awaited<ReturnType<typeof getPhalaModels>>['models']>([])
+  const [models, setModels] = useState<Awaited<ReturnType<typeof getModels>>['models']>([])
   const composerModels = useMemo(() => models.map(model => ({
     ...model,
-    tag: model.acceptsImages ? 'Images' : undefined,
+    tag: [model.privacy, ...(model.acceptsImages ? ['Images'] : [])].join(' · '),
     icon: <ModelProviderIcon modelId={model.key} />,
   })), [models])
   const [selectedModel, setSelectedModel] = useState('')
   const [appDefaultModel, setAppDefaultModel] = useState('')
-  const [selectedEffort, setSelectedEffort] = useState('Low')
+  const [reasoningSelections, setReasoningSelections] = useState<Record<string, ReasoningValue>>({})
   const [modelsLoading, setModelsLoading] = useState(true)
   const [modelsError, setModelsError] = useState<string | null>(null)
   const [modelsRetry, setModelsRetry] = useState(0)
@@ -212,7 +212,7 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
     let cancelled = false
     setModelsLoading(true)
     setModelsError(null)
-    void getPhalaModels().then(catalog => {
+    void getModels().then(catalog => {
       if (cancelled) return
       setModelsError(catalog.error)
       setModels(catalog.models)
@@ -242,15 +242,30 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
   // /api/chat answers 402 when the credit can't cover the reply's worst case.
   const creditError = APICallError.isInstance(error) && error.statusCode === 402
   const selected = models.find(model => model.key === selectedModel)
-  const supportsEffort = selected?.supportsReasoningEffort ?? false
+  const reasoning = selected?.reasoning
+  const selectedReasoning = reasoning
+    ? reasoning.options.find(option => option.value === reasoningSelections[selectedModel])
+      ?? reasoning.options.find(option => option.value === reasoning.defaultValue)
+    : undefined
+  const efforts = reasoning?.options.map(option => option.label) ?? NO_EFFORTS
+  const requestOptionsFor = (modelKey: string, label?: string) => {
+    const model = models.find(model => model.key === modelKey)
+    const control = model?.reasoning
+    const option = control
+      ? control.options.find(option => label !== undefined
+        ? option.label === label : option.value === reasoningSelections[modelKey])
+        ?? control.options.find(option => option.value === control.defaultValue)
+      : undefined
+    return {
+      model: modelKey,
+      ...(option ? { effort: option.value } : {}),
+    }
+  }
   // Every image in the chat is sent again with each message.
   const chatImages = useMemo(() => messages.reduce((total, message) => total + message.parts.filter(isImagePart).length, 0), [messages])
   const imagesUnsupported = chatImages > 0 && selected !== undefined && !selected.acceptsImages
   const canSend = !chatDisabledReason && !outOfCredit && !loadingChat && inferenceConnected && !modelsLoading && !modelsError && Boolean(selectedModel) && !imagesUnsupported
-  const requestOptions = {
-    model: selectedModel,
-    ...(supportsEffort ? { effort: selectedEffort.toLowerCase() } : {}),
-  }
+  const requestOptions = requestOptionsFor(selectedModel)
 
   // Sends the initial prompt once the models and balance have loaded. If
   // sending isn't possible, it stays in the composer for the user to send.
@@ -513,9 +528,13 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
             modelsLoading={modelsLoading}
             selectedModel={selectedModel}
             onModelChange={setSelectedModel}
-            efforts={supportsEffort ? EFFORTS : NO_EFFORTS}
-            selectedEffort={selectedEffort}
-            onEffortChange={setSelectedEffort}
+            efforts={efforts}
+            reasoningAutomatic={Boolean(selected?.reasons && !reasoning)}
+            selectedEffort={selectedReasoning?.label}
+            onEffortChange={label => {
+              const option = reasoning?.options.find(option => option.label === label)
+              if (option) setReasoningSelections(current => ({ ...current, [selectedModel]: option.value }))
+            }}
             busy={busy}
             thinking={waitingForText}
             sendDisabled={!canSend}
@@ -541,10 +560,7 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
               setAttachError(null)
               detail.attachments.forEach(attachment => preparedRef.current.delete(attachment.id))
               void sendMessage(text.trim() ? { text, files } : { files }, {
-                body: {
-                  model: detail.model.key,
-                  ...(supportsEffort && detail.effort ? { effort: detail.effort.toLowerCase() } : {}),
-                },
+                body: requestOptionsFor(detail.model.key, detail.effort),
               })
             }}
           />
@@ -555,6 +571,12 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
                 ? 'This chat is encrypted in your browser and synced to your devices. Messages still pass through our server to reach the model.'
                 : 'This chat is saved on this device only. Messages still pass through our server to reach the model.'}
           </p>
+          {selected?.privacy === 'Incognito' && (
+            <p role="status" className="mt-1.5 text-center text-xs text-muted-foreground/75">
+              Incognito: the model provider receives this conversation and its attachments.
+              Inference runs outside a TEE.
+            </p>
+          )}
         </footer>
       </SidebarInset>
     </SidebarProvider>
