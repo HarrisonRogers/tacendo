@@ -20,6 +20,7 @@ import PromptNav, {
   NAV_BOTTOM,
 } from '../components/home/promptNav';
 import StorageDemo from '../components/home/storageDemo';
+import SiteFooter from '../components/ui/siteFooter';
 import { useTheme } from '../components/theme/themeProvider';
 import { canvasColors } from '../lib/theme';
 
@@ -370,17 +371,7 @@ function Home() {
           </section>
         </div>
 
-        <footer className="border-t border-border/50">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-6 text-[13px] text-muted-foreground sm:px-6">
-            <span>Tacendo</span>
-            <Link
-              to="/docs"
-              className="transition-colors hover:text-foreground"
-            >
-              Security docs
-            </Link>
-          </div>
-        </footer>
+        <SiteFooter />
       </motion.div>
     </main>
   );

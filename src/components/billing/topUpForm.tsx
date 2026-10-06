@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useForm } from '@tanstack/react-form'
+import { Link } from '@tanstack/react-router'
 import { useAction } from 'convex/react'
 import { ConvexError } from 'convex/values'
 import { usePrivy } from '@privy-io/react-auth'
@@ -231,6 +232,11 @@ export default function TopUpForm({ network, testnet, walletAddress, userId }: T
           ? `Test mode: pays with test ${network.tokens.map(token => token.asset).join(' or ')} on ${NETWORK_LABELS[network.network]}, so turn on your wallet’s testnet mode. `
           : `Paid on ${NETWORK_LABELS[network.network]}. 1 ${network.tokens[0]?.asset ?? 'USDC'} adds $1 of credit. `}
         Your wallet also charges a small network fee in SOL.
+      </p>
+      <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+        You’re buying prepaid usage credits. Before confirming, read the payment and refund terms in our{' '}
+        <Link to="/terms" hash="credits" target="_blank" rel="noopener noreferrer" className="text-link underline underline-offset-4">Terms & conditions (opens in a new tab)</Link>.
+        {' '}Confirmed blockchain transfers cannot be cancelled; your statutory refund rights still apply.
       </p>
 
       {!wallet && (

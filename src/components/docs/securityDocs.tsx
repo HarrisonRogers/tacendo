@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Link } from '@tanstack/react-router'
 import type { IconSvgElement } from '@hugeicons/react'
 import {
   Alert02Icon,
@@ -89,12 +90,12 @@ const TRUSTED_PARTIES = [
     role: 'Runs our server and may record request details such as IP addresses and timing.',
   },
   {
-    name: 'Privy',
-    role: 'Handles sign-in. It never receives what you write in chats.',
+    name: 'Our authentication service',
+    role: 'Handles wallet sign-in and sessions. Chat content is not sent to it for authentication.',
   },
   {
-    name: 'Convex',
-    role: 'Stores your account record and encrypted chat history. It can’t read your messages or chat titles, but can see how many chats and messages you have, their sizes and when they were saved.',
+    name: 'Our database service',
+    role: 'Stores account and billing records, preferences, and encrypted chat history. It can’t read saved messages or chat titles, but can see account ownership, record counts, sizes and when they were saved.',
   },
 ]
 
@@ -334,13 +335,13 @@ export const docsGroups: DocsGroup[] = [
         body: (
           <>
             <p>
-              You sign in with a Solana wallet you already have, through Privy. We don’t create
+              You sign in with a Solana wallet you already have, through our authentication service. We don’t create
               wallets for you or ask for an email address. Your chat passkey only
               unlocks your chats in your browser; it isn’t used to sign in.
             </p>
             <p>Your account record only holds what we need to confirm it’s you:</p>
             <List>
-              <li>Your wallet address and Privy user ID</li>
+              <li>Your wallet address and authentication identifier</li>
               <li>Whether your account is active</li>
               <li>When the record was last updated</li>
             </List>
@@ -377,6 +378,10 @@ export const docsGroups: DocsGroup[] = [
                 </div>
               ))}
             </dl>
+            <p>
+              Our <Link to="/privacy" hash="providers" className="text-link underline decoration-link-underline underline-offset-4">Privacy policy</Link> lists
+              the providers involved and the information they handle.
+            </p>
           </>
         ),
       },
@@ -389,8 +394,8 @@ export const docsGroups: DocsGroup[] = [
           <>
             <p>You don’t have to take our word for some of this. You can check it in your browser:</p>
             <List>
-              <li>Open your browser’s developer tools and go to the Network tab. When you chat, you should see requests to <Code>/api/chat</Code> and a Convex connection. The messages sent to Convex contain only encrypted bytes, never your text.</li>
-              <li>Look under Application → Storage. You won’t find your conversation or keys there.</li>
+              <li>Open your browser’s developer tools and go to the Network tab. When you chat, you should see requests to <Code>/api/chat</Code> and connections to our database service. Synced chat titles, messages and attachments are sent to the database service as encrypted data; account and billing metadata remain readable.</li>
+              <li>Look under Application → Storage. Device-only history and its local encryption key are stored in your browser, with chat content encrypted. Decrypted synced chats and unlocked sync keys are held in memory.</li>
               <li>Lock your chats from the sidebar and confirm the conversation disappears until you unlock again.</li>
             </List>
           </>

@@ -3,6 +3,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { usePrivy } from '@privy-io/react-auth'
 import { useWallets } from '@privy-io/react-auth/solana'
 import { z } from 'zod'
+import LegalLinks from '../components/ui/legalLinks'
 
 const searchSchema = z.object({
   state: z.string().regex(/^[0-9a-f-]{36}$/i).optional().catch(undefined),
@@ -95,6 +96,9 @@ function MobileAuth() {
         </button>
       )}
       {error && <p role="alert" className="mt-6 text-sm text-destructive">{error}</p>}
+      <footer className="mt-8 text-xs text-muted-foreground">
+        <LegalLinks />
+      </footer>
     </main>
   )
 }

@@ -7,6 +7,7 @@ import { api } from '../../../convex/_generated/api'
 import { authConfigured } from './authProvider'
 import ConvexAuthProvider, { convexConfigured } from './convexAuthProvider'
 import ShinyText from '../effects/shinyText'
+import SiteFooter from '../ui/siteFooter'
 
 // Renders children only for a Privy session created with a Solana wallet and
 // an active, provisioned Convex user. This is a UX gate; /api/chat and Convex
@@ -67,6 +68,10 @@ function PrivyGate({ children }: { children: ReactNode }) {
   } else if (!authenticated) {
     screen = (
       <GateScreen message="Sign in with your Solana wallet to start chatting.">
+        <p className="mt-6 text-xs leading-relaxed text-muted-foreground">
+          By signing in, you agree to our <Link to="/terms" className="text-link underline underline-offset-4">Terms & conditions</Link>.
+          {' '}Read our <Link to="/privacy" className="text-link underline underline-offset-4">Privacy policy</Link> for how your information is handled.
+        </p>
         <button type="button" onClick={() => login()} className={buttonClass}>Sign in with Solana</button>
       </GateScreen>
     )
@@ -148,14 +153,15 @@ function LoadingScreen({ show }: { show: boolean }) {
 
 function GateScreen({ message, children }: { message: string, children?: ReactNode }) {
   return (
-    <main className="flex h-dvh flex-col bg-background text-foreground">
+    <div className="flex min-h-dvh flex-col bg-background text-foreground">
       <header className="flex shrink-0 items-center border-b border-border/50 px-5 py-4 sm:px-8">
         <Link to="/" className="font-heading text-lg font-medium tracking-tight">Tacendo</Link>
       </header>
-      <div className="mx-auto flex max-w-md flex-1 flex-col items-center justify-center px-6 text-center">
+      <main className="mx-auto flex max-w-md flex-1 flex-col items-center justify-center px-6 py-8 text-center">
         <p role="status" className="text-muted-foreground">{message}</p>
         {children}
-      </div>
-    </main>
+      </main>
+      <SiteFooter />
+    </div>
   )
 }

@@ -3,6 +3,7 @@ import { HugeiconsIcon } from '@hugeicons/react';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import BranchedMenu from '../components/docs/branchedMenu';
 import { docsGroups, docsSections } from '../components/docs/securityDocs';
+import SiteFooter from '../components/ui/siteFooter';
 
 export const Route = createFileRoute('/docs')({
   head: () => ({
@@ -168,6 +169,7 @@ function Docs() {
           </div>
         </article>
       </div>
+      <SiteFooter />
     </div>
   );
 }

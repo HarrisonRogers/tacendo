@@ -17,6 +17,10 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
       appId={PRIVY_APP_ID}
       config={{
         loginMethods: ['wallet'],
+        legal: {
+          termsAndConditionsUrl: '/terms',
+          privacyPolicyUrl: '/privacy',
+        },
         appearance: {
           walletChainType: 'solana-only',
           theme: resolvedTheme,

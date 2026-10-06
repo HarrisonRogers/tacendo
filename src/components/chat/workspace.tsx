@@ -3,6 +3,7 @@ import { useChat } from '@ai-sdk/react'
 import { APICallError, DefaultChatTransport } from 'ai'
 import { Link, useBlocker, type ShouldBlockFn } from '@tanstack/react-router'
 import TacendoMark from '../ui/tacendoMark'
+import LegalLinks from '../ui/legalLinks'
 import PromptBar, { type PromptBarAttachment } from './promptBar'
 import ModelProviderIcon from './modelProviderIcon'
 import MessageMarkdown from './messageMarkdown'
@@ -577,6 +578,10 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
               Inference runs outside a TEE.
             </p>
           )}
+          <p className="mt-2 text-center text-xs text-muted-foreground/75">
+            AI can make mistakes. Check important information.
+          </p>
+          <LegalLinks className="mt-1 text-xs text-muted-foreground/75" />
         </footer>
       </SidebarInset>
     </SidebarProvider>
