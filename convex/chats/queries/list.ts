@@ -34,6 +34,23 @@ export const chats = query({
   },
 });
 
+// One of the caller's chats by its client ID, for opening a chat that isn't in
+// the loaded list (e.g. from a link). Another user's chat ID finds nothing.
+export const chat = query({
+  args: { chatId: v.string() },
+  returns: v.union(v.object({ wrappedKey: encryptedBlob }), v.null()),
+  handler: async (ctx, args) => {
+    const user = await requireActiveUser(ctx);
+    const chat = await ctx.db
+      .query("chats")
+      .withIndex("by_ownerId_and_clientChatId", (q) =>
+        q.eq("ownerId", user._id).eq("clientChatId", args.chatId),
+      )
+      .unique();
+    return chat ? { wrappedKey: chat.wrappedKey } : null;
+  },
+});
+
 // Messages in one of the caller's chats, in conversation order. The chat is
 // looked up under the caller's ID, so another user's chat ID finds nothing.
 // Each message lists its attachments in order, with a URL for downloading

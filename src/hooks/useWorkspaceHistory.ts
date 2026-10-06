@@ -1,11 +1,14 @@
 import { useCallback, useMemo } from 'react'
 import type { UIMessage } from 'ai'
 import type { ChatSection } from '../components/sidebar/chatSidebar'
+import { ChatNotFoundError } from '../lib/historyMessages'
 import type { DeviceHistory } from './useDeviceHistory'
 import type { ChatHistory } from './useEncryptedHistory'
 
 export type WorkspaceHistory = {
   sections: ChatSection[]
+  // Whether chats can be loaded by ID yet.
+  ready: boolean
   // Whether a chat (or, for null, the next new chat) is synced rather than
   // kept on this device.
   isSynced: (chatId: string | null) => boolean
@@ -28,8 +31,11 @@ export function useWorkspaceHistory(
   )
 
   const load = useCallback((chatId: string) => {
-    return isSynced(chatId) ? synced!.load(chatId) : device.load(chatId)
-  }, [device, synced, isSynced])
+    if (isSynced(chatId)) return synced!.load(chatId)
+    // Without synced history, a chat not on this device may be a locked synced chat.
+    if (!device.has(chatId)) return Promise.reject(new ChatNotFoundError(Boolean(onUnlockSynced)))
+    return device.load(chatId)
+  }, [device, synced, isSynced, onUnlockSynced])
 
   const sync = useCallback((chatId: string, messages: UIMessage[]) => {
     return isSynced(chatId) ? synced!.sync(chatId, messages) : device.sync(chatId, messages)
@@ -61,5 +67,5 @@ export function useWorkspaceHistory(
     return [{ ...deviceSection, receivesNewChats: true }]
   }, [device.chats, synced, onUnlockSynced])
 
-  return useMemo(() => ({ sections, isSynced, load, sync, remove }), [sections, isSynced, load, sync, remove])
+  return useMemo(() => ({ sections, ready: device.ready, isSynced, load, sync, remove }), [sections, device.ready, isSynced, load, sync, remove])
 }

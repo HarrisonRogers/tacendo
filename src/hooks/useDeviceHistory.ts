@@ -24,6 +24,8 @@ import { contexts, decryptBytes, decryptText, encryptBytes, encryptText } from '
 
 export type DeviceHistory = {
   chats: ChatSummary[]
+  // Whether the saved chats have been listed, so `has` can be relied on.
+  ready: boolean
   // Whether the chat is saved on this device (rather than synced).
   has: (chatId: string) => boolean
   load: (chatId: string) => Promise<UIMessage[]>
@@ -34,6 +36,7 @@ export type DeviceHistory = {
 // Chats saved only in this browser; see src/lib/deviceHistoryStore.ts.
 export function useDeviceHistory(userId: string): DeviceHistory {
   const [chats, setChats] = useState<ChatSummary[]>([])
+  const [ready, setReady] = useState(false)
   const idsRef = useRef(new Set<string>())
   // `${chatId}:${messageId}` for messages whose attachments are saved. A
   // message's files never change, so they're written once.
@@ -63,6 +66,7 @@ export function useDeviceHistory(userId: string): DeviceHistory {
         // Storage unavailable (e.g. blocked in private browsing). New chats
         // will fail to save and say so.
       }
+      if (!cancelled) setReady(true)
     })()
     return () => { cancelled = true }
   }, [userId])
@@ -146,5 +150,5 @@ export function useDeviceHistory(userId: string): DeviceHistory {
     return run
   }, [userId])
 
-  return useMemo(() => ({ chats, has, load, sync, remove }), [chats, has, load, sync, remove])
+  return useMemo(() => ({ chats, ready, has, load, sync, remove }), [chats, ready, has, load, sync, remove])
 }

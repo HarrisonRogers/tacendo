@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { useQuery } from 'convex/react';
 import { usePrivy } from '@privy-io/react-auth';
 import { useWallets } from '@privy-io/react-auth/solana';
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, useParams } from '@tanstack/react-router';
 import { z } from 'zod';
 import { api } from '../../convex/_generated/api';
 import AuthGate from '../components/auth/authGate';
@@ -26,10 +26,14 @@ const chatSearchSchema = z.object({
   prompt: z.string().optional().catch(undefined),
 });
 
+// Layout for /chat (a new chat) and /chat/$chatId (a saved chat). The
+// workspace stays mounted while switching chats and follows the URL's chat.
 export const Route = createFileRoute('/chat')({
   validateSearch: chatSearchSchema,
   ssr: 'data-only',
   loader: () => getWorkspaceInfo(),
+  // Only on entering /chat, not on every switch between chats.
+  shouldReload: false,
   head: () => ({ meta: [{ title: 'Tacendo — Chat' }] }),
   component: ProtectedWorkspace,
 });
@@ -93,10 +97,22 @@ function SignedInWorkspaceView({
   const { description, inferenceConnected } = Route.useLoaderData();
   const { prompt } = Route.useSearch();
   const navigate = Route.useNavigate();
+  // The chat ID is random and reveals nothing about the chat. The page title
+  // stays generic so chat titles don't end up in browser history.
+  const { chatId } = useParams({ strict: false });
+  const openChat = useCallback(
+    (id: string | null, replace = false) => {
+      void (id
+        ? navigate({ to: '/chat/$chatId', params: { chatId: id }, search: {}, replace })
+        : navigate({ to: '/chat', search: {}, replace }));
+    },
+    [navigate],
+  );
   // Replaced rather than pushed, so going back or reloading doesn't send it again.
-  const clearPrompt = useCallback(() => {
-    void navigate({ search: {}, replace: true });
-  }, [navigate]);
+  const clearPrompt = useCallback(
+    () => openChat(chatId ?? null, true),
+    [openChat, chatId],
+  );
   const { getAccessToken, logout } = usePrivy();
   const { wallets } = useWallets();
   const { userId, status, openSync, lock } = useSync();
@@ -152,6 +168,8 @@ function SignedInWorkspaceView({
         initialPrompt={prompt}
         onInitialPromptHandled={clearPrompt}
         onTopUp={openCredits}
+        chatId={chatId}
+        onOpenChat={openChat}
       />
       <SettingsDialog
         open={settingsOpen}

@@ -114,3 +114,12 @@ export function titleFrom(message: UIMessage) {
       .join(', ');
   return text.length > 80 ? `${text.slice(0, 79)}…` : text || 'New chat';
 }
+
+// A chat that isn't in the user's history, e.g. a link to a deleted chat.
+// `syncedLocked` means it may be a synced chat that's locked.
+export class ChatNotFoundError extends Error {
+  constructor(readonly syncedLocked = false) {
+    super('Chat not found.');
+    this.name = 'ChatNotFoundError';
+  }
+}

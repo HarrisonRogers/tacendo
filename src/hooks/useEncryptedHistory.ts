@@ -10,6 +10,7 @@ import { useVault } from '../components/vault/vaultGate'
 import type { ChatSummary } from '../components/sidebar/chatSidebar'
 import { bytesToDataUrl, dataUrlBytes, type AttachmentFilePart } from '../lib/attachments'
 import {
+  ChatNotFoundError,
   fileParts,
   restoreMessage,
   savableMessages,
@@ -118,14 +119,19 @@ export function useEncryptedHistory(): ChatHistory {
   const chatKey = useCallback((chatId: string, wrappedKey?: EncryptedBlob) => {
     let key = keysRef.current.get(chatId)
     if (!key) {
-      wrappedKey ??= resultsRef.current.find(chat => chat.chatId === chatId)?.wrappedKey
-      if (!wrappedKey) return Promise.reject(new Error('Chat not found.'))
-      key = unwrapKey(wrappedKey, masterKey, contexts.chatKey(userId, chatId), CHAT_KEY_USAGES)
+      key = (async () => {
+        // A chat opened from a link may not be in the loaded pages.
+        const wrapped = wrappedKey
+          ?? resultsRef.current.find(chat => chat.chatId === chatId)?.wrappedKey
+          ?? (await convex.query(api.chats.queries.list.chat, { chatId }))?.wrappedKey
+        if (!wrapped) throw new ChatNotFoundError()
+        return await unwrapKey(wrapped, masterKey, contexts.chatKey(userId, chatId), CHAT_KEY_USAGES)
+      })()
       keysRef.current.set(chatId, key)
       key.catch(() => keysRef.current.delete(chatId))
     }
     return key
-  }, [masterKey, userId])
+  }, [convex, masterKey, userId])
 
   useEffect(() => {
     let cancelled = false

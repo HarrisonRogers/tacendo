@@ -27,6 +27,7 @@ import { useTheme } from '../theme/themeProvider'
 import { canvasColors } from '../../lib/theme'
 import { getPhalaModels } from '../../functions/models'
 import type { WorkspaceHistory } from '../../hooks/useWorkspaceHistory'
+import { ChatNotFoundError } from '../../lib/historyMessages'
 import {
   AttachmentError,
   MAX_ATTACHMENTS_PER_MESSAGE,
@@ -69,9 +70,15 @@ type WorkspaceProps = {
   onInitialPromptHandled?: () => void
   // Opens the credits dialog, when billing is available.
   onTopUp?: () => void
+  // The chat in the URL, when chats have URLs. The workspace follows it,
+  // including back and forward.
+  chatId?: string
+  // Puts a chat (or, for null, a new chat) in the URL. Without it, chats are
+  // switched in place.
+  onOpenChat?: (chatId: string | null, replace?: boolean) => void
 }
 
-export default function Workspace({ description, inferenceConnected, getAccessToken, account, chatDisabledReason, history, defaultModel, outOfCredit, creditLoading, initialPrompt, onInitialPromptHandled, onTopUp }: WorkspaceProps) {
+export default function Workspace({ description, inferenceConnected, getAccessToken, account, chatDisabledReason, history, defaultModel, outOfCredit, creditLoading, initialPrompt, onInitialPromptHandled, onTopUp, chatId: urlChatId, onOpenChat }: WorkspaceProps) {
   const pageRef = useRef<HTMLDivElement>(null)
   const exitAnimationsRef = useRef<Animation[]>([])
   const exitingRef = useRef(false)
@@ -82,9 +89,16 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
   defaultModelRef.current = defaultModel
   // The chat being saved to; set when its first message is saved.
   const chatIdRef = useRef<string | null>(null)
+  // The chat shown or being loaded; null for a new chat.
+  const targetChatRef = useRef<string | null>(null)
   const loadTokenRef = useRef(0)
+  const onOpenChatRef = useRef(onOpenChat)
+  onOpenChatRef.current = onOpenChat
+  const urlChatIdRef = useRef(urlChatId)
+  urlChatIdRef.current = urlChatId
   const [activeChatId, setActiveChatId] = useState<string | null>(null)
-  const [loadingChat, setLoadingChat] = useState(false)
+  // A chat opened from its URL starts loading once history is ready.
+  const [loadingChat, setLoadingChat] = useState(() => Boolean(onOpenChat && history && urlChatId))
   const [historyError, setHistoryError] = useState<string | null>(null)
   const [attachError, setAttachError] = useState<string | null>(null)
   // Prepared files in the composer, by attachment ID, until they're sent.
@@ -101,7 +115,7 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
     prepareSendMessagesRequest: async ({ id, messages, body, trigger, messageId }) => {
       const current = historyRef.current
       if (current) {
-        chatIdRef.current ??= crypto.randomUUID()
+        if (!chatIdRef.current) targetChatRef.current = chatIdRef.current = crypto.randomUUID()
         const chatId = chatIdRef.current
         try {
           await current.sync(chatId, messages)
@@ -109,6 +123,8 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
           throw new Error('Your message couldn’t be saved, so it wasn’t sent. Please retry.')
         }
         setActiveChatId(chatId)
+        // A new chat gets its URL once it's saved, replacing the new chat's.
+        if (chatId !== urlChatIdRef.current) onOpenChatRef.current?.(chatId, true)
       }
       // Reasoning is only shown; the server replays text alone, so it isn't sent back.
       const outgoing = messages.map(message => ({ ...message, parts: message.parts.filter(part => part.type !== 'reasoning') }))
@@ -149,6 +165,8 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
   const [modelsError, setModelsError] = useState<string | null>(null)
   const [modelsRetry, setModelsRetry] = useState(0)
   const busy = status === 'submitted' || status === 'streaming'
+  const busyRef = useRef(busy)
+  busyRef.current = busy
   const lastMessage = messages.at(-1)
   const waitingForText = busy && (
     lastMessage?.role !== 'assistant' ||
@@ -168,6 +186,11 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
     enableBeforeUnload: false,
     shouldBlockFn: useCallback<ShouldBlockFn>(async ({ current, next }) => {
       if (exitingRef.current) return true
+      // Chats can't be switched during a reply, including with back and forward.
+      if (busyRef.current && onOpenChatRef.current && (next.routeId === '/chat/' || next.routeId === '/chat/$chatId')) {
+        const nextChatId = (next.params as { chatId?: string }).chatId ?? null
+        if (nextChatId !== targetChatRef.current) return true
+      }
       if (current.routeId === next.routeId || next.routeId !== '/') return false
       const page = pageRef.current
       if (!page || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false
@@ -264,6 +287,7 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
     if (busy) return
     loadTokenRef.current++
     chatIdRef.current = null
+    targetChatRef.current = null
     setMessages([])
     setActiveChatId(null)
     setLoadingChat(false)
@@ -275,7 +299,8 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
   }
 
   const selectChat = async (chatId: string) => {
-    if (busy || !history || chatId === activeChatId) return
+    if (busy || !history || chatId === targetChatRef.current) return
+    targetChatRef.current = chatId
     const token = ++loadTokenRef.current
     setLoadingChat(true)
     setHistoryError(null)
@@ -289,8 +314,15 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
       preparedRef.current.clear()
       clearError()
       setComposerKey(key => key + 1)
-    } catch {
-      if (token === loadTokenRef.current) setHistoryError('This chat couldn’t be decrypted. It may be damaged or from another account.')
+    } catch (error) {
+      if (token !== loadTokenRef.current) return
+      // Still showing the previous chat, so selecting this one again retries.
+      targetChatRef.current = chatIdRef.current
+      setHistoryError(error instanceof ChatNotFoundError
+        ? error.syncedLocked
+          ? 'This chat isn’t saved on this device. If it’s a synced chat, unlock synced chats to open it.'
+          : 'This chat couldn’t be found. It may have been deleted.'
+        : 'This chat couldn’t be decrypted. It may be damaged or from another account.')
     } finally {
       if (token === loadTokenRef.current) setLoadingChat(false)
     }
@@ -300,10 +332,37 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
     if (busy || !history) return
     try {
       await history.remove(chatId)
-      if (chatId === chatIdRef.current) newChat()
+      if (chatId === chatIdRef.current || chatId === targetChatRef.current) {
+        newChat()
+        onOpenChat?.(null, true)
+      }
     } catch {
       setHistoryError('This chat couldn’t be deleted. Please retry.')
     }
+  }
+
+  // Follows the URL. Waits until history can tell a chat on this device from
+  // a synced one. A URL that fails to load is left as is, so unlocking synced
+  // chats can open it.
+  const historyReady = history?.ready ?? false
+  useEffect(() => {
+    if (!onOpenChat || !historyReady) return
+    const chatId = urlChatId ?? null
+    if (chatId === targetChatRef.current) return
+    if (chatId) void selectChat(chatId)
+    else newChat()
+  }, [urlChatId, historyReady])
+
+  // Called directly as well as through the URL, which may not change (e.g.
+  // retrying a chat that failed to load).
+  const openChat = (chatId: string) => {
+    void selectChat(chatId)
+    onOpenChat?.(chatId)
+  }
+
+  const startNewChat = () => {
+    newChat()
+    onOpenChat?.(null)
   }
 
   return (
@@ -312,16 +371,18 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
         sections={history?.sections ?? NO_HISTORY}
         activeChatId={activeChatId}
         account={account}
-        newChatDisabled={busy || (messages.length === 0 && activeChatId === null && !loadingChat)}
+        newChatDisabled={busy || (messages.length === 0 && activeChatId === null && !loadingChat && !urlChatId)}
         chatsDisabled={busy}
-        onNewChat={newChat}
-        onSelectChat={chatId => { void selectChat(chatId) }}
+        onNewChat={startNewChat}
+        onSelectChat={openChat}
         onDeleteChat={history ? chatId => { void deleteChat(chatId) } : undefined}
       />
       <SidebarInset className="h-dvh min-w-0 overflow-hidden bg-background">
         <WorkspaceHeader />
 
-        {messages.length === 0 ? (
+        {messages.length === 0 && loadingChat ? (
+          <div className="flex-1" aria-busy />
+        ) : messages.length === 0 ? (
           <div className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-12 text-center">
             <p className="mb-4 text-xs tracking-[0.2em] text-muted-foreground/75 uppercase">A fresh conversation</p>
             <h1 className="font-heading text-3xl font-medium tracking-tight sm:text-4xl">What’s on your mind?</h1>
