@@ -517,6 +517,7 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
             selectedEffort={selectedEffort}
             onEffortChange={setSelectedEffort}
             busy={busy}
+            thinking={waitingForText}
             sendDisabled={!canSend}
             onStop={() => { void stop() }}
             onAttachFiles={attachFiles}

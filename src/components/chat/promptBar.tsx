@@ -29,6 +29,7 @@ import {
   Tick02Icon
 } from '@hugeicons/core-free-icons';
 import { Skeleton } from '@/components/ui/skeleton';
+import PromptBarAnimation from './promptBarAnimation';
 import {
   Tooltip,
   TooltipContent,
@@ -91,6 +92,8 @@ export interface PromptBarProps {
   selectedEffort?: string;
   onEffortChange?: (effort: string) => void;
   busy?: boolean;
+  /** Keeps the lock thinking until the reply starts producing text. */
+  thinking?: boolean;
   sendDisabled?: boolean;
   /** Return false to keep the draft, e.g. when it can't be sent yet. */
   onSend?: (text: string, detail: PromptBarSendDetail) => void | boolean;
@@ -272,6 +275,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
   selectedEffort,
   onEffortChange,
   busy = false,
+  thinking = busy,
   sendDisabled = false,
   onSend,
   onStop,
@@ -641,7 +645,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
   return (
     <div
       ref={rootRef}
-      className={`group relative text-[14px] leading-[22px] [width:min(var(--pb-w),100%)] [color:var(--pb-ink)]${className ? ` ${className}` : ''}`}
+      className={`prompt-bar-composer group relative mt-16 text-[14px] leading-[22px] [width:min(var(--pb-w),100%)] [color:var(--pb-ink)]${className ? ` ${className}` : ''}`}
       data-busy={busy ? '' : undefined}
       data-max={maxed ? '' : undefined}
       onDragOver={e => {
@@ -666,6 +670,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
       }
     >
       <style>{STYLE}</style>
+      <PromptBarAnimation state={busy ? (thinking ? 'thinking' : 'typing') : (draft.trim() ? 'typing' : 'idle')} />
       {open ? (
         <div
           className="absolute inset-x-0 bottom-[calc(100%+8px)] z-[2] origin-bottom rounded-xl p-1 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.35),0_1px_2px_rgba(0,0,0,0.08)] [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] [background:var(--pb-menu)] data-[kind=model]:right-auto data-[kind=model]:w-[360px] data-[kind=model]:max-w-full data-[kind=model]:origin-bottom-left data-[kind=effort]:right-auto data-[kind=effort]:w-[248px] data-[kind=effort]:origin-bottom-left data-[kind=effort]:px-3.5 data-[kind=effort]:pt-3 data-[kind=effort]:pb-3.5 motion-reduce:[animation:none]"
