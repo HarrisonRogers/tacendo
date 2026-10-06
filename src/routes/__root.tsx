@@ -19,6 +19,12 @@ export const Route = createRootRoute({
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
       { title: 'Tacendo' },
     ],
+    links: [
+      { rel: 'icon', href: '/favicon.ico', sizes: '16x16 32x32 48x48' },
+      { rel: 'icon', type: 'image/png', sizes: '32x32', href: '/favicon32.png' },
+      { rel: 'icon', type: 'image/svg+xml', sizes: 'any', href: '/favicon.svg' },
+      { rel: 'apple-touch-icon', sizes: '180x180', href: '/appleTouchIcon.png' },
+    ],
   }),
   headers: () => ({ 'Cache-Control': 'no-store' }),
   shellComponent: RootDocument,

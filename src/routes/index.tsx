@@ -121,6 +121,7 @@ function Home() {
           // backdrop follows the CSS token to avoid a flash in light mode.
           className="bg-background!"
           text="Tacendo"
+          fontFamily="'Outfit Variable', sans-serif"
           textRef={wordmarkRef}
           textHidden={wordmarkHidden}
           shapes="mixed"

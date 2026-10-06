@@ -22,6 +22,7 @@ import {
 } from '../animate-ui/components/headless/accordion'
 import SidebarAccount, { type WorkspaceAccount } from './sidebarAccount'
 import DeleteChatDialog from './deleteChatDialog'
+import TacendoMark from '../ui/tacendoMark'
 
 export type ChatSummary = {
   id: string
@@ -74,7 +75,10 @@ export default function ChatSidebar({ sections, activeChatId, account, newChatDi
       <Sidebar className="border-sidebar-border">
         <SidebarHeader className="gap-0 p-0">
           <div className="flex h-15 shrink-0 items-center border-b border-sidebar-border px-4">
-            <Link to="/" className="font-heading text-lg font-medium tracking-tight text-foreground">Tacendo</Link>
+            <Link to="/" className="flex items-center gap-2 font-heading text-lg font-medium tracking-tight text-foreground">
+              <TacendoMark />
+              <span>Tacendo</span>
+            </Link>
           </div>
           <SidebarMenu className="p-2">
             <SidebarMenuItem>

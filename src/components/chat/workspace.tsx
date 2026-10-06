@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useChat } from '@ai-sdk/react'
 import { APICallError, DefaultChatTransport } from 'ai'
 import { Link, useBlocker, type ShouldBlockFn } from '@tanstack/react-router'
+import TacendoMark from '../ui/tacendoMark'
 import PromptBar, { type PromptBarAttachment } from './promptBar'
 import ModelProviderIcon from './modelProviderIcon'
 import MessageMarkdown from './messageMarkdown'
@@ -501,7 +502,10 @@ function WorkspaceHeader() {
     <header className="flex h-15 shrink-0 items-center gap-3 border-b border-border/50 px-4 sm:px-6">
       <SidebarTrigger className="text-muted-foreground hover:bg-accent hover:text-foreground" />
       {(isMobile || state === 'collapsed') && (
-        <Link to="/" className="font-heading text-lg font-medium tracking-tight">Tacendo</Link>
+        <Link to="/" className="flex shrink-0 items-center gap-2 font-heading text-lg font-medium tracking-tight">
+          <TacendoMark />
+          <span>Tacendo</span>
+        </Link>
       )}
     </header>
   )
