@@ -100,6 +100,10 @@ export interface PromptBarProps {
    * already attached. Without it, files can't be attached.
    */
   onAttachFiles?: (files: File[], current: PromptBarAttachment[]) => Promise<PromptBarAttachment[]>;
+  /** File types the file picker offers, as an input `accept` list. */
+  accept?: string;
+  /** Label for the attach button. */
+  attachLabel?: string;
   onDictate?: () => string | void | Promise<string | void>;
   background?: string;
   color?: string;
@@ -272,6 +276,8 @@ const PromptBar: React.FC<PromptBarProps> = ({
   onSend,
   onStop,
   onAttachFiles,
+  accept,
+  attachLabel = 'Attach images or files',
   onDictate,
   background = '#27272a',
   color = '#f5f5f5',
@@ -909,6 +915,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
                 ref={fileRef}
                 type="file"
                 multiple
+                accept={accept}
                 hidden
                 tabIndex={-1}
                 onChange={e => {
@@ -922,7 +929,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
                 <button
                   type="button"
                   className="inline-grid h-7 w-7 flex-none cursor-pointer touch-manipulation place-items-center rounded-lg border-0 bg-transparent p-0 outline-none select-none [color:color-mix(in_srgb,var(--pb-ink)_60%,transparent)] [font:inherit] [-webkit-tap-highlight-color:transparent] [transition:background-color_150ms_ease,color_150ms_ease,transform_160ms_cubic-bezier(0.23,1,0.32,1)] active:[transform:scale(0.94)] data-[on]:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] data-[on]:[color:var(--pb-ink)] motion-reduce:active:[transform:none] [@media(hover:hover)_and_(pointer:fine)]:hover:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:[color:var(--pb-ink)]"
-                  aria-label={sources.length > 0 ? 'Add files and sources' : 'Attach images or files'}
+                  aria-label={sources.length > 0 ? 'Add files and sources' : attachLabel}
                   aria-expanded={sources.length > 0 ? plusOpen : undefined}
                   data-on={plusOpen ? '' : undefined}
                   onMouseDown={e => e.preventDefault()}
@@ -942,7 +949,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
                 </button>
               </TooltipTrigger>
               <TooltipContent hidden={plusOpen}>
-                {sources.length > 0 ? 'Add files and sources' : 'Attach images or files'}
+                {sources.length > 0 ? 'Add files and sources' : attachLabel}
               </TooltipContent>
             </Tooltip> : null}
             {modelsLoading ? (

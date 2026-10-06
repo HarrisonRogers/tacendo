@@ -104,6 +104,19 @@ async function readText(file: File) {
   throw new AttachmentError(`${filename(file)} can’t be attached. Attach images or text files, such as code, Markdown or CSV. PDFs and documents aren’t supported yet.`)
 }
 
+// Text files are recognised by their contents, so any UTF-8 file can be
+// dropped or pasted. The file picker offers these common ones.
+const TEXT_FILE_EXTENSIONS = [
+  '.txt', '.md', '.markdown', '.csv', '.tsv', '.json', '.jsonl', '.yaml', '.yml', '.toml', '.xml', '.ini', '.env', '.log',
+  '.html', '.css', '.scss', '.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.vue', '.svelte',
+  '.py', '.rb', '.php', '.go', '.rs', '.java', '.kt', '.swift', '.c', '.h', '.cpp', '.hpp', '.cs', '.sh', '.zsh', '.sql', '.graphql',
+]
+
+// The file picker's accept list: only files the selected model can read.
+export function attachmentAccept({ allowImages }: { allowImages: boolean }) {
+  return [...(allowImages ? ['image/*'] : []), 'text/*', ...TEXT_FILE_EXTENSIONS].join(',')
+}
+
 // Throws an AttachmentError, with a message to show, when a file can't be attached.
 export async function prepareAttachment(file: File, { allowImages }: { allowImages: boolean }): Promise<AttachmentFilePart> {
   if (file.type.startsWith('image/')) {

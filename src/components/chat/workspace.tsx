@@ -32,6 +32,7 @@ import {
   AttachmentError,
   MAX_ATTACHMENTS_PER_MESSAGE,
   MAX_IMAGES_PER_CHAT,
+  attachmentAccept,
   isAttachmentPart,
   isImagePart,
   prepareAttachment,
@@ -519,6 +520,8 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
             sendDisabled={!canSend}
             onStop={() => { void stop() }}
             onAttachFiles={attachFiles}
+            accept={attachmentAccept({ allowImages: selected?.acceptsImages ?? false })}
+            attachLabel={selected?.acceptsImages ? 'Attach images or files' : 'Attach text files'}
             onSend={(text, detail) => {
               const files = detail.attachments.flatMap(attachment => {
                 const file = preparedRef.current.get(attachment.id)

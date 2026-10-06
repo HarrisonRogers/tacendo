@@ -1,0 +1,88 @@
+.tacendo-mark {
+  --tacendo-sequence-duration: 3.4s;
+}
+
+.tacendo-mark__art {
+  transform-origin: 50% 70%;
+  animation: var(--tacendo-struggle-animation, none);
+}
+
+.tacendo-mark__shackle {
+  /* The asset's body meets the shackle at y=96 in its 256-unit viewBox. */
+  clip-path: inset(0 0 62.5% 0);
+  transform-origin: 50% 37.5%;
+  animation: var(--tacendo-shackle-animation, none);
+}
+
+.tacendo-mark__body {
+  clip-path: inset(37.5% 0 0 0);
+}
+
+.tacendo-mark__open-eyes {
+  opacity: 0;
+  animation: var(--tacendo-open-animation, none);
+}
+
+.tacendo-mark__gaze {
+  animation: var(--tacendo-gaze-animation, none);
+}
+
+.tacendo-mark__eye {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: var(--tacendo-lids-animation, none);
+}
+
+@keyframes tacendo-open-eyes {
+  0%, 4%, 100% { opacity: 0; }
+  12%, 88% { opacity: 1; }
+}
+
+@keyframes tacendo-lids {
+  0%, 4%, 100% { transform: scaleY(0.08); }
+  12%, 88% { transform: scaleY(1); }
+}
+
+@keyframes tacendo-look-around {
+  0%, 14%, 54%, 100% { transform: translateX(0); }
+  20%, 30% { transform: translateX(-10px); }
+  38%, 48% { transform: translateX(10px); }
+}
+
+@keyframes tacendo-struggle {
+  0%, 54%, 84%, 100% { transform: rotate(0deg); }
+  60% { transform: rotate(-6deg); }
+  64% { transform: rotate(6deg); }
+  68% { transform: rotate(-5deg); }
+  72% { transform: rotate(5deg); }
+  76% { transform: rotate(-3deg); }
+  80% { transform: rotate(3deg); }
+}
+
+@keyframes tacendo-tug-shackle {
+  0%, 54%, 84%, 100% { transform: scaleY(1); }
+  60%, 68%, 76% { transform: scaleY(1.13); }
+  64%, 72%, 80% { transform: scaleY(1.02); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tacendo-mark[data-animate='true']:focus-within,
+  :is(a, button):focus-visible .tacendo-mark[data-animate='true'] {
+    --tacendo-open-animation: tacendo-open-eyes var(--tacendo-sequence-duration) ease-in-out both;
+    --tacendo-lids-animation: tacendo-lids var(--tacendo-sequence-duration) ease-in-out both;
+    --tacendo-gaze-animation: tacendo-look-around var(--tacendo-sequence-duration) ease-in-out both;
+    --tacendo-struggle-animation: tacendo-struggle var(--tacendo-sequence-duration) ease-in-out both;
+    --tacendo-shackle-animation: tacendo-tug-shackle var(--tacendo-sequence-duration) ease-in-out both;
+  }
+
+  @media (hover: hover) {
+    .tacendo-mark[data-animate='true']:hover,
+    :is(a, button):hover .tacendo-mark[data-animate='true'] {
+      --tacendo-open-animation: tacendo-open-eyes var(--tacendo-sequence-duration) ease-in-out both;
+      --tacendo-lids-animation: tacendo-lids var(--tacendo-sequence-duration) ease-in-out both;
+      --tacendo-gaze-animation: tacendo-look-around var(--tacendo-sequence-duration) ease-in-out both;
+      --tacendo-struggle-animation: tacendo-struggle var(--tacendo-sequence-duration) ease-in-out both;
+      --tacendo-shackle-animation: tacendo-tug-shackle var(--tacendo-sequence-duration) ease-in-out both;
+    }
+  }
+}
