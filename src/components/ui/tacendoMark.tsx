@@ -1,6 +1,8 @@
-export default function TacendoMark() {
+import { cn } from "cn"
+
+export default function TacendoMark({ className }: { className?: string }) {
   return (
-    <span aria-hidden="true" className="inline-flex size-7 shrink-0">
+    <span aria-hidden="true" className={cn("inline-flex size-7 shrink-0", className)}>
       <img
         src="/brand/sleepyLockLight.svg"
         alt=""

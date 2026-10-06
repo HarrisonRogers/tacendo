@@ -16,6 +16,7 @@ import {
   useTransform,
 } from 'motion/react';
 import { z } from 'zod';
+import TacendoMark from '../ui/tacendoMark';
 
 // The hero stacks the wordmark over the prompt and centers the two together.
 // The wordmark's height is the height of its glyphs, sized so it fits the width.
@@ -79,6 +80,8 @@ export default function PromptNav({ anchorRef, barRef, revealed, exiting, onSubm
   // Until measured, CSS places the bar in the hero so the server render matches.
   const [measured, setMeasured] = useState(false);
   const [docked, setDocked] = useState(false);
+  // The corner items belong to the intro, so they go once the bar starts to morph.
+  const [cornersHidden, setCornersHidden] = useState(false);
 
   const form = useForm({
     defaultValues: { prompt: '' },
@@ -118,7 +121,10 @@ export default function PromptNav({ anchorRef, barRef, revealed, exiting, onSubm
   const heroOpacity = useTransform(progress, [0, 0.4], [1, 0]);
   const navOpacity = useTransform(progress, [0.35, 1], [0, 1]);
 
-  useMotionValueEvent(progress, 'change', value => setDocked(value > 0.5));
+  useMotionValueEvent(progress, 'change', value => {
+    setDocked(value > 0.5);
+    setCornersHidden(value > 0);
+  });
 
   useEffect(() => {
     const anchor = anchorRef.current;
@@ -129,6 +135,7 @@ export default function PromptNav({ anchorRef, barRef, revealed, exiting, onSubm
       viewportWidth.set(document.documentElement.clientWidth);
       setMeasured(true);
       setDocked(progress.get() > 0.5);
+      setCornersHidden(progress.get() > 0);
     };
     measure();
     // The hero follows the dynamic viewport height, which changes as mobile
@@ -188,151 +195,194 @@ export default function PromptNav({ anchorRef, barRef, revealed, exiting, onSubm
     window.scrollTo({ top: 0 });
   };
 
+  // The outer layer fades in with the intro, and the inner one fades on scroll, so
+  // coming back to the top doesn't wait on the intro's delay.
+  const cornerRevealClass = `fixed z-40 flex items-center transition-[opacity,translate] motion-reduce:transition-none ${
+    exiting
+      ? 'pointer-events-none opacity-0 duration-300'
+      : revealed
+        ? 'translate-y-0 opacity-100 delay-1300 duration-700 ease-out'
+        : 'pointer-events-none -translate-y-2 opacity-0'
+  }`;
+  const cornerHideClass = cornersHidden ? 'pointer-events-none opacity-0' : 'opacity-100';
+  const cornersInert = cornersHidden || exiting || !revealed;
+
   return (
-    <motion.div
-      ref={barRef}
-      className={`fixed inset-x-0 z-40 mx-auto rounded-full transition-[opacity,translate] motion-reduce:transition-none ${
-        exiting
-          ? 'pointer-events-none opacity-0 duration-300'
-          : revealed
-            // Delayed to land as the background's intro finishes.
-            ? 'translate-y-0 opacity-100 delay-1300 duration-700 ease-out'
-            : 'pointer-events-none translate-y-3 opacity-0'
-      }`}
-      style={
-        measured
-          ? { top, width, height }
-          : { top: HERO_PROMPT_TOP, width: `min(${HERO_MAX_WIDTH}px, 100% - ${GUTTER * 2}px)`, height: HERO_HEIGHT }
-      }
-    >
-      <div className="absolute inset-0 overflow-hidden rounded-full">
-        <motion.form
-          style={{ opacity: heroOpacity }}
-          inert={docked || exiting || !revealed}
-          className="absolute inset-0 flex items-center gap-2 pr-2 pl-6"
-          onSubmit={event => {
-            event.preventDefault();
-            void form.handleSubmit();
-          }}
-        >
-          <form.Field name="prompt">
-            {field => (
-              <input
-                ref={inputRef}
-                id="home-prompt"
-                name={field.name}
-                value={field.state.value}
-                onChange={event => field.handleChange(event.target.value)}
-                onBlur={field.handleBlur}
-                placeholder="Ask anything…"
-                aria-label="Message"
-                autoComplete="off"
-                enterKeyHint="send"
-                className="h-full min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-muted-foreground/75 [@media(pointer:coarse)]:text-base"
-              />
-            )}
-          </form.Field>
-          <form.Subscribe selector={state => state.values.prompt.trim().length > 0}>
-            {hasText => (
-              <button
-                type="submit"
-                aria-label={hasText ? 'Continue in chat' : 'Start a chat'}
-                className={`grid size-10 shrink-0 place-items-center rounded-full outline-none transition-colors duration-200 motion-reduce:transition-none ${hasText ? 'bg-primary text-primary-foreground hover:bg-primary/85' : 'bg-foreground/5 text-muted-foreground hover:bg-foreground/10 hover:text-foreground'}`}
-              >
-                <HugeiconsIcon icon={ArrowUp02Icon} size={18} strokeWidth={2} />
-              </button>
-            )}
-          </form.Subscribe>
-        </motion.form>
-
-        <motion.nav
-          aria-label="Main"
-          style={{ opacity: navOpacity }}
-          inert={!docked || exiting || !revealed}
-          className="absolute inset-0 flex items-center gap-1.5 px-2"
-        >
-          <button
-            type="button"
-            onClick={() => window.scrollTo({ top: 0 })}
-            aria-label="Tacendo, back to top"
-            className="shrink-0 rounded-full px-3 py-1 font-heading text-lg font-medium tracking-tight outline-none focus-visible:bg-foreground/10"
-          >
-            Tacendo
-          </button>
-          <form.Subscribe selector={state => state.values.prompt.trim()}>
-            {draft => (
-              <button
-                type="button"
-                onClick={returnToPrompt}
-                aria-label={draft ? `Edit message: ${draft}` : 'Ask anything'}
-                className="flex h-8 max-w-44 min-w-0 shrink items-center gap-1.5 rounded-full border border-border bg-foreground/5 pr-1 pl-3 outline-none transition-colors hover:bg-foreground/10 focus-visible:bg-foreground/10 motion-reduce:transition-none"
-              >
-                <span className={`truncate text-[12px] ${draft ? 'text-foreground' : 'text-muted-foreground'}`}>
-                  {draft || 'Ask anything…'}
-                </span>
-                <span className="grid size-6 shrink-0 place-items-center rounded-full bg-foreground/5 text-muted-foreground" aria-hidden="true">
-                  <HugeiconsIcon icon={ArrowUp02Icon} size={12} strokeWidth={2.25} />
-                </span>
-              </button>
-            )}
-          </form.Subscribe>
-          <div className="hidden flex-1 items-center justify-center md:flex">
-            {NAV_LINKS.map(link => (
-              <a
-                key={link.href}
-                href={link.href}
-                className="rounded-full px-3 py-1 text-sm font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:bg-foreground/10 focus-visible:text-foreground motion-reduce:transition-none"
-              >
-                {link.label}
-              </a>
-            ))}
-            <Link
-              to="/docs"
-              className="rounded-full px-3 py-1 text-sm font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:bg-foreground/10 focus-visible:text-foreground motion-reduce:transition-none"
-            >
-              Docs
-            </Link>
-          </div>
-          <div className="flex-1 md:hidden" />
-          <form.Subscribe selector={state => state.values.prompt.trim()}>
-            {draft => (
-              <Link
-                to="/chat"
-                search={draft ? { prompt: draft } : {}}
-                preload="intent"
-                className="inline-flex h-9 shrink-0 items-center rounded-full bg-primary px-4 text-[13px] font-semibold text-primary-foreground outline-none transition-colors hover:bg-primary/85 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none"
-              >
-                Start a chat
-              </Link>
-            )}
-          </form.Subscribe>
-        </motion.nav>
-      </div>
-
-      <motion.ul
-        aria-label="Example prompts"
-        style={{ opacity: heroOpacity }}
-        inert={docked || exiting || !revealed}
-        className="absolute inset-x-0 top-full mt-5 flex flex-wrap justify-center gap-x-4 gap-y-3 px-2"
+    <>
+      <div
+        inert={cornersInert}
+        className={`${cornerRevealClass} left-4 sm:left-6`}
+        style={{ top: NAV_TOP, height: NAV_HEIGHT }}
       >
-        {SUGGESTIONS.map(suggestion => (
-          <li key={suggestion.label}>
-            {/* Marked so the backdrop clears a hole around each one, like the bar. */}
+        <span className={`flex transition-opacity duration-300 motion-reduce:transition-none ${cornerHideClass}`}>
+          <TacendoMark className="size-9" />
+        </span>
+      </div>
+      <div
+        inert={cornersInert}
+        className={`${cornerRevealClass} right-4 sm:right-6`}
+        style={{ top: NAV_TOP, height: NAV_HEIGHT }}
+      >
+        <form.Subscribe selector={state => state.values.prompt.trim()}>
+          {draft => (
+            <Link
+              to="/chat"
+              search={draft ? { prompt: draft } : {}}
+              preload="intent"
+              className={`inline-flex h-9 shrink-0 items-center rounded-full bg-primary px-4 text-[13px] font-semibold text-primary-foreground outline-none hover:bg-primary/85 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background transition-[opacity,background-color] duration-300 motion-reduce:transition-none ${cornerHideClass}`}
+            >
+              Start chatting
+            </Link>
+          )}
+        </form.Subscribe>
+      </div>
+      <motion.div
+        ref={barRef}
+        className={`fixed inset-x-0 z-40 mx-auto rounded-full transition-[opacity,translate] motion-reduce:transition-none ${
+          exiting
+            ? 'pointer-events-none opacity-0 duration-300'
+            : revealed
+              // Delayed to land as the background's intro finishes.
+              ? 'translate-y-0 opacity-100 delay-1300 duration-700 ease-out'
+              : 'pointer-events-none translate-y-3 opacity-0'
+        }`}
+        style={
+          measured
+            ? { top, width, height }
+            : { top: HERO_PROMPT_TOP, width: `min(${HERO_MAX_WIDTH}px, 100% - ${GUTTER * 2}px)`, height: HERO_HEIGHT }
+        }
+      >
+        <div className="absolute inset-0 overflow-hidden rounded-full">
+          <motion.form
+            style={{ opacity: heroOpacity }}
+            inert={docked || exiting || !revealed}
+            className="absolute inset-0 flex items-center gap-2 pr-2 pl-6"
+            onSubmit={event => {
+              event.preventDefault();
+              void form.handleSubmit();
+            }}
+          >
+            <form.Field name="prompt">
+              {field => (
+                <input
+                  ref={inputRef}
+                  id="home-prompt"
+                  name={field.name}
+                  value={field.state.value}
+                  onChange={event => field.handleChange(event.target.value)}
+                  onBlur={field.handleBlur}
+                  placeholder="Ask anything…"
+                  aria-label="Message"
+                  autoComplete="off"
+                  enterKeyHint="send"
+                  className="h-full min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-muted-foreground/75 [@media(pointer:coarse)]:text-base"
+                />
+              )}
+            </form.Field>
+            <form.Subscribe selector={state => state.values.prompt.trim().length > 0}>
+              {hasText => (
+                <button
+                  type="submit"
+                  aria-label={hasText ? 'Continue in chat' : 'Start a chat'}
+                  className={`grid size-10 shrink-0 place-items-center rounded-full outline-none transition-colors duration-200 motion-reduce:transition-none ${hasText ? 'bg-primary text-primary-foreground hover:bg-primary/85' : 'bg-foreground/5 text-muted-foreground hover:bg-foreground/10 hover:text-foreground'}`}
+                >
+                  <HugeiconsIcon icon={ArrowUp02Icon} size={18} strokeWidth={2} />
+                </button>
+              )}
+            </form.Subscribe>
+          </motion.form>
+
+          <motion.nav
+            aria-label="Main"
+            style={{ opacity: navOpacity }}
+            inert={!docked || exiting || !revealed}
+            className="absolute inset-0 flex items-center gap-1.5 px-2"
+          >
             <button
               type="button"
-              data-cutout
-              onPointerEnter={() => previewSuggestion(suggestion.prompt)}
-              onPointerLeave={endPreview}
-              onFocus={() => previewSuggestion(suggestion.prompt)}
-              onBlur={endPreview}
-              onClick={() => applySuggestion(suggestion.prompt)}
-              className="inline-flex h-8 items-center rounded-full px-3 text-[13px] text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:bg-foreground/10 focus-visible:text-foreground motion-reduce:transition-none [@media(pointer:coarse)]:h-9"
+              onClick={() => window.scrollTo({ top: 0 })}
+              aria-label="Tacendo, back to top"
+              className="flex shrink-0 items-center gap-2 rounded-full py-1 pr-3 pl-2 font-heading text-lg font-medium tracking-tight outline-none focus-visible:bg-foreground/10"
             >
-              {suggestion.label}
+              <TacendoMark />
+              Tacendo
             </button>
-          </li>
-        ))}
-      </motion.ul>
-    </motion.div>
+            <form.Subscribe selector={state => state.values.prompt.trim()}>
+              {draft => (
+                <button
+                  type="button"
+                  onClick={returnToPrompt}
+                  aria-label={draft ? `Edit message: ${draft}` : 'Ask anything'}
+                  className="flex h-8 max-w-44 min-w-0 shrink items-center gap-1.5 rounded-full border border-border bg-foreground/5 pr-1 pl-3 outline-none transition-colors hover:bg-foreground/10 focus-visible:bg-foreground/10 motion-reduce:transition-none"
+                >
+                  <span className={`truncate text-[12px] ${draft ? 'text-foreground' : 'text-muted-foreground'}`}>
+                    {draft || 'Ask anything…'}
+                  </span>
+                  <span className="grid size-6 shrink-0 place-items-center rounded-full bg-foreground/5 text-muted-foreground" aria-hidden="true">
+                    <HugeiconsIcon icon={ArrowUp02Icon} size={12} strokeWidth={2.25} />
+                  </span>
+                </button>
+              )}
+            </form.Subscribe>
+            <div className="hidden flex-1 items-center justify-center md:flex">
+              {NAV_LINKS.map(link => (
+                <a
+                  key={link.href}
+                  href={link.href}
+                  className="rounded-full px-3 py-1 text-sm font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:bg-foreground/10 focus-visible:text-foreground motion-reduce:transition-none"
+                >
+                  {link.label}
+                </a>
+              ))}
+              <Link
+                to="/docs"
+                className="rounded-full px-3 py-1 text-sm font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:bg-foreground/10 focus-visible:text-foreground motion-reduce:transition-none"
+              >
+                Docs
+              </Link>
+            </div>
+            <div className="flex-1 md:hidden" />
+            <form.Subscribe selector={state => state.values.prompt.trim()}>
+              {draft => (
+                <Link
+                  to="/chat"
+                  search={draft ? { prompt: draft } : {}}
+                  preload="intent"
+                  className="inline-flex h-9 shrink-0 items-center rounded-full bg-primary px-4 text-[13px] font-semibold text-primary-foreground outline-none transition-colors hover:bg-primary/85 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none"
+                >
+                  Start a chat
+                </Link>
+              )}
+            </form.Subscribe>
+          </motion.nav>
+        </div>
+
+        <motion.ul
+          aria-label="Example prompts"
+          style={{ opacity: heroOpacity }}
+          inert={docked || exiting || !revealed}
+          // Left out on phones, where they'd crowd the hero.
+          className="absolute inset-x-0 top-full mt-5 hidden flex-wrap justify-center gap-x-4 gap-y-3 px-2 sm:flex"
+        >
+          {SUGGESTIONS.map(suggestion => (
+            <li key={suggestion.label}>
+              {/* Marked so the backdrop clears a hole around each one, like the bar. */}
+              <button
+                type="button"
+                data-cutout
+                onPointerEnter={() => previewSuggestion(suggestion.prompt)}
+                onPointerLeave={endPreview}
+                onFocus={() => previewSuggestion(suggestion.prompt)}
+                onBlur={endPreview}
+                onClick={() => applySuggestion(suggestion.prompt)}
+                className="inline-flex h-8 items-center rounded-full px-3 text-[13px] text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:bg-foreground/10 focus-visible:text-foreground motion-reduce:transition-none [@media(pointer:coarse)]:h-9"
+              >
+                {suggestion.label}
+              </button>
+            </li>
+          ))}
+        </motion.ul>
+      </motion.div>
+    </>
   );
 }
