@@ -16,6 +16,7 @@ import PromptNav, {
   HERO_GAP,
   HERO_HEIGHT,
   HERO_WORDMARK_HEIGHT,
+  isPlainClick,
   NAV_BOTTOM,
 } from '../components/home/promptNav';
 import StorageDemo from '../components/home/storageDemo';
@@ -248,6 +249,9 @@ function Home() {
       <motion.div
         ref={contentRef}
         style={{ maskImage: contentMask, WebkitMaskImage: contentMask }}
+        // Fades with the backdrop when leaving for chat from further down the page.
+        inert={exiting}
+        className={`transition-opacity duration-300 motion-reduce:transition-none ${exiting ? 'opacity-0' : 'opacity-100'}`}
       >
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <section
@@ -327,6 +331,11 @@ function Home() {
               <Link
                 to="/chat"
                 preload="intent"
+                onClick={(event) => {
+                  if (!isPlainClick(event)) return;
+                  event.preventDefault();
+                  startChat('');
+                }}
                 className="inline-flex min-h-12 items-center rounded-full bg-primary px-6 text-[15px] font-semibold text-primary-foreground transition-colors hover:bg-primary/85 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
               >
                 Start chatting

@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type RefObject,
+} from 'react';
 import { useForm } from '@tanstack/react-form';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { ArrowUp02Icon } from '@hugeicons/core-free-icons';
@@ -65,6 +71,20 @@ const NAV_LINKS = [
   { href: '#how-it-works', label: 'How it works' },
   { href: '#message-path', label: 'Message path' },
 ];
+
+/**
+ * Whether a link click would open in the same tab, so the page can play its exit
+ * before navigating. Modified and middle clicks are left to the browser.
+ */
+export function isPlainClick(event: MouseEvent<HTMLAnchorElement>) {
+  return (
+    event.button === 0 &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.shiftKey &&
+    !event.altKey
+  );
+}
 
 type PromptNavProps = {
   /** An element in the hero that marks where the prompt starts. */
@@ -211,6 +231,16 @@ export default function PromptNav({
     );
   };
 
+  // The links fade out like a submitted prompt rather than cutting straight to chat.
+  const startFromLink = (
+    event: MouseEvent<HTMLAnchorElement>,
+    draft: string,
+  ) => {
+    if (!isPlainClick(event)) return;
+    event.preventDefault();
+    onSubmit(draft);
+  };
+
   const returnToPrompt = () => {
     focusOnUndock.current = true;
     // Smooth unless reduced motion is on, via the scroll-behavior on <html>.
@@ -255,6 +285,7 @@ export default function PromptNav({
               to="/chat"
               search={draft ? { prompt: draft } : {}}
               preload="intent"
+              onClick={(event) => startFromLink(event, draft)}
               className={`inline-flex h-9 shrink-0 items-center rounded-full bg-primary px-4 text-[13px] font-semibold text-primary-foreground outline-none hover:bg-primary/85 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background transition-[opacity,background-color] duration-300 motion-reduce:transition-none ${cornerHideClass}`}
             >
               Start chatting
@@ -393,6 +424,7 @@ export default function PromptNav({
                   to="/chat"
                   search={draft ? { prompt: draft } : {}}
                   preload="intent"
+                  onClick={(event) => startFromLink(event, draft)}
                   className="inline-flex h-9 shrink-0 items-center rounded-full bg-primary px-4 text-[13px] font-semibold text-primary-foreground outline-none transition-colors hover:bg-primary/85 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none"
                 >
                   Start chatting
