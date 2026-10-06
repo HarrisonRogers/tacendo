@@ -318,6 +318,9 @@ const priceFormatter = new Intl.NumberFormat('en-US', {
   minimumFractionDigits: 2,
   maximumFractionDigits: 4,
 });
+const isTeeModel = (model: PromptBarModel) =>
+  model.privacy === 'Private TEE' || model.privacy === 'Attested TEE';
+
 const formatPrice = (price?: number | null) =>
   price == null ? '—' : priceFormatter.format(price);
 
@@ -381,7 +384,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
   const [modelKey, setModelKey] = useState(defaultModel);
   const [plusOpen, setPlusOpen] = useState(false);
   const [modelOpen, setModelOpen] = useState(false);
-  const [modelView, setModelView] = useState<
+  const [storedModelView, setModelView] = useState<
     'cheapest' | 'company' | 'private'
   >('cheapest');
   const [effortOpen, setEffortOpen] = useState(false);
@@ -396,15 +399,19 @@ const PromptBar: React.FC<PromptBarProps> = ({
 
   const model =
     models.find((m) => m.key === (selectedModel ?? modelKey)) ?? models[0];
+  // The Privacy view only filters something when a non-TEE model is listed.
+  const hasNonTeeModels = models.some((model) => !isTeeModel(model));
+  const modelViews: (typeof storedModelView)[] = hasNonTeeModels
+    ? ['cheapest', 'company', 'private']
+    : ['cheapest', 'company'];
+  const modelView =
+    storedModelView === 'private' && !hasNonTeeModels
+      ? 'cheapest'
+      : storedModelView;
   const orderedModels = useMemo(
     () =>
       models
-        .filter(
-          (model) =>
-            modelView !== 'private' ||
-            model.privacy === 'Private TEE' ||
-            model.privacy === 'Attested TEE',
-        )
+        .filter((model) => modelView !== 'private' || isTeeModel(model))
         .sort((a, b) => {
           if (modelView === 'company') {
             return (
@@ -834,7 +841,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
                 aria-label="Organize models"
                 className="flex gap-1 rounded-lg p-1 [background:color-mix(in_srgb,var(--pb-ink)_5%,transparent)]"
               >
-                {(['cheapest', 'company', 'private'] as const).map((view) => (
+                {modelViews.map((view) => (
                   <button
                     key={view}
                     type="button"
