@@ -26,7 +26,7 @@ export const HERO_HEIGHT = 56;
 // Where the prompt starts in that stack, for the bar to use until the anchor is measured.
 const HERO_PROMPT_TOP = `calc(50dvh + (${HERO_WORDMARK_HEIGHT} + ${HERO_GAP} - ${HERO_HEIGHT}px) / 2)`;
 
-const HERO_MAX_WIDTH = 720;
+const HERO_MAX_WIDTH = 800;
 const NAV_TOP = 24;
 const NAV_HEIGHT = 48;
 const NAV_MAX_WIDTH = 900;
@@ -39,23 +39,21 @@ const MORPH_DELAY = 0.15;
 
 const heroPromptSchema = z.object({ prompt: z.string() });
 
-// Shown under the hero prompt. Hovering one previews its prompt in the input,
-// and clicking keeps it.
+// Shown under the hero prompt. Hovering one previews its prompt as the input's
+// placeholder, and clicking fills the input with it.
 const SUGGESTIONS = [
   {
-    label: 'Explain my lab results',
-    prompt:
-      'Explain these blood test results in plain language and flag anything worth asking my doctor about.',
+    label: 'How Tacendo keeps chats private',
+    prompt: 'How does Tacendo keep my conversations private?',
+  },
+  {
+    label: 'Tacendo vs other AI chats',
+    prompt: 'How is Tacendo different from ChatGPT and other AI chat apps?',
   },
   {
     label: 'Draft a tough message',
     prompt:
       'Help me write a calm, honest message to my manager about feeling burned out.',
-  },
-  {
-    label: 'Check a contract',
-    prompt:
-      'Review this contract clause and point out anything unusual or risky for me.',
   },
   {
     label: 'Plan a budget',
@@ -93,8 +91,8 @@ export default function PromptNav({
   const reduceMotion = useReducedMotion();
   const inputRef = useRef<HTMLInputElement>(null);
   const focusOnUndock = useRef(false);
-  // The draft from before a suggestion was previewed, restored when the preview ends.
-  const draftBeforePreview = useRef<string | null>(null);
+  // The suggestion being hovered or focused, shown as the placeholder.
+  const [previewPrompt, setPreviewPrompt] = useState<string | null>(null);
   const { scrollY } = useScroll();
   const anchorTop = useMotionValue(0);
   const viewportWidth = useMotionValue(0);
@@ -201,19 +199,8 @@ export default function PromptNav({
     inputRef.current?.focus({ preventScroll: true });
   }, [docked]);
 
-  const previewSuggestion = (prompt: string) => {
-    draftBeforePreview.current ??= form.getFieldValue('prompt');
-    form.setFieldValue('prompt', prompt);
-  };
-
-  const endPreview = () => {
-    if (draftBeforePreview.current === null) return;
-    form.setFieldValue('prompt', draftBeforePreview.current);
-    draftBeforePreview.current = null;
-  };
-
   const applySuggestion = (prompt: string) => {
-    draftBeforePreview.current = null;
+    setPreviewPrompt(null);
     form.setFieldValue('prompt', prompt);
     const input = inputRef.current;
     if (!input) return;
@@ -314,7 +301,7 @@ export default function PromptNav({
                   value={field.state.value}
                   onChange={(event) => field.handleChange(event.target.value)}
                   onBlur={field.handleBlur}
-                  placeholder="Ask anything…"
+                  placeholder={previewPrompt ?? 'Ask anything…'}
                   aria-label="Message"
                   autoComplete="off"
                   enterKeyHint="send"
@@ -428,10 +415,10 @@ export default function PromptNav({
               <button
                 type="button"
                 data-cutout
-                onPointerEnter={() => previewSuggestion(suggestion.prompt)}
-                onPointerLeave={endPreview}
-                onFocus={() => previewSuggestion(suggestion.prompt)}
-                onBlur={endPreview}
+                onPointerEnter={() => setPreviewPrompt(suggestion.prompt)}
+                onPointerLeave={() => setPreviewPrompt(null)}
+                onFocus={() => setPreviewPrompt(suggestion.prompt)}
+                onBlur={() => setPreviewPrompt(null)}
                 onClick={() => applySuggestion(suggestion.prompt)}
                 className="inline-flex h-8 items-center rounded-full px-3 text-[13px] text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:bg-foreground/10 focus-visible:text-foreground motion-reduce:transition-none [@media(pointer:coarse)]:h-9"
               >
