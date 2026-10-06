@@ -45,6 +45,11 @@ const CONTENT_FADE = 64;
 const WORDMARK_HIDE_AT = 0.15;
 // How much the backdrop is muted behind the content, so the text stays readable.
 const BACKDROP_DIM = 0.85;
+// The backdrop draws the wordmark out of its cells, so on narrow screens the
+// cells shrink to give the wordmark enough rows to stay legible.
+const WORDMARK_ROWS = 15;
+const MIN_CELL_SIZE = 4;
+const MAX_CELL_SIZE = 10;
 
 function Home() {
   const router = useRouter();
@@ -76,6 +81,7 @@ function Home() {
 
   // The wordmark belongs to the intro, so it dissolves once the page scrolls on.
   const [wordmarkHidden, setWordmarkHidden] = useState(false);
+  const [cellSize, setCellSize] = useState(MAX_CELL_SIZE);
   const { scrollYProgress: heroProgress } = useScroll({
     target: heroRef,
     offset: ['start start', 'end start'],
@@ -104,6 +110,26 @@ function Home() {
   useEffect(() => {
     const timeout = window.setTimeout(() => setBackdropReady(true), 3000);
     return () => window.clearTimeout(timeout);
+  }, []);
+
+  // The wordmark's box follows the viewport, so the cells are resized with it.
+  useEffect(() => {
+    const wordmark = wordmarkRef.current;
+    if (!wordmark) return;
+    const measure = () => {
+      const height = wordmark.getBoundingClientRect().height;
+      if (height <= 0) return;
+      setCellSize(
+        Math.min(
+          MAX_CELL_SIZE,
+          Math.max(MIN_CELL_SIZE, Math.floor(height / WORDMARK_ROWS)),
+        ),
+      );
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(wordmark);
+    return () => observer.disconnect();
   }, []);
 
   // The content starts below the hero, which follows the dynamic viewport height.
@@ -157,7 +183,7 @@ function Home() {
           textRef={wordmarkRef}
           textHidden={wordmarkHidden}
           shapes="mixed"
-          cellSize={10}
+          cellSize={cellSize}
           dotSize={0.75}
           color={colors.ink}
           hoverColor={colors.highlight}
