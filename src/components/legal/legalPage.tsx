@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
-import { legalOperator, legalUpdatedAt, legalUpdatedLabel } from '../../lib/legal'
+import { legalContactEmail, legalUpdatedAt, legalUpdatedLabel } from '../../lib/legal'
 import SiteFooter from '../ui/siteFooter'
 
 export type LegalDocument = {
@@ -10,7 +10,7 @@ export type LegalDocument = {
 }
 
 export function LegalContact() {
-  return <a href={`mailto:${legalOperator.email}`}>{legalOperator.email}</a>
+  return <a href={`mailto:${legalContactEmail}`}>{legalContactEmail}</a>
 }
 
 export default function LegalPage({ document }: { document: LegalDocument }) {

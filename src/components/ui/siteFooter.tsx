@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { legalOperator } from '../../lib/legal'
+import { legalContactEmail } from '../../lib/legal'
 import LegalLinks from './legalLinks'
 
 export default function SiteFooter() {
@@ -12,7 +12,7 @@ export default function SiteFooter() {
             Security docs
           </Link>
           <LegalLinks />
-          <a href={`mailto:${legalOperator.email}`} className="inline-flex min-h-9 items-center rounded-sm hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
+          <a href={`mailto:${legalContactEmail}`} className="inline-flex min-h-9 items-center rounded-sm hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
             Contact
           </a>
         </div>

@@ -1,5 +1,4 @@
 import { Link } from '@tanstack/react-router'
-import { legalOperator } from '../../lib/legal'
 import { LegalContact, type LegalDocument } from './legalPage'
 
 export const termsDocument: LegalDocument = {
@@ -7,9 +6,9 @@ export const termsDocument: LegalDocument = {
   description: 'The terms for using Tacendo, including your account, AI responses, and prepaid credits.',
   sections: [
     {
-      id: 'about', title: 'Who we are',
+      id: 'about', title: 'About these terms',
       body: <>
-        <p>Tacendo is operated by {legalOperator.name}. In these terms, “we”, “us”, and “our” mean {legalOperator.name}. Questions or complaints can be sent to <LegalContact />.</p>
+        <p>In these terms, “we”, “us”, and “our” refer to Tacendo. Questions or complaints can be sent to <LegalContact />.</p>
         <p>These terms apply when you use Tacendo. Read our <Link to="/privacy">Privacy policy</Link> for how we handle personal information and the payment and refund terms below before buying credits.</p>
       </>,
     },
@@ -67,7 +66,7 @@ export const termsDocument: LegalDocument = {
         <p>For missing credit, incorrect charges, accidental payments, or a refund request for unused credits, contact <LegalContact /> with the transaction signature, wallet address, network, asset, approximate time, and a description of the problem. Do not send private keys, seed phrases, or chat content.</p>
         <p>Refunds and corrections are handled through support; there is no automatic refund or cash-out function. We assess requests on their circumstances and applicable consumer law. A change of mind does not by itself create a statutory refund entitlement, but you can ask us to review your request.</p>
         <p>Any agreed refund method and amount will be confirmed with you after account and transaction verification. A refund is a separate payment, not a reversal of the original blockchain record.</p>
-        <p>We do not apply a blanket “no refunds” rule to statutory remedies. An AI accuracy notice, a billing estimate, or blockchain irreversibility does not remove mandatory consumer protections, including applicable rights under New Zealand’s Consumer Guarantees Act 1993.</p>
+        <p>We do not apply a blanket “no refunds” rule to statutory remedies. An AI accuracy notice, a billing estimate, or blockchain irreversibility does not remove mandatory consumer protections.</p>
       </>,
     },
     {
@@ -80,9 +79,9 @@ export const termsDocument: LegalDocument = {
     {
       id: 'consumer-rights', title: 'Your legal rights',
       body: <>
-        <p>Nothing in these terms excludes, restricts, or modifies rights or remedies that cannot lawfully be excluded, including rights under New Zealand’s Consumer Guarantees Act 1993 and Fair Trading Act 1986 where they apply.</p>
+        <p>Nothing in these terms excludes, restricts, or modifies rights or remedies that cannot lawfully be excluded.</p>
         <p>Subject to those rights, we do not promise uninterrupted availability or that every AI response will meet your needs. Responsibility for a loss depends on the circumstances and applicable law; these terms do not impose a blanket waiver of our legal obligations.</p>
-        <p>New Zealand law governs these terms, subject to any mandatory protections and rights to bring a claim in your home jurisdiction that apply to you. Contact <LegalContact /> first so we can try to resolve a concern.</p>
+        <p>Contact <LegalContact /> first so we can try to resolve a concern.</p>
       </>,
     },
     {
@@ -97,9 +96,9 @@ export const privacyDocument: LegalDocument = {
   description: 'What Tacendo collects, where your messages go, and how to ask about your information.',
   sections: [
     {
-      id: 'responsible-business', title: 'Who handles your information',
+      id: 'responsible-business', title: 'About this policy',
       body: <>
-        <p>{legalOperator.name} operates Tacendo and is responsible for the personal information we collect and hold. For privacy questions or requests, contact <LegalContact />.</p>
+        <p>This policy explains how Tacendo handles your information. For privacy questions or requests, contact <LegalContact />.</p>
         <p>This policy covers Tacendo. Wallet applications and providers may also handle information under their own policies.</p>
       </>,
     },
@@ -137,10 +136,9 @@ export const privacyDocument: LegalDocument = {
       </>,
     },
     {
-      id: 'overseas', title: 'Processing outside New Zealand',
+      id: 'overseas', title: 'Processing locations',
       body: <>
-        <p>Providers and infrastructure may process information outside New Zealand. The location and recipients can depend on the deployment and selected model. An Incognito model may introduce a separate upstream provider.</p>
-        <p>New Zealand privacy obligations continue to apply to our handling of your information. Where an overseas disclosure is subject to Information Privacy Principle 12, we must have an applicable legal basis and safeguards. Using Tacendo or reading this policy is not treated as a blanket waiver of those protections.</p>
+        <p>Providers and infrastructure may process information in different countries. The location and recipients can depend on the deployment and selected model. An Incognito model may introduce a separate upstream provider.</p>
         <p>Contact <LegalContact /> to ask about the providers and locations relevant to your use before sharing sensitive information.</p>
       </>,
     },
@@ -168,10 +166,9 @@ export const privacyDocument: LegalDocument = {
     {
       id: 'rights', title: 'Your rights & complaints',
       body: <>
-        <p>Under New Zealand’s Privacy Act 2020, you can request access to personal information we hold about you and ask for corrections. You can also ask us to delete information or close your account; deletion is assessed against applicable obligations and is not an unconditional right under that Act.</p>
+        <p>You can request access to personal information we hold about you, ask for corrections, or ask us to delete information or close your account. Requests are assessed against applicable obligations and any lawful retention requirements.</p>
         <p>Email <LegalContact /> with your request and enough information to identify the account. We may ask you to demonstrate control of the wallet. Never send a seed phrase, private key, recovery key, or sensitive chat content for verification.</p>
-        <p>We will respond to access and correction requests as soon as reasonably practicable and within the applicable statutory timeframe, ordinarily 20 working days, unless a lawful extension applies. If we cannot grant a request, we will explain the reason and available complaint options.</p>
-        <p>If you are unhappy with our response, you can complain to the <a href="https://www.privacy.org.nz/your-rights/making-a-complaint/">New Zealand Privacy Commissioner</a>. Additional rights may apply under the laws of your country.</p>
+        <p>We will respond to access and correction requests as soon as reasonably practicable and within any applicable statutory timeframe. If we cannot grant a request, we will explain the reason and available complaint options.</p>
       </>,
     },
     {
@@ -191,4 +188,3 @@ export const privacyDocument: LegalDocument = {
     },
   ],
 }
-
