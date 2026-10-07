@@ -9,12 +9,17 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
+      // The Convex backend is shared with the iOS app, so it lives at the repo root.
+      '@convex': fileURLToPath(new URL('../../convex', import.meta.url)),
     },
+    // convex/_generated resolves `convex` from the repo root; keep one copy in the bundle.
+    dedupe: ['convex'],
   },
   plugins: [
     tanstackStart({ importProtection: { behavior: 'error' } }),
     // The deployment adapter owns runtime differences; routes remain standard Start routes.
-    nitro({ preset: 'node-server' }),
+    // No preset: Nitro auto-detects Vercel and falls back to node-server elsewhere.
+    nitro(),
     react(),
     tailwindcss(),
   ],

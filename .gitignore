@@ -7,4 +7,10 @@ dist/
 !.env.example
 *.tsbuildinfo
 .DS_Store
-src/routeTree.gen.ts
+apps/web/src/routeTree.gen.ts
+
+# Xcode (apps/ios)
+xcuserdata/
+DerivedData/
+*.xcuserstate
+.swiftpm/

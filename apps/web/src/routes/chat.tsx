@@ -4,7 +4,7 @@ import { usePrivy } from '@privy-io/react-auth';
 import { useWallets } from '@privy-io/react-auth/solana';
 import { createFileRoute, useParams } from '@tanstack/react-router';
 import { z } from 'zod';
-import { api } from '../../convex/_generated/api';
+import { api } from '@convex/_generated/api';
 import AuthGate from '../components/auth/authGate';
 import CreditsDialog from '../components/billing/creditsDialog';
 import BugReportDialog from '../components/feedback/bugReportDialog';

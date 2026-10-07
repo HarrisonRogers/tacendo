@@ -1,8 +1,8 @@
 import { useForm } from '@tanstack/react-form'
 import { useMutation } from 'convex/react'
 import { ConvexError } from 'convex/values'
-import { api } from '../../../convex/_generated/api'
-import { defaultModelForm } from '../../../convex/users/lib/modelPreference'
+import { api } from '@convex/_generated/api'
+import { defaultModelForm } from '@convex/users/lib/modelPreference'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
 
 type DefaultModelFormProps = {

@@ -1,3 +1,6 @@
+packages:
+  - apps/*
+
 allowBuilds:
   '@reown/appkit': false
   '@vgpu/adapter-node': true

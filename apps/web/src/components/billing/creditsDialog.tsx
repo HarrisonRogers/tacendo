@@ -1,6 +1,6 @@
 import { useQuery } from 'convex/react'
 import { ExternalLinkIcon } from 'lucide-react'
-import { api } from '../../../convex/_generated/api'
+import { api } from '@convex/_generated/api'
 import { explorerUrl, formatUsd, NETWORK_LABELS, usedFraction } from '../../lib/billing'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog'
 import TopUpForm from './topUpForm'

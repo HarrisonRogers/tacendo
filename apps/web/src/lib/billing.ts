@@ -1,5 +1,5 @@
 import type { FunctionReturnType } from 'convex/server'
-import type { api } from '../../convex/_generated/api'
+import type { api } from '@convex/_generated/api'
 
 type BillingConfig = FunctionReturnType<typeof api.billing.queries.config.get>
 export type BillingNetworkConfig = BillingConfig['networks'][number]

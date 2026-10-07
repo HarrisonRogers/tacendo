@@ -3,7 +3,7 @@ import { useForm, type AnyFieldApi } from '@tanstack/react-form'
 import { useMutation } from 'convex/react'
 import { ConvexError } from 'convex/values'
 import { z } from 'zod'
-import { api } from '../../../convex/_generated/api'
+import { api } from '@convex/_generated/api'
 import {
   contexts,
   derivePasskeyKey,

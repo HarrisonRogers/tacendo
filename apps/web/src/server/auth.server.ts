@@ -1,7 +1,7 @@
 import '@tanstack/react-start/server-only';
 import { ConvexHttpClient } from 'convex/browser';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
-import { api } from '../../convex/_generated/api';
+import { api } from '@convex/_generated/api';
 
 let jwks: { appId: string; keys: ReturnType<typeof createRemoteJWKSet> } | undefined;
 

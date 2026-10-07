@@ -1,6 +1,6 @@
 import '@tanstack/react-start/server-only';
 import { ConvexHttpClient } from 'convex/browser';
-import { api } from '../../convex/_generated/api';
+import { api } from '@convex/_generated/api';
 import type { BillingPricing } from './models.server';
 
 // Server-to-Convex metering. Only token counts and costs are sent; never

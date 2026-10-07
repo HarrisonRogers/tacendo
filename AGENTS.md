@@ -2,10 +2,26 @@
 
 ## Project context
 
-- Tacendo is a privacy-focused TanStack Start app built with React and TypeScript.
+- Tacendo is a privacy-focused chat app with a TanStack Start web client (React and TypeScript), a native iOS client (Swift), and a shared Convex backend.
 - It uses Phala's OpenAI-compatible API to run open-weight models in trusted execution environments (TEEs) for secure inference.
 - Preserve the privacy intent of the project. Keep API keys and other secrets on the server, and avoid logging prompts, replies, or sensitive user data.
 - Describe security guarantees accurately. TEE inference does not by itself mean the app provides end-to-end encryption or client-side attestation verification.
+
+## Repository layout
+
+- This is a pnpm workspace. The Convex backend is shared by every client, so it stays at the repo root.
+
+  ```text
+  convex/        # Shared Convex backend (run `npx convex ...` from the repo root)
+  apps/
+    web/         # TanStack Start web app (@tacendo/web)
+    ios/         # Native iOS app (Xcode project, Swift)
+  ```
+
+- Web code imports Convex through the `@convex/*` alias (for example, `@convex/_generated/api`), not relative paths.
+- The iOS app uses the Convex Swift client (`ConvexMobile`) and calls functions by path (for example, `"users/queries/current:get"`). Swift does not use `convex/_generated`, so renaming or moving a Convex function also means updating the iOS call sites.
+- Keep the root `package.json` limited to what `convex/` and workspace scripts need. App dependencies belong in the app's own `package.json`.
+- Run web-only package commands with a filter (for example, `pnpm --filter @tacendo/web add <pkg>`).
 
 ## Naming conventions
 
@@ -27,7 +43,7 @@
 - Do not install, upgrade, or otherwise change dependencies or lockfiles unless requested or explicitly authorized.
 - Use pnpm when package-manager commands are authorized.
 - Keep changes focused on the requested task and preserve unrelated work.
-- Do not manually edit generated files such as `src/routeTree.gen.ts`.
+- Do not manually edit generated files such as `apps/web/src/routeTree.gen.ts`.
 
 ## Forms
 
@@ -37,10 +53,10 @@
 
 ## Component structure
 
-- Group components in `src/components/` by feature. Do not add new components to the root of `src/components/`.
+- Group web components in `apps/web/src/components/` by feature. Do not add new components to the root of `apps/web/src/components/`.
 
   ```text
-  src/components/
+  apps/web/src/components/
     ui/            # Generic, app-agnostic primitives (Button, Input, Skeleton)
     animate-ui/    # Vendored registry code; do not reorganize
     auth/          # Sign-in gate and auth providers
