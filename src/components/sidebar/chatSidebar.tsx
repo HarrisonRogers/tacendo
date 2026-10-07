@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { ChevronDownIcon, LockOpenIcon, SquarePenIcon, Trash2Icon } from 'lucide-react'
+import { CircleAlertIcon, CircleCheckIcon, ChevronDownIcon, LockOpenIcon, SquarePenIcon, Trash2Icon } from 'lucide-react'
 import {
   Sidebar,
   SidebarContent,
@@ -48,7 +48,10 @@ type ChatSidebarProps = {
   activeChatId: string | null
   account?: WorkspaceAccount
   newChatDisabled?: boolean
-  chatsDisabled?: boolean
+  // Chats with a reply streaming, shown or in the background.
+  runningChatIds?: ReadonlySet<string>
+  // Replies that finished while their chat wasn't open, until it's opened.
+  replyOutcomes?: ReadonlyMap<string, 'done' | 'error'>
   onNewChat: () => void
   onSelectChat: (id: string) => void
   onDeleteChat?: (id: string) => void
@@ -57,7 +60,7 @@ type ChatSidebarProps = {
 // Chats shown per section before "Show more".
 const PAGE_SIZE = 10
 
-export default function ChatSidebar({ sections, activeChatId, account, newChatDisabled, chatsDisabled, onNewChat, onSelectChat, onDeleteChat }: ChatSidebarProps) {
+export default function ChatSidebar({ sections, activeChatId, account, newChatDisabled, runningChatIds, replyOutcomes, onNewChat, onSelectChat, onDeleteChat }: ChatSidebarProps) {
   const { isMobile, setOpenMobile } = useSidebar()
   const closeOnMobile = () => {
     if (isMobile) setOpenMobile(false)
@@ -139,21 +142,34 @@ export default function ChatSidebar({ sections, activeChatId, account, newChatDi
                             <SidebarMenuItem key={chat.id}>
                               <SidebarMenuButton
                                 isActive={chat.id === activeChatId}
-                                disabled={chatsDisabled}
                                 title={chat.title}
                                 onClick={() => {
                                   onSelectChat(chat.id)
                                   closeOnMobile()
                                 }}
                               >
-                                <span>{chat.title}</span>
+                                <span className="min-w-0 flex-1 truncate">{chat.title}</span>
+                                {runningChatIds?.has(chat.id) ? (
+                                  <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-brand">
+                                    <span className="sr-only">Replying</span>
+                                  </span>
+                                ) : replyOutcomes?.get(chat.id) === 'done' ? (
+                                  <span className="flex shrink-0 text-brand">
+                                    <CircleCheckIcon className="size-3.5" aria-hidden />
+                                    <span className="sr-only">Reply ready</span>
+                                  </span>
+                                ) : replyOutcomes?.get(chat.id) === 'error' ? (
+                                  <span className="flex shrink-0 text-red-600 dark:text-red-400">
+                                    <CircleAlertIcon className="size-3.5" aria-hidden />
+                                    <span className="sr-only">Reply failed</span>
+                                  </span>
+                                ) : null}
                               </SidebarMenuButton>
                               {onDeleteChat && (
                                 <SidebarMenuAction
                                   showOnHover
                                   aria-label={`Delete ${chat.title}`}
                                   title="Delete chat"
-                                  disabled={chatsDisabled}
                                   onClick={() => {
                                     // Close the mobile sidebar so the dialog isn't behind it.
                                     closeOnMobile()
@@ -199,7 +215,8 @@ export default function ChatSidebar({ sections, activeChatId, account, newChatDi
         </SidebarContent>
 
         <SidebarFooter className="border-t border-sidebar-border">
-          <SidebarAccount account={account} syncDisabled={chatsDisabled} />
+          {/* Locking or unlocking reloads the workspace, which stops every reply. */}
+          <SidebarAccount account={account} syncDisabled={Boolean(runningChatIds?.size)} />
         </SidebarFooter>
         <SidebarRail />
       </Sidebar>

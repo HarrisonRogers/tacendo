@@ -9,10 +9,15 @@ import {
 // Shape of a message as saved, synced or on this device. Decrypted messages
 // are parsed with it before they're shown. Attached files are saved without
 // their contents, which are stored separately by message ID and position
-// among the message's files.
+// among the message's files. `model` is the model a message was sent to or
+// answered by, so a chat reopens on it; messages saved before it was added
+// have none.
+const modelKey = z.string().min(1).max(256);
+
 export const storedMessage = z.object({
   id: z.string(),
   role: z.enum(['user', 'assistant']),
+  model: modelKey.optional(),
   parts: z
     .array(
       z.discriminatedUnion('type', [
@@ -77,10 +82,28 @@ export function restoreMessage(
   return {
     id: message.id,
     role: message.role,
+    ...(message.model ? { metadata: { model: message.model } } : {}),
     parts: message.parts.map((part) =>
       part.type === 'file' ? { ...part, url: fileUrls[index++] } : part,
     ),
   };
+}
+
+const modelMetadata = z.object({ model: modelKey });
+
+// The model a message was sent to (user) or answered by (assistant).
+export function messageModel(message: UIMessage) {
+  const parsed = modelMetadata.safeParse(message.metadata);
+  return parsed.success ? parsed.data.model : undefined;
+}
+
+// The model a chat last used: the latest message that records one.
+export function chatModel(messages: UIMessage[]) {
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const model = messageModel(messages[index]);
+    if (model) return model;
+  }
+  return undefined;
 }
 
 // Messages without text or files (a reply that failed before any output)
@@ -94,9 +117,11 @@ export function savableMessages(messages: UIMessage[]) {
 }
 
 export function serializeMessage(message: UIMessage) {
+  const model = messageModel(message);
   return JSON.stringify({
     id: message.id,
     role: message.role,
+    ...(model ? { model } : {}),
     parts: storedParts(message),
   });
 }

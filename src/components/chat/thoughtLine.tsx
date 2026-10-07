@@ -43,6 +43,9 @@ export interface ThoughtLineProps {
   working?: boolean;
   settleAfter?: number;
   elapsed?: number;
+  // When the work started, from performance.now(). Lets the timer carry on
+  // from there when it's remounted, instead of starting again from zero.
+  startedAt?: number;
   showTimer?: boolean;
   onSettle?: (seconds: number) => void;
   className?: string;
@@ -90,6 +93,7 @@ const ThoughtLine: React.FC<ThoughtLineProps> = ({
   working = true,
   settleAfter = 0,
   elapsed,
+  startedAt: startedAtProp,
   showTimer = true,
   onSettle,
   className = '',
@@ -204,16 +208,17 @@ const ThoughtLine: React.FC<ThoughtLineProps> = ({
       return undefined;
     }
     if (!isWorking) return undefined;
-    const startedAt = performance.now();
-    paint(0);
-    const id = setInterval(() => {
+    const startedAt = startedAtProp ?? performance.now();
+    const tick = () => {
       const ds = Math.floor((performance.now() - startedAt) / 100);
       paint(ds);
       if (settleAfter > 0 && ds >= Math.round(settleAfter * 10))
         setAutoSettled(true);
-    }, 100);
+    };
+    tick();
+    const id = setInterval(tick, 100);
     return () => clearInterval(id);
-  }, [isWorking, elapsed, settleAfter]);
+  }, [isWorking, elapsed, settleAfter, startedAtProp]);
 
   useLayoutEffect(() => {
     const t = timerRef.current;

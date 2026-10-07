@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import DefaultModelForm from './defaultModelForm'
 import ThemeTabs from './themeTabs'
+import LegalLinks from '../ui/legalLinks'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog'
 import { getModels } from '../../functions/models'
 
@@ -25,6 +26,10 @@ export default function SettingsDialog({ open, onOpenChange, savedModel }: Setti
           <ThemeTabs labelledBy="theme-heading" />
         </section>
         <DefaultModelSection savedModel={savedModel} />
+        <section aria-labelledby="legal-heading">
+          <h3 id="legal-heading" className="text-sm font-medium text-foreground/90">Legal</h3>
+          <LegalLinks newTab className="mt-1 justify-start text-sm text-muted-foreground" />
+        </section>
       </DialogContent>
     </Dialog>
   )

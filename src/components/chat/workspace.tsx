@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useChat } from '@ai-sdk/react'
-import { APICallError, DefaultChatTransport } from 'ai'
+import { APICallError } from 'ai'
 import { Link, useBlocker, type ShouldBlockFn } from '@tanstack/react-router'
 import TacendoMark from '../ui/tacendoMark'
-import LegalLinks from '../ui/legalLinks'
+import { toast } from '../ui/toast'
 import PromptBar, { type PromptBarAttachment } from './promptBar'
 import ModelProviderIcon from './modelProviderIcon'
 import MessageMarkdown from './messageMarkdown'
@@ -28,7 +28,8 @@ import { useTheme } from '../theme/themeProvider'
 import { canvasColors } from '../../lib/theme'
 import { getModels } from '../../functions/models'
 import type { WorkspaceHistory } from '../../hooks/useWorkspaceHistory'
-import { ChatNotFoundError } from '../../lib/historyMessages'
+import { MAX_RUNNING_REPLIES, isRunning, useChatSessions, type ChatSession } from '../../hooks/useChatSessions'
+import { ChatNotFoundError, chatModel } from '../../lib/historyMessages'
 import type { ReasoningValue } from '../../lib/reasoning'
 import {
   AttachmentError,
@@ -42,6 +43,11 @@ import {
 } from '../../lib/attachments'
 
 const NO_EFFORTS: string[] = []
+
+// The first of the models that's still offered, if any.
+function offeredModel(catalog: { key: string }[], ...keys: (string | null | undefined)[]) {
+  return keys.find(key => key && catalog.some(model => model.key === key)) ?? undefined
+}
 
 // Without history (preview mode), chats live only in memory.
 const NO_HISTORY: ChatSection[] = [{ id: 'none', label: 'Recent', chats: [], emptyText: 'No recent chats yet.', receivesNewChats: true }]
@@ -85,69 +91,74 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
   const exitAnimationsRef = useRef<Animation[]>([])
   const exitingRef = useRef(false)
   const [exiting, setExiting] = useState(false)
-  const historyRef = useRef(history)
-  historyRef.current = history
   const defaultModelRef = useRef(defaultModel)
   defaultModelRef.current = defaultModel
-  // The chat being saved to; set when its first message is saved.
-  const chatIdRef = useRef<string | null>(null)
-  // The chat shown or being loaded; null for a new chat.
+  // The chat being loaded from history, if any.
   const targetChatRef = useRef<string | null>(null)
   const loadTokenRef = useRef(0)
   const onOpenChatRef = useRef(onOpenChat)
   onOpenChatRef.current = onOpenChat
   const urlChatIdRef = useRef(urlChatId)
   urlChatIdRef.current = urlChatId
-  const [activeChatId, setActiveChatId] = useState<string | null>(null)
   // A chat opened from its URL starts loading once history is ready.
   const [loadingChat, setLoadingChat] = useState(() => Boolean(onOpenChat && history && urlChatId))
   const [historyError, setHistoryError] = useState<string | null>(null)
   const [attachError, setAttachError] = useState<string | null>(null)
   // Prepared files in the composer, by attachment ID, until they're sent.
   const preparedRef = useRef(new Map<string, AttachmentFilePart>())
-  const [transport] = useState(() => new DefaultChatTransport({
-    api: '/api/chat',
-    // Fetch per request so Privy can refresh an expiring token.
-    headers: async (): Promise<Record<string, string>> => {
-      const token = await getAccessToken()
-      return token ? { Authorization: `Bearer ${token}` } : {}
+  // The chat on screen. Other chats keep replying in the background.
+  const shownRef = useRef<ChatSession | null>(null)
+  const historyRef = useRef(history)
+  historyRef.current = history
+  const openChatRef = useRef<((chatId: string) => void) | null>(null)
+  // Toasts for replies that finished in the background, by chat ID.
+  const replyToastsRef = useRef(new Map<string, string>())
+  const closeReplyToast = (chatId: string) => {
+    const toastId = replyToastsRef.current.get(chatId)
+    if (!toastId) return
+    toast.close(toastId)
+    replyToastsRef.current.delete(chatId)
+  }
+  const sessions = useChatSessions({
+    history,
+    getAccessToken,
+    isShown: chatId => shownRef.current?.id === chatId,
+    // A new chat gets its URL once it's saved, replacing the new chat's. Not
+    // if another chat has been opened since, or is being opened.
+    onSaved: chatId => {
+      if (shownRef.current?.id !== chatId || targetChatRef.current !== null || urlChatIdRef.current === chatId) return
+      onOpenChatRef.current?.(chatId, true)
     },
-    // Save the prompt (encrypted) before it's sent, so nothing is sent that
-    // isn't in history. A failed save fails the request instead.
-    prepareSendMessagesRequest: async ({ id, messages, body, trigger, messageId }) => {
-      const current = historyRef.current
-      if (current) {
-        if (!chatIdRef.current) targetChatRef.current = chatIdRef.current = crypto.randomUUID()
-        const chatId = chatIdRef.current
-        try {
-          await current.sync(chatId, messages)
-        } catch {
-          throw new Error('Your message couldn’t be saved, so it wasn’t sent. Please retry.')
-        }
-        setActiveChatId(chatId)
-        // A new chat gets its URL once it's saved, replacing the new chat's.
-        if (chatId !== urlChatIdRef.current) onOpenChatRef.current?.(chatId, true)
-      }
-      // Reasoning is only shown; the server replays text alone, so it isn't sent back.
-      const outgoing = messages.map(message => ({ ...message, parts: message.parts.filter(part => part.type !== 'reasoning') }))
-      return { body: { ...body, id, messages: outgoing, trigger, messageId } }
+    // A reply that finishes in another chat says so, with a way to open it.
+    // The title is shown only on this screen.
+    onReplyFinished: (chatId, outcome) => {
+      closeReplyToast(chatId)
+      const title = historyRef.current?.sections.flatMap(section => section.chats).find(chat => chat.id === chatId)?.title
+      const toastId = toast.add({
+        type: outcome === 'done' ? 'success' : 'error',
+        title: outcome === 'done' ? 'Reply ready' : 'Reply failed',
+        description: title && title !== '…' ? title : 'In a chat you left.',
+        actionProps: {
+          children: 'Open',
+          onClick: () => {
+            closeReplyToast(chatId)
+            openChatRef.current?.(chatId)
+          },
+        },
+      })
+      replyToastsRef.current.set(chatId, toastId)
     },
-  }))
-  const { messages, sendMessage, status, error, stop, regenerate, setMessages, clearError } = useChat({
-    transport,
+  })
+  const [shown, setShown] = useState(() => sessions.create(crypto.randomUUID()))
+  shownRef.current = shown
+  useEffect(() => { sessions.retain(shownRef.current!) }, [sessions.retain])
+  const activeChatId = shown.saved ? shown.id : null
+  const timing = sessions.timing(shown.id)
+  const { messages, sendMessage, status, error, stop, regenerate } = useChat({
+    chat: shown.chat,
     // Batch streamed chunks into one render per 50ms. Rendering every chunk
     // of a fast model can exceed React's nested update limit.
     throttle: 50,
-    // Save the reply once it finishes, including a stopped partial reply.
-    // Failed saves are retried with the next message.
-    onFinish: ({ messages, isError }) => {
-      const chatId = chatIdRef.current
-      if (isError || !chatId || !historyRef.current) return
-      historyRef.current.sync(chatId, messages).then(
-        () => setHistoryError(null),
-        () => setHistoryError('This reply couldn’t be saved yet. It will be saved when you send your next message in this chat.'),
-      )
-    },
   })
   const [composerKey, setComposerKey] = useState(0)
   // Fixed at mount, so the composer keeps it if it can't be sent.
@@ -167,8 +178,8 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
   const [modelsError, setModelsError] = useState<string | null>(null)
   const [modelsRetry, setModelsRetry] = useState(0)
   const busy = status === 'submitted' || status === 'streaming'
-  const busyRef = useRef(busy)
-  busyRef.current = busy
+  // Replies streaming in other chats count toward the limit too.
+  const atReplyLimit = !busy && sessions.running.size >= MAX_RUNNING_REPLIES
   const lastMessage = messages.at(-1)
   const waitingForText = busy && (
     lastMessage?.role !== 'assistant' ||
@@ -178,21 +189,20 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
   const thinking = waitingForText && lastMessage?.role === 'assistant' &&
     lastMessage.parts.some(part => part.type === 'reasoning' && part.text.trim())
 
-  useEffect(() => () => { void stop() }, [stop])
-
   useEffect(() => () => {
     exitAnimationsRef.current.forEach(animation => animation.cancel())
+  }, [])
+
+  // Their chats' replies have stopped, and may belong to locked history.
+  useEffect(() => {
+    const replyToasts = replyToastsRef.current
+    return () => replyToasts.forEach(toastId => toast.close(toastId))
   }, [])
 
   useBlocker({
     enableBeforeUnload: false,
     shouldBlockFn: useCallback<ShouldBlockFn>(async ({ current, next }) => {
       if (exitingRef.current) return true
-      // Chats can't be switched during a reply, including with back and forward.
-      if (busyRef.current && onOpenChatRef.current && (next.routeId === '/chat/' || next.routeId === '/chat/$chatId')) {
-        const nextChatId = (next.params as { chatId?: string }).chatId ?? null
-        if (nextChatId !== targetChatRef.current) return true
-      }
       if (current.routeId === next.routeId || next.routeId !== '/') return false
       const page = pageRef.current
       if (!page || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false
@@ -218,11 +228,13 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
       setModelsError(catalog.error)
       setModels(catalog.models)
       setAppDefaultModel(catalog.defaultModel)
-      setSelectedModel(current => {
-        if (catalog.models.some(model => model.key === current)) return current
-        const preferred = defaultModelRef.current
-        return preferred && catalog.models.some(model => model.key === preferred) ? preferred : catalog.defaultModel
-      })
+      // The shown chat's last model, else the current choice, else the default.
+      setSelectedModel(current => offeredModel(
+        catalog.models,
+        chatModel(shownRef.current!.chat.messages),
+        current,
+        defaultModelRef.current,
+      ) ?? catalog.defaultModel)
     }).catch(() => {
       if (!cancelled) setModelsError('Unable to load models. Please retry.')
     }).finally(() => {
@@ -230,6 +242,14 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
     })
     return () => { cancelled = true }
   }, [modelsRetry])
+
+  // Each chat opens on the model it last used. A new chat, or one whose model
+  // is no longer offered or was saved before models were recorded, opens on
+  // the default. Before the catalog loads, its own effect picks the model.
+  useEffect(() => {
+    if (!models.length) return
+    setSelectedModel(offeredModel(models, chatModel(shown.chat.messages), defaultModelRef.current) ?? appDefaultModel)
+  }, [shown])
 
   // A default saved from settings applies to the composer straight away.
   const appliedDefaultRef = useRef(defaultModel)
@@ -265,7 +285,7 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
   // Every image in the chat is sent again with each message.
   const chatImages = useMemo(() => messages.reduce((total, message) => total + message.parts.filter(isImagePart).length, 0), [messages])
   const imagesUnsupported = chatImages > 0 && selected !== undefined && !selected.acceptsImages
-  const canSend = !chatDisabledReason && !outOfCredit && !loadingChat && inferenceConnected && !modelsLoading && !modelsError && Boolean(selectedModel) && !imagesUnsupported
+  const canSend = !chatDisabledReason && !outOfCredit && !loadingChat && inferenceConnected && !modelsLoading && !modelsError && Boolean(selectedModel) && !imagesUnsupported && !atReplyLimit
   const requestOptions = requestOptionsFor(selectedModel)
 
   // Sends the initial prompt once the models and balance have loaded. If
@@ -275,7 +295,7 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
     initialPromptHandledRef.current = true
     onInitialPromptHandled?.()
     if (!canSend || messages.length > 0) return
-    void sendMessage({ text: initialDraft }, { body: requestOptions })
+    void sendMessage({ text: initialDraft, metadata: { model: selectedModel } }, { body: requestOptions })
     // Remount the composer so it no longer shows the sent prompt.
     setComposerKey(key => key + 1)
   })
@@ -300,23 +320,52 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
     })
   }
 
-  const newChat = () => {
-    if (busy) return
+  // Stops loading a chat, leaving the shown one on screen.
+  const cancelLoad = () => {
     loadTokenRef.current++
-    chatIdRef.current = null
     targetChatRef.current = null
-    setMessages([])
-    setActiveChatId(null)
     setLoadingChat(false)
+  }
+
+  // Puts a chat on screen. The previous one keeps replying in the background,
+  // and is forgotten once it has nothing left to stream or save.
+  const show = (next: ChatSession) => {
+    const previous = shownRef.current
+    cancelLoad()
+    shownRef.current = next
+    sessions.retain(next)
+    setShown(next)
+    if (previous && previous !== next) sessions.release(previous)
     setHistoryError(null)
     setAttachError(null)
     preparedRef.current.clear()
-    clearError()
     setComposerKey(key => key + 1)
+    closeReplyToast(next.id)
+  }
+
+  const newChat = () => {
+    const current = shownRef.current!
+    // Already on a new chat.
+    if (!current.saved && current.chat.messages.length === 0) {
+      cancelLoad()
+      setHistoryError(null)
+      return
+    }
+    show(sessions.create(crypto.randomUUID()))
   }
 
   const selectChat = async (chatId: string) => {
-    if (busy || !history || chatId === targetChatRef.current) return
+    if (!history || chatId === targetChatRef.current) return
+    if (chatId === shownRef.current?.id) {
+      cancelLoad()
+      return
+    }
+    // A chat that's still replying, or holds an unsaved reply, is shown as it is.
+    const open = sessions.get(chatId)
+    if (open) {
+      show(open)
+      return
+    }
     targetChatRef.current = chatId
     const token = ++loadTokenRef.current
     setLoadingChat(true)
@@ -324,17 +373,11 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
     try {
       const loaded = await history.load(chatId)
       if (token !== loadTokenRef.current) return
-      chatIdRef.current = chatId
-      setMessages(loaded)
-      setActiveChatId(chatId)
-      setAttachError(null)
-      preparedRef.current.clear()
-      clearError()
-      setComposerKey(key => key + 1)
+      show(sessions.create(chatId, loaded, true))
     } catch (error) {
       if (token !== loadTokenRef.current) return
       // Still showing the previous chat, so selecting this one again retries.
-      targetChatRef.current = chatIdRef.current
+      targetChatRef.current = null
       setHistoryError(error instanceof ChatNotFoundError
         ? error.syncedLocked
           ? 'This chat isn’t saved on this device. If it’s a synced chat, unlock synced chats to open it.'
@@ -346,27 +389,42 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
   }
 
   const deleteChat = async (chatId: string) => {
-    if (busy || !history) return
+    if (!history) return
+    // A reply still streaming isn't saved again, which would bring the chat
+    // back, and doesn't give it a URL.
+    const session = sessions.get(chatId)
+    if (session) session.deleted = true
     try {
       await history.remove(chatId)
-      if (chatId === chatIdRef.current || chatId === targetChatRef.current) {
-        newChat()
-        onOpenChat?.(null, true)
-      }
     } catch {
+      if (session) {
+        session.deleted = false
+        // A reply that finished meanwhile wasn't saved. One still streaming
+        // saves when it finishes.
+        if (!isRunning(session)) void history.sync(chatId, session.chat.messages).catch(() => {})
+      }
       setHistoryError('This chat couldn’t be deleted. Please retry.')
+      return
+    }
+    if (session) {
+      void session.chat.stop()
+      sessions.release(session)
+    }
+    sessions.forget(chatId)
+    closeReplyToast(chatId)
+    if (chatId === shownRef.current?.id || chatId === targetChatRef.current) {
+      newChat()
+      onOpenChat?.(null, true)
     }
   }
 
-  // Follows the URL. Waits until history can tell a chat on this device from
-  // a synced one. A URL that fails to load is left as is, so unlocking synced
-  // chats can open it.
+  // Follows the URL, including back and forward. Waits until history can
+  // tell a chat on this device from a synced one. A URL that fails to load is
+  // left as is, so unlocking synced chats can open it.
   const historyReady = history?.ready ?? false
   useEffect(() => {
     if (!onOpenChat || !historyReady) return
-    const chatId = urlChatId ?? null
-    if (chatId === targetChatRef.current) return
-    if (chatId) void selectChat(chatId)
+    if (urlChatId) void selectChat(urlChatId)
     else newChat()
   }, [urlChatId, historyReady])
 
@@ -376,6 +434,7 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
     void selectChat(chatId)
     onOpenChat?.(chatId)
   }
+  openChatRef.current = openChat
 
   const startNewChat = () => {
     newChat()
@@ -388,8 +447,9 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
         sections={history?.sections ?? NO_HISTORY}
         activeChatId={activeChatId}
         account={account}
-        newChatDisabled={busy || (messages.length === 0 && activeChatId === null && !loadingChat && !urlChatId)}
-        chatsDisabled={busy}
+        newChatDisabled={messages.length === 0 && activeChatId === null && !loadingChat && !urlChatId}
+        runningChatIds={sessions.running}
+        replyOutcomes={sessions.outcomes}
         onNewChat={startNewChat}
         onSelectChat={openChat}
         onDeleteChat={history ? chatId => { void deleteChat(chatId) } : undefined}
@@ -416,6 +476,8 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
                     const files = message.role === 'user' ? message.parts.filter(isAttachmentPart) : []
                     if (!text && !reasoning && !files.length) return null
                     const reasoningLive = thinking && message.id === lastMessage?.id
+                    const reasoningTime = timing?.reasoning.get(message.id)
+                    const reasoningSeconds = reasoningTime?.endedAt !== undefined ? (reasoningTime.endedAt - reasoningTime.startedAt) / 1000 : undefined
                     return (
                       <MessageScrollerItem key={message.id} messageId={message.id} scrollAnchor={message.role === 'user'}>
                         <article className={message.role === 'user' ? 'ml-auto min-w-0 max-w-[90%] rounded-2xl bg-accent px-5 py-4' : 'min-w-0 px-1'}>
@@ -426,6 +488,10 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
                             <ThoughtLine
                               working={reasoningLive}
                               label="Thinking…"
+                              startedAt={reasoningTime?.startedAt}
+                              elapsed={reasoningLive ? undefined : reasoningSeconds}
+                              // How long the model thought isn't saved with the chat.
+                              showTimer={reasoningLive || reasoningSeconds !== undefined}
                               fontSize={14}
                               color="var(--muted-foreground)"
                               glyphColor="var(--brand)"
@@ -449,6 +515,7 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
                       <ThoughtLine
                         working={busy}
                         label={waitingForText ? 'Working on your reply…' : 'Writing your reply…'}
+                        startedAt={timing?.replyStartedAt}
                         collapsible={false}
                         fontSize={14}
                         color="var(--muted-foreground)"
@@ -475,8 +542,8 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
               >Retry</button>
             </div>
           )}
-          {historyError && (
-            <p role="alert" className="mb-3 text-center text-sm text-red-700 dark:text-red-200">{historyError}</p>
+          {(historyError ?? shown.saveError) && (
+            <p role="alert" className="mb-3 text-center text-sm text-red-700 dark:text-red-200">{historyError ?? shown.saveError}</p>
           )}
           {attachError && (
             <p role="alert" className="mb-3 text-center text-sm text-red-700 dark:text-red-200">{attachError}</p>
@@ -484,6 +551,11 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
           {imagesUnsupported && (
             <p role="status" className="mb-3 text-center text-sm text-amber-700 dark:text-amber-200">
               This chat includes images, which {selected?.name} can’t read. Choose a model marked Images, or start a new chat.
+            </p>
+          )}
+          {atReplyLimit && (
+            <p role="status" className="mb-3 text-center text-sm text-amber-700 dark:text-amber-200">
+              You can have up to {MAX_RUNNING_REPLIES} replies running at once. Send this once one finishes.
             </p>
           )}
           {chatDisabledReason && (
@@ -502,7 +574,12 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
           )}
           {error && (
             <div role="alert" className="mb-3 flex items-center justify-between gap-4 rounded-xl bg-red-400/10 px-4 py-3 text-sm text-red-700 dark:text-red-200">
-              <p>{error.message || 'Unable to connect. Please retry.'}</p>
+              <p>
+                {/* Other replies hold their worst-case cost until they finish. */}
+                {creditError && sessions.running.size > 0
+                  ? 'Your other replies are holding credit until they finish. Retry once they’re done, or top up.'
+                  : error.message || 'Unable to connect. Please retry.'}
+              </p>
               <div className="flex shrink-0 items-center gap-1">
                 {creditError && onTopUp && (
                   <button type="button" onClick={onTopUp} className="rounded-md px-2 py-1 font-medium underline underline-offset-4">Top up</button>
@@ -560,7 +637,9 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
               }
               setAttachError(null)
               detail.attachments.forEach(attachment => preparedRef.current.delete(attachment.id))
-              void sendMessage(text.trim() ? { text, files } : { files }, {
+              // Recorded with the message, so the chat reopens on this model.
+              const metadata = { model: detail.model.key }
+              void sendMessage(text.trim() ? { text, files, metadata } : { files, metadata }, {
                 body: requestOptionsFor(detail.model.key, detail.effort),
               })
             }}
@@ -581,7 +660,6 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
           <p className="mt-2 text-center text-xs text-muted-foreground/75">
             AI can make mistakes. Check important information.
           </p>
-          <LegalLinks className="mt-1 text-xs text-muted-foreground/75" />
         </footer>
       </SidebarInset>
     </SidebarProvider>

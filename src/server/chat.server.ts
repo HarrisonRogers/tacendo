@@ -395,6 +395,9 @@ export async function handleChat(request: Request) {
       stream: toUIMessageStream({
         stream: result.stream,
         sendReasoning: true,
+        // The model that answered, which the browser saves (encrypted) with
+        // the reply so the chat reopens on it.
+        messageMetadata: ({ part }) => (part.type === 'start' ? { model: modelId } : undefined),
         onError: streamError,
       }),
     });
