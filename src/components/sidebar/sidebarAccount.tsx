@@ -26,7 +26,7 @@ const syncItems = {
   unlocked: { icon: LockIcon, label: 'Lock synced chats' },
 }
 
-const menuItemClass = 'flex cursor-default items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-foreground/80 outline-none select-none data-[disabled]:opacity-50 data-[highlighted]:bg-accent data-[highlighted]:text-foreground [&>svg]:size-4 [&>svg]:text-muted-foreground'
+export const menuItemClass = 'flex cursor-default items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-foreground/80 outline-none select-none data-[disabled]:opacity-50 data-[highlighted]:bg-accent data-[highlighted]:text-foreground [&>svg]:size-4 [&>svg]:text-muted-foreground'
 
 // The menu content isn't portalled: on mobile the sidebar is a modal Radix
 // sheet, which blocks pointer events on popups rendered outside it.

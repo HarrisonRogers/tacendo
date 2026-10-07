@@ -9,7 +9,7 @@ import ModelProviderIcon from './modelProviderIcon'
 import MessageMarkdown from './messageMarkdown'
 import MessageAttachments from './messageAttachments'
 import ThoughtLine from './thoughtLine'
-import ChatSidebar, { type ChatSection } from '../sidebar/chatSidebar'
+import ChatSidebar, { type ChatLocation, type ChatSection } from '../sidebar/chatSidebar'
 import type { WorkspaceAccount } from '../sidebar/sidebarAccount'
 import {
   SidebarInset,
@@ -421,6 +421,25 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
     }
   }
 
+  // Moves a chat between this device and synced history. Its ID, and so its
+  // URL, stay the same, so an open chat keeps its place.
+  const moveChat = async (chatId: string, to: ChatLocation) => {
+    if (!history?.move) return
+    try {
+      await history.move(chatId, to)
+    } catch {
+      toast.add({
+        type: 'error',
+        title: to === 'synced' ? 'Chat couldn’t be synced' : 'Chat couldn’t be unsynced',
+        description: `It’s still ${to === 'synced' ? 'saved on this device' : 'synced'}. Please retry.`,
+      })
+      return
+    }
+    toast.add(to === 'synced'
+      ? { type: 'success', title: 'Chat synced', description: 'It’s now available on your other devices.' }
+      : { type: 'success', title: 'Chat unsynced', description: 'It’s now saved only on this device and removed from your other devices.' })
+  }
+
   // Follows the URL, including back and forward. Waits until history can
   // tell a chat on this device from a synced one. A URL that fails to load is
   // left as is, so unlocking synced chats can open it.
@@ -456,6 +475,8 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
         onNewChat={startNewChat}
         onSelectChat={openChat}
         onDeleteChat={history ? chatId => { void deleteChat(chatId) } : undefined}
+        onMoveChat={history?.move ? (chatId, to) => { void moveChat(chatId, to) } : undefined}
+        movingChatIds={history?.moving}
       />
       <SidebarInset className="h-dvh min-w-0 overflow-hidden bg-background">
         <WorkspaceHeader />

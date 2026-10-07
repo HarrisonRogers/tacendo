@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { CircleAlertIcon, CircleCheckIcon, ChevronDownIcon, LockOpenIcon, SquarePenIcon, Trash2Icon } from 'lucide-react'
+import { DropdownMenu } from 'radix-ui'
+import { CircleAlertIcon, CircleCheckIcon, ChevronDownIcon, CloudDownloadIcon, CloudOffIcon, CloudUploadIcon, EllipsisIcon, LockOpenIcon, SquarePenIcon, Trash2Icon } from 'lucide-react'
 import {
   Sidebar,
   SidebarContent,
@@ -20,13 +21,21 @@ import {
   AccordionItem,
   AccordionPanel,
 } from '../animate-ui/components/headless/accordion'
-import SidebarAccount, { type WorkspaceAccount } from './sidebarAccount'
+import SidebarAccount, { menuItemClass, type WorkspaceAccount } from './sidebarAccount'
 import DeleteChatDialog from './deleteChatDialog'
 import TacendoMark from '../ui/tacendoMark'
 
 export type ChatSummary = {
   id: string
   title: string
+}
+
+// Where a saved chat is kept.
+export type ChatLocation = 'synced' | 'device'
+
+const moveItems = {
+  synced: { icon: CloudUploadIcon, label: 'Sync chat', pending: 'Syncing…' },
+  device: { icon: CloudOffIcon, label: 'Unsync chat', pending: 'Unsyncing…' },
 }
 
 export type ChatSection = {
@@ -38,6 +47,8 @@ export type ChatSection = {
   // Whether new chats land in this section, which shows a new chat shortcut
   // when its header is hovered.
   receivesNewChats?: boolean
+  // Where its chats can be moved to, if anywhere.
+  moveTo?: ChatLocation
   // Shown after the chats, e.g. to unlock a locked section. Closes the
   // mobile sidebar first, since it may open a dialog.
   action?: { label: string, onClick: () => void }
@@ -55,12 +66,16 @@ type ChatSidebarProps = {
   onNewChat: () => void
   onSelectChat: (id: string) => void
   onDeleteChat?: (id: string) => void
+  // Moves a chat to its section's `moveTo`.
+  onMoveChat?: (id: string, to: ChatLocation) => void
+  // Chats being moved, by where they're going.
+  movingChatIds?: ReadonlyMap<string, ChatLocation>
 }
 
 // Chats shown per section before "Show more".
 const PAGE_SIZE = 10
 
-export default function ChatSidebar({ sections, activeChatId, account, newChatDisabled, runningChatIds, replyOutcomes, onNewChat, onSelectChat, onDeleteChat }: ChatSidebarProps) {
+export default function ChatSidebar({ sections, activeChatId, account, newChatDisabled, runningChatIds, replyOutcomes, onNewChat, onSelectChat, onDeleteChat, onMoveChat, movingChatIds }: ChatSidebarProps) {
   const { isMobile, setOpenMobile } = useSidebar()
   const closeOnMobile = () => {
     if (isMobile) setOpenMobile(false)
@@ -72,6 +87,10 @@ export default function ChatSidebar({ sections, activeChatId, account, newChatDi
   const [limits, setLimits] = useState<Record<string, number>>({})
   const [chatToDelete, setChatToDelete] = useState<ChatSummary | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
+  // Where chat menus render: inside the sidebar, since the mobile sidebar
+  // sheet blocks popups outside it, but outside the section panels, which
+  // clip their content while they animate.
+  const [menuContainer, setMenuContainer] = useState<HTMLDivElement | null>(null)
 
   return (
     <>
@@ -103,6 +122,8 @@ export default function ChatSidebar({ sections, activeChatId, account, newChatDi
                 const limit = limits[section.id] ?? PAGE_SIZE
                 const chats = section.chats.slice(0, limit)
                 const hasMore = section.chats.length > limit || Boolean(section.onLoadMore)
+                const moveTo = onMoveChat ? section.moveTo : undefined
+                const moveItem = moveTo && moveItems[moveTo]
                 const showMore = () => {
                   const next = limit + PAGE_SIZE
                   setLimits(current => ({ ...current, [section.id]: next }))
@@ -153,6 +174,13 @@ export default function ChatSidebar({ sections, activeChatId, account, newChatDi
                                   <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-brand">
                                     <span className="sr-only">Replying</span>
                                   </span>
+                                ) : movingChatIds?.has(chat.id) ? (
+                                  <span className="flex shrink-0 animate-pulse text-muted-foreground">
+                                    {movingChatIds.get(chat.id) === 'synced'
+                                      ? <CloudUploadIcon className="size-3.5" aria-hidden />
+                                      : <CloudDownloadIcon className="size-3.5" aria-hidden />}
+                                    <span className="sr-only">{movingChatIds.get(chat.id) === 'synced' ? 'Syncing' : 'Unsyncing'}</span>
+                                  </span>
                                 ) : replyOutcomes?.get(chat.id) === 'done' ? (
                                   <span className="flex shrink-0 text-brand">
                                     <CircleCheckIcon className="size-3.5" aria-hidden />
@@ -165,21 +193,51 @@ export default function ChatSidebar({ sections, activeChatId, account, newChatDi
                                   </span>
                                 ) : null}
                               </SidebarMenuButton>
-                              {onDeleteChat && (
-                                <SidebarMenuAction
-                                  showOnHover
-                                  aria-label={`Delete ${chat.title}`}
-                                  title="Delete chat"
-                                  onClick={() => {
-                                    // Close the mobile sidebar so the dialog isn't behind it.
-                                    closeOnMobile()
-                                    setChatToDelete(chat)
-                                    setDeleteOpen(true)
-                                  }}
-                                  className="text-muted-foreground/75 hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
-                                >
-                                  <Trash2Icon />
-                                </SidebarMenuAction>
+                              {(onDeleteChat || moveItem) && (
+                                <DropdownMenu.Root>
+                                  <SidebarMenuAction
+                                    asChild
+                                    showOnHover
+                                    className="text-muted-foreground/75 hover:text-foreground data-[state=open]:bg-sidebar-accent data-[state=open]:text-foreground"
+                                  >
+                                    <DropdownMenu.Trigger aria-label={`Actions for ${chat.title}`} title="Chat actions">
+                                      <EllipsisIcon />
+                                    </DropdownMenu.Trigger>
+                                  </SidebarMenuAction>
+                                  <DropdownMenu.Portal container={menuContainer}>
+                                    <DropdownMenu.Content
+                                      side="bottom"
+                                      align="end"
+                                      sideOffset={4}
+                                      className="z-50 min-w-40 rounded-xl border border-border bg-popover p-1 shadow-lg shadow-black/10 dark:shadow-black/40"
+                                    >
+                                      {moveTo && moveItem && (
+                                        <DropdownMenu.Item
+                                          className={menuItemClass}
+                                          disabled={movingChatIds?.has(chat.id)}
+                                          onSelect={() => onMoveChat?.(chat.id, moveTo)}
+                                        >
+                                          <moveItem.icon />
+                                          {movingChatIds?.has(chat.id) ? moveItem.pending : moveItem.label}
+                                        </DropdownMenu.Item>
+                                      )}
+                                      {onDeleteChat && (
+                                        <DropdownMenu.Item
+                                          className={menuItemClass}
+                                          onSelect={() => {
+                                            // Close the mobile sidebar so the dialog isn't behind it.
+                                            closeOnMobile()
+                                            setChatToDelete(chat)
+                                            setDeleteOpen(true)
+                                          }}
+                                        >
+                                          <Trash2Icon />
+                                          Delete
+                                        </DropdownMenu.Item>
+                                      )}
+                                    </DropdownMenu.Content>
+                                  </DropdownMenu.Portal>
+                                </DropdownMenu.Root>
                               )}
                             </SidebarMenuItem>
                           ))}
@@ -219,6 +277,7 @@ export default function ChatSidebar({ sections, activeChatId, account, newChatDi
           <SidebarAccount account={account} syncDisabled={Boolean(runningChatIds?.size)} />
         </SidebarFooter>
         <SidebarRail />
+        <div ref={setMenuContainer} />
       </Sidebar>
       {/* Outside the sidebar, which unmounts its content when closed on mobile. */}
       {onDeleteChat && (
