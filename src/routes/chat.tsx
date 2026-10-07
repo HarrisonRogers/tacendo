@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { api } from '../../convex/_generated/api';
 import AuthGate from '../components/auth/authGate';
 import CreditsDialog from '../components/billing/creditsDialog';
+import BugReportDialog from '../components/feedback/bugReportDialog';
 import Workspace from '../components/chat/workspace';
 import SettingsDialog from '../components/settings/settingsDialog';
 import { toast } from '../components/ui/toast';
@@ -123,6 +124,8 @@ function SignedInWorkspaceView({
   const openSettings = useCallback(() => setSettingsOpen(true), []);
   const [creditsOpen, setCreditsOpen] = useState(false);
   const openCredits = useCallback(() => setCreditsOpen(true), []);
+  const [bugReportOpen, setBugReportOpen] = useState(false);
+  const openBugReport = useCallback(() => setBugReportOpen(true), []);
   const available = credit?.availableUsdNanos;
 
   const signOut = useCallback(async () => {
@@ -140,6 +143,7 @@ function SignedInWorkspaceView({
       onSignOut: signOut,
       sync: { status, onAction: status === 'unlocked' ? lock : openSync },
       onOpenSettings: openSettings,
+      onReportBug: openBugReport,
       credits: { available, onOpen: openCredits },
     }),
     [
@@ -149,6 +153,7 @@ function SignedInWorkspaceView({
       lock,
       openSync,
       openSettings,
+      openBugReport,
       available,
       openCredits,
     ],
@@ -182,6 +187,7 @@ function SignedInWorkspaceView({
         walletAddress={address}
         userId={userId}
       />
+      <BugReportDialog open={bugReportOpen} onOpenChange={setBugReportOpen} />
     </>
   );
 }

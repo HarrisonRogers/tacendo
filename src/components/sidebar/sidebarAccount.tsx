@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { DropdownMenu } from 'radix-ui'
-import { CheckIcon, CloudIcon, CopyIcon, EllipsisIcon, GaugeIcon, LockIcon, LockOpenIcon, LogOutIcon, SettingsIcon } from 'lucide-react'
+import { BugIcon, CheckIcon, CloudIcon, CopyIcon, EllipsisIcon, GaugeIcon, LockIcon, LockOpenIcon, LogOutIcon, SettingsIcon } from 'lucide-react'
 import { useSidebar } from '../animate-ui/components/radix/sidebar'
 import WalletAvatar, { shortAddress } from './walletAvatar'
 import { formatUsd } from '../../lib/billing'
@@ -13,6 +13,8 @@ export type WorkspaceAccount = {
   sync?: { status: 'off' | 'locked' | 'unlocked', onAction: () => void }
   // Opens the settings dialog, when available.
   onOpenSettings?: () => void
+  // Opens the bug report dialog, when available.
+  onReportBug?: () => void
   // Spendable credit in USD nanos (undefined while loading) and the credits
   // dialog, when billing is available.
   credits?: { available?: bigint, onOpen: () => void }
@@ -50,7 +52,7 @@ export default function SidebarAccount({ account, syncDisabled }: { account?: Wo
     )
   }
 
-  const { address, onSignOut, sync, onOpenSettings, credits } = account
+  const { address, onSignOut, sync, onOpenSettings, onReportBug, credits } = account
   const syncItem = sync && syncItems[sync.status]
 
   const signOut = async () => {
@@ -148,6 +150,21 @@ export default function SidebarAccount({ account, syncDisabled }: { account?: Wo
           </DropdownMenu.Item>
         </DropdownMenu.Content>
       </DropdownMenu.Root>
+      {onReportBug && (
+        <button
+          type="button"
+          aria-label="Report a bug"
+          title="Report a bug"
+          onClick={() => {
+            // The mobile sidebar sheet would block the dialog.
+            if (isMobile) setOpenMobile(false)
+            onReportBug()
+          }}
+          className="grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&>svg]:size-5"
+        >
+          <BugIcon />
+        </button>
+      )}
       <span role="status" className="sr-only">{copied ? 'Address copied' : ''}</span>
     </div>
   )
