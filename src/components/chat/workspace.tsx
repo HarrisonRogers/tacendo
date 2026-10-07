@@ -287,6 +287,9 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
   const imagesUnsupported = chatImages > 0 && selected !== undefined && !selected.acceptsImages
   const canSend = !chatDisabledReason && !outOfCredit && !loadingChat && inferenceConnected && !modelsLoading && !modelsError && Boolean(selectedModel) && !imagesUnsupported && !atReplyLimit
   const requestOptions = requestOptionsFor(selectedModel)
+  // While synced history is unlocked, a new chat can be kept on this device
+  // instead. The choice is fixed once its first message is sent.
+  const choosesStorage = Boolean(history?.isSynced(null)) && !shown.saved && messages.length === 0
 
   // Sends the initial prompt once the models and balance have loaded. If
   // sending isn't possible, it stays in the composer for the user to send.
@@ -590,6 +593,20 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
               </div>
             </div>
           )}
+          {/* Sits in the gap above the composer, opposite its lock. */}
+          {choosesStorage && history && (
+            <div className="relative h-0">
+              <label className="absolute top-1.5 left-3 flex items-center gap-2 text-xs text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={!history.isSynced(shown.id)}
+                  onChange={event => history.keepOnDevice(shown.id, event.target.checked)}
+                  className="size-3.5 accent-brand"
+                />
+                Keep this chat on this device only
+              </label>
+            </div>
+          )}
           <PromptBar
             key={composerKey}
             defaultDraft={composerKey === 0 ? initialDraft : undefined}
@@ -647,7 +664,7 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
           <p className="mt-3 text-center text-xs text-muted-foreground/75">
             {!history
               ? 'Chats aren’t saved. Refreshing clears this conversation.'
-              : history.isSynced(activeChatId)
+              : history.isSynced(shown.id)
                 ? 'This chat is encrypted in your browser and synced to your devices. Messages still pass through our server to reach the model.'
                 : 'This chat is saved on this device only. Messages still pass through our server to reach the model.'}
           </p>

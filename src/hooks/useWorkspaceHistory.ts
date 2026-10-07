@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type { UIMessage } from 'ai'
 import type { ChatSection } from '../components/sidebar/chatSidebar'
 import { ChatNotFoundError } from '../lib/historyMessages'
@@ -12,6 +12,9 @@ export type WorkspaceHistory = {
   // Whether a chat (or, for null, the next new chat) is synced rather than
   // kept on this device.
   isSynced: (chatId: string | null) => boolean
+  // Keeps a chat that isn't saved yet on this device instead of syncing it,
+  // or undoes that. Has no effect once the chat is saved.
+  keepOnDevice: (chatId: string, onDevice: boolean) => void
   load: (chatId: string) => Promise<UIMessage[]>
   sync: (chatId: string, messages: UIMessage[]) => Promise<void>
   remove: (chatId: string) => Promise<void>
@@ -19,16 +22,31 @@ export type WorkspaceHistory = {
 
 // Combines chats on this device with synced chats when they're unlocked. New
 // chats are synced while synced history is unlocked and kept on this device
-// otherwise. Turning sync on never uploads existing device chats.
+// otherwise, unless kept on this device. Turning sync on never uploads
+// existing device chats.
 export function useWorkspaceHistory(
   device: DeviceHistory,
   synced: ChatHistory | undefined,
   onUnlockSynced?: () => void,
 ): WorkspaceHistory {
+  // New chats kept on this device while synced history is unlocked. Once
+  // saved, `device.has` keeps them there.
+  const [deviceOnly, setDeviceOnly] = useState<ReadonlySet<string>>(() => new Set())
+
   const isSynced = useCallback(
-    (chatId: string | null) => Boolean(synced) && (chatId === null || !device.has(chatId)),
-    [device, synced],
+    (chatId: string | null) => Boolean(synced) && (chatId === null || (!device.has(chatId) && !deviceOnly.has(chatId))),
+    [device, synced, deviceOnly],
   )
+
+  const keepOnDevice = useCallback((chatId: string, onDevice: boolean) => {
+    setDeviceOnly(current => {
+      if (current.has(chatId) === onDevice) return current
+      const next = new Set(current)
+      if (onDevice) next.add(chatId)
+      else next.delete(chatId)
+      return next
+    })
+  }, [])
 
   const load = useCallback((chatId: string) => {
     if (isSynced(chatId)) return synced!.load(chatId)
@@ -42,8 +60,8 @@ export function useWorkspaceHistory(
   }, [device, synced, isSynced])
 
   const remove = useCallback((chatId: string) => {
-    return device.has(chatId) || !synced ? device.remove(chatId) : synced.remove(chatId)
-  }, [device, synced])
+    return device.has(chatId) || deviceOnly.has(chatId) || !synced ? device.remove(chatId) : synced.remove(chatId)
+  }, [device, synced, deviceOnly])
 
   const sections = useMemo<ChatSection[]>(() => {
     const deviceSection: ChatSection = {
@@ -67,5 +85,5 @@ export function useWorkspaceHistory(
     return [{ ...deviceSection, receivesNewChats: true }]
   }, [device.chats, synced, onUnlockSynced])
 
-  return useMemo(() => ({ sections, ready: device.ready, isSynced, load, sync, remove }), [sections, device.ready, isSynced, load, sync, remove])
+  return useMemo(() => ({ sections, ready: device.ready, isSynced, keepOnDevice, load, sync, remove }), [sections, device.ready, isSynced, keepOnDevice, load, sync, remove])
 }
