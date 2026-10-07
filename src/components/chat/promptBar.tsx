@@ -931,23 +931,6 @@ const PromptBar: React.FC<PromptBarProps> = ({
                 ))}
                 <span className="absolute -top-[3px] -ml-[7px] h-7 w-3.5 rounded-[7px] shadow-[0_2px_6px_rgba(0,0,0,0.25)] [left:var(--pb-effort-x)] [background:var(--pb-ink)] [transition:left_220ms_cubic-bezier(0.23,1,0.32,1),background-color_300ms_ease] group-data-[max]:[background:var(--pb-spark)] motion-reduce:[transition:background-color_300ms_ease]" />
               </div>
-              <div
-                className="mt-3 flex gap-1"
-                role="group"
-                aria-label="Reasoning settings"
-              >
-                {efforts.map((label, i) => (
-                  <button
-                    key={label}
-                    type="button"
-                    aria-pressed={i === effortIndex}
-                    onClick={() => setEffort(i)}
-                    className="min-w-0 flex-1 cursor-pointer rounded-md px-1 py-1.5 text-[11px] [color:color-mix(in_srgb,var(--pb-ink)_65%,transparent)] aria-pressed:[background:color-mix(in_srgb,var(--pb-ink)_12%,transparent)] aria-pressed:[color:var(--pb-ink)]"
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
             </>
           ) : (
             <div
@@ -1181,9 +1164,10 @@ const PromptBar: React.FC<PromptBarProps> = ({
                         fileRef.current?.click();
                         return;
                       }
-                      setActive(0);
-                      setPlusOpen((v) => !v);
+                      // Focus first: the textarea's onFocus closes menus.
                       focusInput();
+                      setActive(0);
+                      setPlusOpen(!plusOpen);
                     }}
                   >
                     <HugeiconsIcon
@@ -1220,11 +1204,11 @@ const PromptBar: React.FC<PromptBarProps> = ({
                     data-on={modelOpen ? '' : undefined}
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => {
+                      focusInput();
                       setPlusOpen(false);
                       setEffortOpen(false);
                       setActive(Math.max(0, orderedModels.indexOf(model)));
-                      setModelOpen((v) => !v);
-                      focusInput();
+                      setModelOpen(!modelOpen);
                     }}
                   >
                     {model.icon ? (
@@ -1256,10 +1240,10 @@ const PromptBar: React.FC<PromptBarProps> = ({
                     data-max={maxed ? '' : undefined}
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => {
+                      focusInput();
                       setPlusOpen(false);
                       setModelOpen(false);
-                      setEffortOpen((v) => !v);
-                      focusInput();
+                      setEffortOpen(!effortOpen);
                     }}
                   >
                     <HugeiconsIcon
