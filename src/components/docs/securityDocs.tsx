@@ -303,7 +303,7 @@ export const docsGroups: DocsGroup[] = [
               <li>Your synced history key is stored locked with each of your passkeys and, separately, with a <strong className="font-medium text-foreground">recovery key</strong> shown once during setup. Signing in with your wallet alone can’t unlock synced chats.</li>
               <li>Your passkey provider (such as iCloud Keychain, Google Password Manager or a password manager) syncs it to your other devices. On a device without it, unlock with your recovery key and add a passkey there, or continue with that device’s chats only.</li>
               <li>If you lose access to all your passkeys and your recovery key, we can’t recover your synced chats.</li>
-              <li>The synced history key and decrypted synced chats are kept in memory only, never in your browser’s storage. Locking, signing out or closing the tab clears them.</li>
+              <li>Once you unlock, this browser remembers your synced history key so reloading doesn’t ask for your passkey again. It’s kept in your browser’s storage in a form the site can use but can’t read out, much like the key for chats on this device, so anyone with access to this browser profile can open your synced chats until you lock them. Locking or signing out removes it. Decrypted synced chats are kept in memory only.</li>
               <li>The model needs context, so each message you send includes the conversation so far, including its attachments. The server passes it to our inference provider, streams back the reply and keeps nothing. The saved copy is separate.</li>
             </List>
           </>
@@ -395,8 +395,8 @@ export const docsGroups: DocsGroup[] = [
             <p>You don’t have to take our word for some of this. You can check it in your browser:</p>
             <List>
               <li>Open your browser’s developer tools and go to the Network tab. When you chat, you should see requests to <Code>/api/chat</Code> and connections to our database service. Synced chat titles, messages and attachments are sent to the database service as encrypted data; account and billing metadata remain readable.</li>
-              <li>Look under Application → Storage. Device-only history and its local encryption key are stored in your browser, with chat content encrypted. Decrypted synced chats and unlocked sync keys are held in memory.</li>
-              <li>Lock your chats from the sidebar and confirm the conversation disappears until you unlock again.</li>
+              <li>Look under Application → Storage. Device-only history and its local encryption key are stored in your browser, with chat content encrypted. While synced chats are unlocked, their history key is stored there too, as a key that can’t be exported. Decrypted synced chats are held in memory.</li>
+              <li>Lock your chats from the sidebar and confirm the conversation disappears, and stays locked after a reload, until you unlock again.</li>
             </List>
           </>
         ),

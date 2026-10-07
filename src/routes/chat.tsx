@@ -13,6 +13,7 @@ import SettingsDialog from '../components/settings/settingsDialog';
 import { toast } from '../components/ui/toast';
 import type { WorkspaceAccount } from '../components/sidebar/sidebarAccount';
 import VaultGate, { useSync } from '../components/vault/vaultGate';
+import { forgetVaultKey } from '../lib/vaultKeyStore';
 import { getWorkspaceInfo } from '../functions/site';
 import { useDeviceHistory } from '../hooks/useDeviceHistory';
 import { useEncryptedHistory } from '../hooks/useEncryptedHistory';
@@ -129,13 +130,15 @@ function SignedInWorkspaceView({
   const available = credit?.availableUsdNanos;
 
   const signOut = useCallback(async () => {
+    // Signing back in shouldn't unlock synced chats without the passkey.
+    await forgetVaultKey(userId).catch(() => {});
     // Disconnect the wallet too, so the next sign-in asks which wallet to use.
     // Some wallets ignore programmatic disconnects; the Privy logout still applies.
     await Promise.allSettled(wallets.map((wallet) => wallet.disconnect()));
     await logout();
     // Account-specific toasts, like the sync prompt, don't apply once signed out.
     toast.close();
-  }, [wallets, logout]);
+  }, [userId, wallets, logout]);
 
   const account = useMemo<WorkspaceAccount>(
     () => ({
