@@ -35,13 +35,6 @@ function signInError(error: unknown) {
     : 'Sign-in didn’t finish. If you rejected it in your wallet, try again when you’re ready.'
 }
 
-// Name, code, and message of a sign-in failure, for the console.
-function describeError(error: unknown) {
-  if (!(error instanceof Error)) return { message: String(error) }
-  const { code } = error as { code?: unknown }
-  return { name: error.name, code, message: error.message }
-}
-
 // All loading phases share one LoadingScreen so it fades in once and fades out
 // over whichever screen comes next. Signing in plays out on the lock: the key
 // goes in before the wallet opens, then turns once the session exists, and the
@@ -83,9 +76,7 @@ function WalletGate({ children }: { children: ReactNode }) {
       setStage('verifying')
       await signIn('solana', credentials)
     } catch (caught) {
-      // Logged in production too, without the wallet address or signature,
-      // since wallet and AppKit failures never reach the Convex logs.
-      console.error('Wallet sign-in failed', describeError(caught))
+      if (import.meta.env.DEV) console.error('Wallet sign-in failed', caught)
       setError(signInError(caught))
       // Lets the next attempt pick a different wallet.
       await disconnectWallet()

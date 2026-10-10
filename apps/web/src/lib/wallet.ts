@@ -36,6 +36,9 @@ export function loadAppKit(themeMode: ThemeMode): Promise<AppKit> {
         icons: [`${origin}/favicon.svg`],
       },
       themeMode,
+      // The app's own font. Without one, AppKit preloads its Reown-hosted
+      // fonts, which the browser warns about in the console.
+      themeVariables: { '--apkt-font-family': "'DM Sans', sans-serif" },
       // Don't silently reconnect the last wallet on page load. Sign-in always
       // opens the picker, and a stale connection would skip it.
       enableReconnect: false,
