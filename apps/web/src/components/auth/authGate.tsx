@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
+import { AnimatePresence } from 'motion/react'
 import { useAuthActions } from '@convex-dev/auth/react'
 import { useAction, useConvexAuth, useQuery } from 'convex/react'
 import { ConvexError } from 'convex/values'
 import { api } from '@convex/_generated/api'
-import { disconnectWallet, walletConfigured, walletSignIn } from '../../lib/wallet'
+import { disconnectWallet, loadAppKit, walletConfigured, walletSignIn } from '../../lib/wallet'
 import ConvexAuthProvider, { convexConfigured } from './convexAuthProvider'
+import type { LockSceneHandle } from './lockScene'
+import SignInScreen, { type SignInStage } from './signInScreen'
 import ShinyText from '../effects/shinyText'
 import { useTheme } from '../theme/themeProvider'
 import SiteFooter from '../ui/siteFooter'
@@ -33,30 +36,56 @@ function signInError(error: unknown) {
 }
 
 // All loading phases share one LoadingScreen so it fades in once and fades out
-// over whichever screen comes next.
+// over whichever screen comes next. Signing in plays out on the lock: the key
+// goes in before the wallet opens, then turns once the session exists, and the
+// sign-in screen stays up until that finishes before fading to reveal the chat.
 function WalletGate({ children }: { children: ReactNode }) {
   const { isLoading, isAuthenticated } = useConvexAuth()
   const { signIn, signOut } = useAuthActions()
   const requestChallenge = useAction(api.users.actions.signIn.challenge)
   const user = useQuery(api.users.queries.current.get, isAuthenticated ? {} : 'skip')
   const { resolvedTheme } = useTheme()
-  const [signingIn, setSigningIn] = useState(false)
+  const lockRef = useRef<LockSceneHandle>(null)
+  const [stage, setStage] = useState<SignInStage>('idle')
   const [error, setError] = useState<string | null>(null)
   const loading = isLoading || (isAuthenticated && user === undefined)
+  // Signed in, but still unlocking or waiting on the account to load.
+  const unlocking = stage === 'verifying' || stage === 'unlocking'
+    || (stage === 'unlocked' && (!isAuthenticated || user === undefined))
+  const showSignIn = unlocking || (!loading && !isAuthenticated)
+
+  // Ready for the next sign-in once this one has been revealed.
+  useEffect(() => {
+    if (stage === 'unlocked' && !showSignIn) setStage('idle')
+  }, [stage, showSignIn])
 
   const startSignIn = async () => {
-    setSigningIn(true)
     setError(null)
+    setStage('opening')
+    // Loads the wallet picker while the key goes in.
+    void loadAppKit(resolvedTheme).catch(() => {})
+    await lockRef.current?.insert()
+    setStage('wallet')
     try {
       const credentials = await walletSignIn(resolvedTheme, address => requestChallenge({ address }))
-      if (credentials) await signIn('solana', credentials)
+      if (!credentials) {
+        await lockRef.current?.withdraw()
+        setStage('idle')
+        return
+      }
+      setStage('verifying')
+      await signIn('solana', credentials)
     } catch (caught) {
       setError(signInError(caught))
       // Lets the next attempt pick a different wallet.
       await disconnectWallet()
-    } finally {
-      setSigningIn(false)
+      await lockRef.current?.withdraw()
+      setStage('idle')
+      return
     }
+    setStage('unlocking')
+    await lockRef.current?.unlock()
+    setStage('unlocked')
   }
 
   const leave = async () => {
@@ -64,36 +93,30 @@ function WalletGate({ children }: { children: ReactNode }) {
     await disconnectWallet()
   }
 
-  let screen: ReactNode
-  if (loading) {
-    screen = null
-  } else if (!isAuthenticated) {
-    screen = (
-      <GateScreen message="Sign in with your Solana wallet to start chatting.">
-        <p className="mt-6 text-xs leading-relaxed text-muted-foreground">
-          By signing in, you agree to our <Link to="/terms" className="text-link underline underline-offset-4">Terms & conditions</Link>.
-          {' '}Read our <Link to="/privacy" className="text-link underline underline-offset-4">Privacy policy</Link> for how your information is handled.
-        </p>
-        <button type="button" disabled={signingIn} onClick={() => { void startSignIn() }} className={buttonClass}>
-          {signingIn ? 'Check your wallet…' : 'Sign in with Solana'}
-        </button>
-        {error && <p role="alert" className="mt-6 text-sm text-red-700 dark:text-red-200">{error}</p>}
-      </GateScreen>
-    )
-  } else if (!user || user.status !== 'active') {
-    screen = (
+  let screen: ReactNode = null
+  if (!loading && isAuthenticated && !showSignIn) {
+    screen = user && user.status === 'active' ? children : (
       <GateScreen message="This account can’t be used. Sign out and sign in with your Solana wallet.">
         <button type="button" onClick={() => { void leave() }} className={buttonClass}>Sign out</button>
       </GateScreen>
     )
-  } else {
-    screen = children
   }
 
   return (
     <>
       {screen}
-      <LoadingScreen show={loading} />
+      <AnimatePresence>
+        {showSignIn && (
+          <SignInScreen
+            key="sign-in"
+            stage={stage}
+            error={error}
+            onSignIn={() => { void startSignIn() }}
+            lockRef={lockRef}
+          />
+        )}
+      </AnimatePresence>
+      <LoadingScreen show={loading && !showSignIn} />
     </>
   )
 }
