@@ -1,9 +1,9 @@
 import {
   address,
   appendTransactionMessageInstructions,
+  blockhash,
   compileTransaction,
   createNoopSigner,
-  createSolanaRpc,
   createTransactionMessage,
   getTransactionEncoder,
   pipe,
@@ -11,23 +11,20 @@ import {
   setTransactionMessageLifetimeUsingBlockhash,
 } from '@solana/kit'
 import {
-  fetchMaybeToken,
   findAssociatedTokenPda,
   getCreateAssociatedTokenIdempotentInstruction,
   getTransferCheckedInstruction,
   TOKEN_PROGRAM_ADDRESS,
 } from '@solana-program/token'
-import type { BillingNetwork, BillingNetworkConfig } from './billing'
+import type { BillingNetworkConfig } from './billing'
 
-const PUBLIC_RPC_URLS: Record<BillingNetwork, string> = {
-  'solana:mainnet': 'https://api.mainnet-beta.solana.com',
-  'solana:devnet': 'https://api.devnet.solana.com',
-}
-
-// Browser RPC for building transfers. Must point at the same cluster as the
-// Convex deployment's billing mode; the public endpoints are rate-limited.
-function rpcUrl(network: BillingNetwork) {
-  return (import.meta.env.VITE_SOLANA_RPC_URL as string | undefined)?.trim() || PUBLIC_RPC_URLS[network]
+// The payer's balance and a recent blockhash, read on the server by
+// billing.actions.payments.prepare (Solana's public mainnet RPC refuses
+// browser requests).
+export type TransferInputs = {
+  balanceBaseUnits: bigint
+  blockhash: string
+  lastValidBlockHeight: bigint
 }
 
 // A failure with a message that's safe to show as-is.
@@ -36,13 +33,14 @@ export class TransferError extends Error {}
 // Builds an unsigned transfer of `amount` base units from the payer's token
 // account to the treasury's, for the wallet to sign and send. Creates the
 // treasury's token account if it doesn't exist yet, at the payer's expense.
-export async function buildTokenTransfer({ network, token, payer, amount }: {
+export async function buildTokenTransfer({ network, token, payer, amount, prepare }: {
   network: BillingNetworkConfig
   token: BillingNetworkConfig['tokens'][number]
   payer: string
   amount: bigint
+  // Fetches the transfer's inputs for the payer's token account.
+  prepare: (sourceAccount: string) => Promise<TransferInputs>
 }) {
-  const rpc = createSolanaRpc(rpcUrl(network.network))
   const mint = address(token.address)
   const owner = address(payer)
   const treasury = address(network.treasury)
@@ -51,13 +49,8 @@ export async function buildTokenTransfer({ network, token, payer, amount }: {
     findAssociatedTokenPda({ owner: treasury, mint, tokenProgram: TOKEN_PROGRAM_ADDRESS }),
   ])
 
-  const [account, latest] = await Promise.all([
-    fetchMaybeToken(rpc, source),
-    rpc.getLatestBlockhash({ commitment: 'confirmed' }).send(),
-  ]).catch(() => {
-    throw new TransferError('Couldn’t reach the Solana network. Please retry.')
-  })
-  if ((account.exists ? account.data.amount : 0n) < amount) {
+  const inputs = await prepare(source)
+  if (inputs.balanceBaseUnits < amount) {
     throw new TransferError(`This wallet doesn’t have enough ${token.asset} for that amount.`)
   }
 
@@ -66,7 +59,10 @@ export async function buildTokenTransfer({ network, token, payer, amount }: {
   const message = pipe(
     createTransactionMessage({ version: 0 }),
     tx => setTransactionMessageFeePayerSigner(signer, tx),
-    tx => setTransactionMessageLifetimeUsingBlockhash(latest.value, tx),
+    tx => setTransactionMessageLifetimeUsingBlockhash({
+      blockhash: blockhash(inputs.blockhash),
+      lastValidBlockHeight: inputs.lastValidBlockHeight,
+    }, tx),
     tx => appendTransactionMessageInstructions([
       getCreateAssociatedTokenIdempotentInstruction({ payer: signer, ata: destination, owner: treasury, mint }),
       getTransferCheckedInstruction({ source, mint, destination, authority: signer, amount, decimals: token.decimals }),

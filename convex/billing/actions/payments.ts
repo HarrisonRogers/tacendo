@@ -1,4 +1,5 @@
 import { ConvexError, v } from "convex/values";
+import { z } from "zod";
 import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import { action, internalAction } from "../../_generated/server";
@@ -7,8 +8,9 @@ import {
   networkConfig,
   normalizeAddress,
   normalizeTransactionId,
+  tokenAddress,
 } from "../lib/networks";
-import { checkTransfer } from "../lib/transfers";
+import { checkTransfer, rpc } from "../lib/transfers";
 import { billingAsset, billingNetwork, paymentStatus } from "../schemas/billingSchema";
 
 // Called by the client after the wallet sends a transfer to the treasury.
@@ -47,6 +49,87 @@ export const submit = action({
       payerAddress,
       recipientAddress: treasury,
     });
+  },
+});
+
+const tokenAccount = z.object({
+  value: z
+    .object({
+      data: z.object({
+        parsed: z.object({
+          info: z.object({
+            mint: z.string(),
+            owner: z.string(),
+            tokenAmount: z.object({ amount: z.string() }),
+          }),
+        }),
+      }),
+    })
+    .nullable(),
+});
+
+const latestBlockhash = z.object({
+  value: z.object({ blockhash: z.string(), lastValidBlockHeight: z.number() }),
+});
+
+// What the client needs to build a top-up transfer: the payer's balance in
+// their token account and a recent blockhash. Read through the deployment's
+// RPC because Solana's public mainnet endpoint refuses browser requests.
+export const prepare = action({
+  args: {
+    network: billingNetwork,
+    asset: billingAsset,
+    payerAddress: v.string(),
+    // The payer's associated token account for the asset, derived by the client.
+    sourceAccount: v.string(),
+  },
+  returns: v.object({
+    balanceBaseUnits: v.int64(),
+    blockhash: v.string(),
+    lastValidBlockHeight: v.int64(),
+  }),
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new ConvexError("Sign in with your Solana wallet.");
+    const mint = tokenAddress(args.network, args.asset);
+    if (!mint || !isAccepted(args.network, args.asset)) {
+      throw new ConvexError("That token or network isn’t accepted here.");
+    }
+    const payerAddress = normalizeAddress(args.payerAddress);
+    const sourceAccount = normalizeAddress(args.sourceAccount);
+    if (!payerAddress || !sourceAccount) {
+      throw new ConvexError("That wallet address is not valid.");
+    }
+
+    const { rpcUrl } = networkConfig();
+    let account: z.infer<typeof tokenAccount>;
+    let latest: z.infer<typeof latestBlockhash>;
+    try {
+      [account, latest] = await Promise.all([
+        rpc(rpcUrl, "getAccountInfo", [
+          sourceAccount,
+          { commitment: "confirmed", encoding: "jsonParsed" },
+        ]).then((result) => tokenAccount.parse(result)),
+        rpc(rpcUrl, "getLatestBlockhash", [{ commitment: "confirmed" }]).then((result) =>
+          latestBlockhash.parse(result),
+        ),
+      ]);
+    } catch {
+      throw new ConvexError("Couldn’t reach the Solana network. Please retry.");
+    }
+
+    // A missing account, or one that isn't the payer's for this mint, holds
+    // nothing the transfer can spend.
+    const info = account.value?.data.parsed.info;
+    const balanceBaseUnits =
+      info && info.mint === mint && info.owner === payerAddress
+        ? BigInt(info.tokenAmount.amount)
+        : 0n;
+    return {
+      balanceBaseUnits,
+      blockhash: latest.value.blockhash,
+      lastValidBlockHeight: BigInt(latest.value.lastValidBlockHeight),
+    };
   },
 });
 

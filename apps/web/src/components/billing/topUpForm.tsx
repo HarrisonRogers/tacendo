@@ -94,6 +94,7 @@ type TopUpFormProps = {
 
 export default function TopUpForm({ network, testnet, walletAddress, userId }: TopUpFormProps) {
   const submitPayment = useAction(api.billing.actions.payments.submit)
+  const prepareTransfer = useAction(api.billing.actions.payments.prepare)
   const connected = useConnectedWallet()
   const kit = connected.address === walletAddress ? connected.kit : null
   const [unrecorded, setUnrecorded] = useState(() => loadSentPayment(userId))
@@ -153,6 +154,16 @@ export default function TopUpForm({ network, testnet, walletAddress, userId }: T
             token,
             payer: walletAddress,
             amount: toBaseUnits(value.amount, token.decimals),
+            prepare: sourceAccount => prepareTransfer({
+              network: network.network,
+              asset: token.asset,
+              payerAddress: walletAddress,
+              sourceAccount,
+            }).catch((error: unknown) => {
+              throw new TransferError(error instanceof ConvexError && typeof error.data === 'string'
+                ? error.data
+                : 'Couldn’t reach the Solana network. Please retry.')
+            }),
           })
           transactionId = await sendTransaction(kit, transaction, network.network)
         } catch (error) {
