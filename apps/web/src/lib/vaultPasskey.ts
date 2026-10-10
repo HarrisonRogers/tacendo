@@ -1,5 +1,5 @@
 // Passkeys used only as a source of key material for chat history, through
-// the WebAuthn PRF extension. They aren't a sign-in method: Privy still
+// the WebAuthn PRF extension. They aren't a sign-in method: the wallet still
 // authenticates the account, and neither the PRF output nor any passkey
 // signature is sent to the server. The platform (iCloud Keychain, Google
 // Password Manager, a password manager or a security key) syncs or holds the

@@ -16,7 +16,7 @@ export const termsDocument: LegalDocument = {
       id: 'account', title: 'Your account',
       body: <>
         <p>You must be legally able to enter into this agreement and, if using Tacendo for an organisation, have authority to act for it. Tacendo is not directed at children.</p>
-        <p>Sign-in uses an existing Solana wallet through Privy. Protect your wallet, device, passkeys, and recovery key. Do not share access or use another person’s account without permission. We never need your wallet seed phrase or private key.</p>
+        <p>Sign-in uses an existing Solana wallet: you sign a sign-in message with it, connected directly or through WalletConnect. Protect your wallet, device, passkeys, and recovery key. Do not share access or use another person’s account without permission. We never need your wallet seed phrase or private key.</p>
         <p>Chat history saved on a device can be lost if you clear site data or lose the device. Synced history requires a working passkey or recovery key; we cannot decrypt it for you if you lose both.</p>
       </>,
     },
@@ -105,7 +105,7 @@ export const privacyDocument: LegalDocument = {
     {
       id: 'information', title: 'Information we handle',
       body: <ul>
-        <li><strong>Account information:</strong> your Solana wallet address, Privy user and authentication identifiers, account status, update times, and chosen default model. Wallet sign-in does not ask for your name or email address.</li>
+        <li><strong>Account information:</strong> your Solana wallet address, session and sign-in records (session expiry times and used sign-in nonces), account status, update times, and chosen default model. Wallet sign-in does not ask for your name or email address.</li>
         <li><strong>Inference content:</strong> the conversation context, prompts, attachments, and replies needed to respond to a request. These pass through our server and the configured inference provider in readable form.</li>
         <li><strong>Saved history:</strong> device history is stored in your browser. If you enable sync, Convex stores encrypted titles, messages, attachments, and wrapped keys. Account ownership, identifiers, timestamps, record order, and ciphertext sizes remain visible.</li>
         <li><strong>Sync credentials:</strong> passkey credential identifiers and encrypted key material used to unlock synced chats. We do not receive a plaintext recovery key or your device’s biometric data.</li>
@@ -118,14 +118,14 @@ export const privacyDocument: LegalDocument = {
       body: <>
         <p>We use this information to authenticate your account, generate replies, save and sync history when requested, remember preferences, verify payments, meter usage, resolve support requests, protect the service, and meet legal obligations.</p>
         <p>Providing content is voluntary. A wallet and the required account information are needed for sign-in; a prompt or attachment is needed for inference; sync is optional; and payment information is needed to add credit. Without the relevant information we cannot provide that feature.</p>
-        <p>Account details come from you and Privy, payment verification uses public Solana transaction data, and token usage comes from the inference provider or our billing estimates. Do not include someone else’s personal information unless you are authorised to share it.</p>
+        <p>Account details come from you and your wallet, payment verification uses public Solana transaction data, and token usage comes from the inference provider or our billing estimates. Do not include someone else’s personal information unless you are authorised to share it.</p>
       </>,
     },
     {
       id: 'providers', title: 'Who receives information',
       body: <>
         <ul>
-          <li><strong>Privy:</strong> wallet authentication, sessions, and related technical information. See <a href="https://www.privy.io/privacy-policy">Privy’s Privacy policy</a>.</li>
+          <li><strong>Reown (WalletConnect):</strong> when you connect a wallet through WalletConnect, Reown’s relay carries the connection between this site and your wallet app, and receives your wallet address and related technical information. See <a href="https://reown.com/privacy-policy">Reown’s Privacy policy</a>.</li>
           <li><strong>Convex:</strong> account, billing, preferences, sync credentials, encrypted history, and associated metadata. See <a href="https://www.convex.dev/legal/privacy">Convex’s Privacy policy</a>.</li>
           <li><strong>Phala or NEAR AI:</strong> the configured provider receives the conversation context and attachments to generate replies. With NEAR AI Incognito models, the upstream model provider also receives that content and runs inference outside a TEE. See our <Link to="/docs" hash="in-use">inference documentation</Link> and <a href="https://near.ai/privacy-policy">NEAR AI’s Privacy policy</a>.</li>
           <li><strong>Hosting and network services:</strong> the systems serving Tacendo and verifying blockchain transfers handle requests and technical metadata.</li>
@@ -174,7 +174,7 @@ export const privacyDocument: LegalDocument = {
     {
       id: 'browser-storage', title: 'Storage on your device',
       body: <>
-        <p>Your browser stores encrypted device history and its local encryption key, theme preferences, a marker that the sync prompt has been shown, and pending-payment information needed to retry registration. These remain until cleared or no longer needed. A sidebar preference cookie lasts seven days, renewed when changed. Privy manages its own sign-in storage.</p>
+        <p>Your browser stores encrypted device history and its local encryption key, theme preferences, a marker that the sync prompt has been shown, and pending-payment information needed to retry registration. These remain until cleared or no longer needed. A sidebar preference cookie lasts seven days, renewed when changed. It also stores your sign-in session tokens, and the wallet connector stores which wallet you connected and its WalletConnect session.</p>
         <p>You can delete chats, change preferences, and clear or block site data in your browser. Clearing data can permanently remove device-only chats and keys; it does not delete synced chats or public blockchain records. Blocking storage may prevent sign-in, history, or payment recovery from working.</p>
         <p>The current app does not add advertising trackers or a separate analytics service. Third-party providers may use their own technologies. Where applicable law requires consent for optional technologies, it must be obtained before use; reading this policy is not consent to tracking.</p>
       </>,

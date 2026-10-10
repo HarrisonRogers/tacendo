@@ -1,17 +1,13 @@
 import type { AuthConfig } from "convex/server";
 
-// Privy access tokens: ES256, issued by privy.io, audience = Privy app ID.
-// Set PRIVY_APP_ID on the Convex deployment before pushing.
-const privyAppId = process.env.PRIVY_APP_ID;
-
+// Access tokens are issued by Convex Auth on this deployment (convex/auth.ts)
+// and verified against the JWKS it serves at CONVEX_SITE_URL (see http.ts).
 export default {
   providers: [
     {
-      type: "customJwt",
-      applicationID: privyAppId,
-      issuer: "privy.io",
-      jwks: `https://auth.privy.io/api/v1/apps/${privyAppId}/jwks.json`,
-      algorithm: "ES256",
+      // Always set by Convex on every deployment.
+      domain: process.env.CONVEX_SITE_URL!,
+      applicationID: "convex",
     },
   ],
 } satisfies AuthConfig;

@@ -83,9 +83,9 @@ export function billingSchema() {
       asset: billingAsset,
       // Solana signature (base58, case preserved).
       transactionId: v.string(),
-      // A wallet on this network linked to the owner's Privy account, checked
-      // against Privy at submission. Only transfers from this address count;
-      // this is what ties the payment to the user.
+      // The wallet the owner signs in with, checked at submission. Only
+      // transfers from this address count; this is what ties the payment to
+      // the user.
       payerAddress: v.string(),
       // Treasury address for this network at submission, kept for audit if
       // rotated.

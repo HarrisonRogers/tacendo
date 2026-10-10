@@ -104,7 +104,7 @@ export function useChatSessions(options: ChatSessionsOptions) {
       messages,
       transport: new DefaultChatTransport({
         api: '/api/chat',
-        // Fetch per request so Privy can refresh an expiring token.
+        // Read per request so a refreshed token is always used.
         headers: async (): Promise<Record<string, string>> => {
           const token = await optionsRef.current.getAccessToken()
           return token ? { Authorization: `Bearer ${token}` } : {}

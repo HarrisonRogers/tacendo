@@ -3,28 +3,31 @@ import { ConvexHttpClient } from 'convex/browser';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { api } from '@convex/_generated/api';
 
-let jwks: { appId: string; keys: ReturnType<typeof createRemoteJWKSet> } | undefined;
-
-function privyAppId() {
-  return (process.env.PRIVY_APP_ID ?? process.env.VITE_PRIVY_APP_ID)?.trim();
-}
+let jwks: { issuer: string; keys: ReturnType<typeof createRemoteJWKSet> } | undefined;
 
 function convexUrl() {
   return (process.env.CONVEX_URL ?? process.env.VITE_CONVEX_URL)?.trim();
 }
 
+// Convex Auth issues tokens from the deployment's HTTP actions domain
+// (.convex.site). Set CONVEX_SITE_URL where that can't be derived from the
+// deployment URL (local or self-hosted backends).
+function convexSiteUrl(deploymentUrl: string) {
+  return (process.env.CONVEX_SITE_URL ?? process.env.VITE_CONVEX_SITE_URL)?.trim()
+    || deploymentUrl.replace(/\.convex\.cloud\/?$/, '.convex.site');
+}
+
 export type SessionResult =
-  | { ok: true; privyUserId: string; token: string }
+  | { ok: true; token: string }
   | { ok: false; status: 401 | 403 | 503; message: string };
 
-// Verifies the Privy access token (ES256, issued by privy.io for this app),
+// Verifies the Convex Auth access token (RS256, issued by this deployment),
 // then asks Convex whether the caller is an active user.
 // Never log the token or its claims.
-export async function verifyPrivySession(request: Request): Promise<SessionResult> {
-  const appId = privyAppId();
+export async function verifySession(request: Request): Promise<SessionResult> {
   const deploymentUrl = convexUrl();
-  if (!appId || !deploymentUrl) {
-    return { ok: false, status: 503, message: 'Sign-in is not configured on the server. Add PRIVY_APP_ID and VITE_CONVEX_URL.' };
+  if (!deploymentUrl) {
+    return { ok: false, status: 503, message: 'Sign-in is not configured on the server. Add VITE_CONVEX_URL.' };
   }
 
   const token = request.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1];
@@ -32,22 +35,17 @@ export async function verifyPrivySession(request: Request): Promise<SessionResul
     return { ok: false, status: 401, message: 'Sign in with your Solana wallet to chat.' };
   }
 
-  if (jwks?.appId !== appId) {
-    jwks = {
-      appId,
-      keys: createRemoteJWKSet(new URL(`https://auth.privy.io/api/v1/apps/${appId}/jwks.json`)),
-    };
+  const issuer = convexSiteUrl(deploymentUrl).replace(/\/$/, '');
+  if (jwks?.issuer !== issuer) {
+    jwks = { issuer, keys: createRemoteJWKSet(new URL(`${issuer}/.well-known/jwks.json`)) };
   }
-
-  let privyUserId: string;
   try {
     const { payload } = await jwtVerify(token, jwks.keys, {
-      issuer: 'privy.io',
-      audience: appId,
-      algorithms: ['ES256'],
+      issuer,
+      audience: 'convex',
+      algorithms: ['RS256'],
     });
     if (!payload.sub) throw new Error('Missing subject');
-    privyUserId = payload.sub;
   } catch {
     return { ok: false, status: 401, message: 'Your session has expired. Sign in again.' };
   }
@@ -65,5 +63,5 @@ export async function verifyPrivySession(request: Request): Promise<SessionResul
     return { ok: false, status: 403, message: 'This account can’t use chat. Sign out and sign in with your Solana wallet.' };
   }
 
-  return { ok: true, privyUserId, token };
+  return { ok: true, token };
 }

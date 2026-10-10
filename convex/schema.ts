@@ -1,18 +1,15 @@
-import { defineSchema, defineTable } from "convex/server";
-import { v } from "convex/values";
+import { authTables } from "@convex-dev/auth/server";
+import { defineSchema } from "convex/server";
 import { billingSchema } from "./billing/schemas/billingSchema";
 import { chatsSchema } from "./chats/schemas/chatsSchema";
 import { usersSchema } from "./users/schemas/usersSchema";
 import { vaultsSchema } from "./vaults/schemas/vaultsSchema";
 
 export default defineSchema({
+  // Convex Auth's sessions, accounts and refresh tokens. Its default users
+  // table is replaced by the one in usersSchema.
+  ...authTables,
   ...usersSchema(),
-
-  // Processed Privy webhook deliveries (svix-id), for deduplication.
-  // Pruning cron is defined in crons.ts but not scheduled yet.
-  privyWebhookEvents: defineTable({
-    eventId: v.string(),
-  }).index("by_eventId", ["eventId"]),
 
   ...vaultsSchema(),
   ...chatsSchema(),

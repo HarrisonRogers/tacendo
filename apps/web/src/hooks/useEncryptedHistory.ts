@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useConvex, useMutation, usePaginatedQuery } from 'convex/react'
-import { usePrivy } from '@privy-io/react-auth'
 import type { FunctionReturnType } from 'convex/server'
 import { ConvexError } from 'convex/values'
 import type { UIMessage } from 'ai'
 import { api } from '@convex/_generated/api'
 import type { Id } from '@convex/_generated/dataModel'
 import { useVault } from '../components/vault/vaultGate'
+import { useAccessToken } from './useAccessToken'
 import type { ChatSummary } from '../components/sidebar/chatSidebar'
 import { bytesToDataUrl, dataUrlBytes, type AttachmentFilePart } from '../lib/attachments'
 import {
@@ -74,7 +74,7 @@ export function useEncryptedHistory(): ChatHistory {
   const { userId, masterKey, trackSaves } = useVault()
   const convex = useConvex()
   const saveMessage = useMutation(api.chats.mutations.save.saveMessage)
-  const { getAccessToken } = usePrivy()
+  const getAccessToken = useAccessToken()
   const deleteChat = useMutation(api.chats.mutations.remove.deleteChat)
   const { results, status, loadMore } = usePaginatedQuery(api.chats.queries.list.chats, {}, { initialNumItems: 10 })
   const [titles, setTitles] = useState(new Map<string, string | null>())

@@ -2,7 +2,6 @@ import { ConvexError, v } from "convex/values";
 import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import { action, internalAction } from "../../_generated/server";
-import { fetchPrivyProfile } from "../../lib/privy";
 import {
   isAccepted,
   networkConfig,
@@ -13,9 +12,9 @@ import { checkTransfer } from "../lib/transfers";
 import { billingAsset, billingNetwork, paymentStatus } from "../schemas/billingSchema";
 
 // Called by the client after the wallet sends a transfer to the treasury.
-// The payer must be a wallet on that network linked to the caller's Privy
-// account; Privy lets a wallet belong to only one account, so this ties the
-// payment to the user without memos or payment intents.
+// The payer must be the wallet the caller signs in with (checked in
+// record); a wallet signs in to only one account, so this ties the payment to
+// the user without memos or payment intents.
 export const submit = action({
   args: {
     network: billingNetwork,
@@ -41,15 +40,7 @@ export const submit = action({
     }
     const { treasury } = networkConfig();
 
-    const profile = await fetchPrivyProfile(identity.subject);
-    if (!profile.found) throw new ConvexError("Sign in again to continue.");
-    // Privy wallet addresses are the same on mainnet and devnet.
-    if (!profile.solanaWallets.some((address) => normalizeAddress(address) === payerAddress)) {
-      throw new ConvexError("Pay from a wallet linked to your account.");
-    }
-
     return await ctx.runMutation(internal.billing.mutations.payments.record, {
-      privyUserId: identity.subject,
       network: args.network,
       asset: args.asset,
       transactionId,

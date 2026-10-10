@@ -27,13 +27,12 @@ crons.interval(
   {},
 );
 
-// Not scheduled yet. Uncomment to prune processed Privy webhook event IDs
-// older than 7 days. Until then the table grows by one small row per event.
-// crons.interval(
-//   "prune processed Privy webhook events",
-//   { hours: 24 },
-//   internal.privyWebhooks.pruneEvents,
-//   {},
-// );
+// Deletes used sign-in nonces once their challenge has expired.
+crons.interval(
+  "prune used sign-in nonces",
+  { hours: 1 },
+  internal.users.mutations.signIn.pruneNonces,
+  {},
+);
 
 export default crons;

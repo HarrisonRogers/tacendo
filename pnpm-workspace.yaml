@@ -4,6 +4,7 @@ packages:
 allowBuilds:
   '@reown/appkit': false
   '@vgpu/adapter-node': true
+  bigint-buffer: false
   bufferutil: false
   esbuild: true
   keccak: false

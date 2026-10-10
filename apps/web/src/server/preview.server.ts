@@ -3,7 +3,7 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import { readWorkspaceInfo } from './site.server'
 
 // Dev-only UI preview that skips wallet sign-in. It grants no server access:
-// /api/chat and Convex still require a real Privy session.
+// /api/chat and Convex still require a real wallet session.
 function previewSecrets() {
   if (!import.meta.env.DEV) return null
   const code = process.env.PREVIEW_ROUTE_CODE?.trim()

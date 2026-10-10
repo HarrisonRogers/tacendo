@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useQuery } from 'convex/react';
-import { usePrivy } from '@privy-io/react-auth';
-import { useWallets } from '@privy-io/react-auth/solana';
+import { useAuthActions } from '@convex-dev/auth/react';
 import { createFileRoute, useParams } from '@tanstack/react-router';
 import { z } from 'zod';
 import { api } from '@convex/_generated/api';
@@ -14,7 +13,9 @@ import { toast } from '../components/ui/toast';
 import type { WorkspaceAccount } from '../components/sidebar/sidebarAccount';
 import VaultGate, { useSync } from '../components/vault/vaultGate';
 import { forgetVaultKey } from '../lib/vaultKeyStore';
+import { disconnectWallet } from '../lib/wallet';
 import { getWorkspaceInfo } from '../functions/site';
+import { useAccessToken } from '../hooks/useAccessToken';
 import { useDeviceHistory } from '../hooks/useDeviceHistory';
 import { useEncryptedHistory } from '../hooks/useEncryptedHistory';
 import {
@@ -115,8 +116,8 @@ function SignedInWorkspaceView({
     () => openChat(chatId ?? null, true),
     [openChat, chatId],
   );
-  const { getAccessToken, logout } = usePrivy();
-  const { wallets } = useWallets();
+  const getAccessToken = useAccessToken();
+  const { signOut: endSession } = useAuthActions();
   const { userId, status, openSync, lock } = useSync();
   // Already loaded by SignedInWorkspace; this shares its subscription.
   const user = useQuery(api.users.queries.current.get);
@@ -132,13 +133,13 @@ function SignedInWorkspaceView({
   const signOut = useCallback(async () => {
     // Signing back in shouldn't unlock synced chats without the passkey.
     await forgetVaultKey(userId).catch(() => {});
+    await endSession().catch(() => {});
     // Disconnect the wallet too, so the next sign-in asks which wallet to use.
-    // Some wallets ignore programmatic disconnects; the Privy logout still applies.
-    await Promise.allSettled(wallets.map((wallet) => wallet.disconnect()));
-    await logout();
+    // Some wallets ignore programmatic disconnects; the session still ends.
+    await disconnectWallet();
     // Account-specific toasts, like the sync prompt, don't apply once signed out.
     toast.close();
-  }, [userId, wallets, logout]);
+  }, [userId, endSession]);
 
   const account = useMemo<WorkspaceAccount>(
     () => ({
