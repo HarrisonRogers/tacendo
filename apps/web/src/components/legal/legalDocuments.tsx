@@ -110,6 +110,7 @@ export const privacyDocument: LegalDocument = {
         <li><strong>Saved history:</strong> device history is stored in your browser. If you enable sync, Convex stores encrypted titles, messages, attachments, and wrapped keys. Account ownership, identifiers, timestamps, record order, and ciphertext sizes remain visible.</li>
         <li><strong>Sync credentials:</strong> passkey credential identifiers and encrypted key material used to unlock synced chats. We do not receive a plaintext recovery key or your device’s biometric data.</li>
         <li><strong>Payments and usage:</strong> wallet addresses, transaction signatures, network, asset, payment status, amounts, balances, model identifiers, token counts, costs, and billing timestamps. Billing records do not contain prompts or replies.</li>
+        <li><strong>Usage and error information:</strong> pages visited (with chat identifiers, search terms, and link fragments removed), browser and device type, approximate location derived from your connection, errors and their stack traces, feature flags shown to you, and your Tacendo account identifier once signed in. This does not include prompts, replies, attachments, or your wallet address. Session recording and automatic click capture are not used.</li>
         <li><strong>Connection and support information:</strong> our infrastructure and providers receive technical information such as IP addresses and request metadata. If you email us, we receive your email address and what you choose to send.</li>
       </ul>,
     },
@@ -128,6 +129,8 @@ export const privacyDocument: LegalDocument = {
           <li><strong>Reown (WalletConnect):</strong> when you connect a wallet through WalletConnect, Reown’s relay carries the connection between this site and your wallet app, and receives your wallet address and related technical information. See <a href="https://reown.com/privacy-policy">Reown’s Privacy policy</a>.</li>
           <li><strong>Convex:</strong> account, billing, preferences, sync credentials, encrypted history, and associated metadata. See <a href="https://www.convex.dev/legal/privacy">Convex’s Privacy policy</a>.</li>
           <li><strong>Phala or NEAR AI:</strong> the configured provider receives the conversation context and attachments to generate replies. With NEAR AI Incognito models, the upstream model provider also receives that content and runs inference outside a TEE. See our <Link to="/docs" hash="in-use">inference documentation</Link> and <a href="https://near.ai/privacy-policy">NEAR AI’s Privacy policy</a>.</li>
+          <li><strong>PostHog:</strong> the usage and error information described above, used for product analytics, feature flags, experiments, and error tracking. If your browser sends a Do Not Track signal, it is not collected. See <a href="https://posthog.com/privacy">PostHog’s Privacy policy</a>.</li>
+          <li><strong>Vercel:</strong> hosts the site and receives page-view analytics (pages visited with chat identifiers and search terms removed, referrer, and browser and device type) without cookies. See <a href="https://vercel.com/legal/privacy-policy">Vercel’s Privacy policy</a>.</li>
           <li><strong>Hosting and network services:</strong> the systems serving Tacendo and verifying blockchain transfers handle requests and technical metadata.</li>
           <li><strong>The public Solana network:</strong> transfers are public, including wallet addresses, transaction signatures, assets, and amounts. Public transaction history cannot be erased by Tacendo.</li>
         </ul>
@@ -174,9 +177,9 @@ export const privacyDocument: LegalDocument = {
     {
       id: 'browser-storage', title: 'Storage on your device',
       body: <>
-        <p>Your browser stores encrypted device history and its local encryption key, theme preferences, and pending-payment information needed to retry registration. These remain until cleared or no longer needed. A sidebar preference cookie lasts seven days, renewed when changed. It also stores your sign-in session tokens, and the wallet connector stores which wallet you connected and its WalletConnect session.</p>
+        <p>Your browser stores encrypted device history and its local encryption key, theme preferences, and pending-payment information needed to retry registration. These remain until cleared or no longer needed. A sidebar preference cookie lasts seven days, renewed when changed. It also stores your sign-in session tokens, the wallet connector stores which wallet you connected and its WalletConnect session, and PostHog stores a random identifier and its feature flag values.</p>
         <p>You can delete chats, change preferences, and clear or block site data in your browser. Clearing data can permanently remove device-only chats and keys; it does not delete synced chats or public blockchain records. Blocking storage may prevent sign-in, history, or payment recovery from working.</p>
-        <p>The current app does not add advertising trackers or a separate analytics service. Third-party providers may use their own technologies. Where applicable law requires consent for optional technologies, it must be obtained before use; reading this policy is not consent to tracking.</p>
+        <p>The app does not use advertising trackers. It uses PostHog and Vercel for analytics and error tracking as described above. Third-party providers may use their own technologies. Where applicable law requires consent for optional technologies, it must be obtained before use; reading this policy is not consent to tracking.</p>
       </>,
     },
     {

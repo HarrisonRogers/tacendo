@@ -25,6 +25,7 @@ import {
   MessageScrollerViewport,
 } from '../ui/messageScroller'
 import { useTheme } from '../theme/themeProvider'
+import { captureError } from '../../lib/analytics'
 import { canvasColors } from '../../lib/theme'
 import { getModels } from '../../functions/models'
 import type { WorkspaceHistory } from '../../hooks/useWorkspaceHistory'
@@ -381,6 +382,8 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
       if (token !== loadTokenRef.current) return
       show(sessions.create(chatId, loaded, true))
     } catch (error) {
+      // A missing chat is expected; one that won't decrypt is not.
+      if (!(error instanceof ChatNotFoundError)) captureError(error, 'history_load')
       if (token !== loadTokenRef.current) return
       // Still showing the previous chat, so selecting this one again retries.
       targetChatRef.current = null
@@ -402,7 +405,8 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
     if (session) session.deleted = true
     try {
       await history.remove(chatId)
-    } catch {
+    } catch (error) {
+      captureError(error, 'history_delete')
       if (session) {
         session.deleted = false
         // A reply that finished meanwhile wasn't saved. One still streaming
@@ -430,7 +434,8 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
     if (!history?.move) return
     try {
       await history.move(chatId, to)
-    } catch {
+    } catch (error) {
+      captureError(error, 'history_move')
       toast.add({
         type: 'error',
         title: to === 'synced' ? 'Chat couldn’t be synced' : 'Chat couldn’t be unsynced',

@@ -1,7 +1,7 @@
 export const legalContactEmail = 'help@tacendo.com'
 
-export const legalUpdatedAt = '2026-10-08'
-export const legalUpdatedLabel = '8 October 2026'
+export const legalUpdatedAt = '2026-10-11'
+export const legalUpdatedLabel = '11 October 2026'
 
 export function legalHead(title: string, description: string) {
   return {

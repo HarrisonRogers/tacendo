@@ -15,6 +15,7 @@ import {
   wrapKey,
   type EncryptedBlob,
 } from '../../lib/vaultCrypto'
+import { captureError } from '../../lib/analytics'
 import { createPasskey, getPasskeySecret, PasskeyError, type PasskeySecret } from '../../lib/vaultPasskey'
 import { DialogDescription, DialogTitle } from '../ui/dialog'
 
@@ -35,6 +36,10 @@ const recoverForm = z.object({
 })
 
 function errorMessage(error: unknown, fallback: string) {
+  // Cancelled prompts and unsupported passkeys are expected PasskeyErrors;
+  // only one wrapping an unexpected failure has a cause.
+  if (!(error instanceof PasskeyError)) captureError(error, 'sync')
+  else if (error.cause !== undefined) captureError(error.cause, 'sync_passkey')
   if (error instanceof PasskeyError) return error.message
   return error instanceof ConvexError && typeof error.data === 'string' ? error.data : fallback
 }

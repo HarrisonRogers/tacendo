@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { api } from '@convex/_generated/api'
 import { useTheme } from '../components/theme/themeProvider'
 import LegalLinks from '../components/ui/legalLinks'
+import { captureError } from '../lib/analytics'
 import { disconnectWallet, walletConfigured, walletSignIn } from '../lib/wallet'
 
 const searchSchema = z.object({
@@ -98,6 +99,7 @@ function MobileAuth() {
       }
       await returnToApp(state, key, tokens)
     } catch (caught) {
+      captureError(caught, 'mobile_sign_in')
       setError(caught instanceof ConvexError && typeof caught.data === 'string'
         ? caught.data
         : 'Unable to sign in. If you rejected it in your wallet, try again, or reopen sign-in from the app.')

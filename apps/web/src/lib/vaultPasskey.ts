@@ -67,8 +67,10 @@ function toPasskeyError(error: unknown, action: 'create' | 'get') {
       );
     }
   }
+  // Keeps the original error so an unexpected failure can be reported.
   return new PasskeyError(
     action === 'create' ? 'Unable to create a passkey.' : 'Unable to use your passkey.',
+    { cause: error },
   );
 }
 

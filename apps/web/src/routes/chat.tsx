@@ -12,6 +12,7 @@ import SettingsDialog from '../components/settings/settingsDialog';
 import { toast } from '../components/ui/toast';
 import type { WorkspaceAccount } from '../components/sidebar/sidebarAccount';
 import VaultGate, { useSync } from '../components/vault/vaultGate';
+import { resetAnalytics } from '../lib/analytics';
 import { forgetVaultKey } from '../lib/vaultKeyStore';
 import { disconnectWallet } from '../lib/wallet';
 import { getWorkspaceInfo } from '../functions/site';
@@ -139,6 +140,7 @@ function SignedInWorkspaceView({
     await disconnectWallet();
     // Account-specific toasts don't apply once signed out.
     toast.close();
+    resetAnalytics();
   }, [userId, endSession]);
 
   const account = useMemo<WorkspaceAccount>(

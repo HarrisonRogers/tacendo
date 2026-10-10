@@ -5,6 +5,7 @@ import { useAuthActions } from '@convex-dev/auth/react'
 import { useAction, useConvexAuth, useQuery } from 'convex/react'
 import { ConvexError } from 'convex/values'
 import { api } from '@convex/_generated/api'
+import { captureError, identifyUser, resetAnalytics } from '../../lib/analytics'
 import { disconnectWallet, loadAppKit, walletConfigured, walletSignIn } from '../../lib/wallet'
 import ConvexAuthProvider, { convexConfigured } from './convexAuthProvider'
 import type { LockSceneHandle } from './lockScene'
@@ -53,6 +54,11 @@ function WalletGate({ children }: { children: ReactNode }) {
   const unlocking = stage === 'verifying' || stage === 'unlocking'
     || (stage === 'unlocked' && (!isAuthenticated || user === undefined))
   const showSignIn = unlocking || (!loading && !isAuthenticated)
+  const userId = user?._id
+
+  useEffect(() => {
+    if (userId) identifyUser(userId)
+  }, [userId])
 
   // Ready for the next sign-in once this one has been revealed.
   useEffect(() => {
@@ -77,6 +83,7 @@ function WalletGate({ children }: { children: ReactNode }) {
       await signIn('solana', credentials)
     } catch (caught) {
       if (import.meta.env.DEV) console.error('Wallet sign-in failed', caught)
+      captureError(caught, 'sign_in')
       setError(signInError(caught))
       // Lets the next attempt pick a different wallet.
       await disconnectWallet()
@@ -92,6 +99,7 @@ function WalletGate({ children }: { children: ReactNode }) {
   const leave = async () => {
     await signOut().catch(() => {})
     await disconnectWallet()
+    resetAnalytics()
   }
 
   let screen: ReactNode = null

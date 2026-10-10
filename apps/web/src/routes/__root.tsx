@@ -1,13 +1,15 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import {
   createRootRoute,
   HeadContent,
   Outlet,
   Scripts,
+  type ErrorComponentProps,
 } from '@tanstack/react-router';
 import ThemeProvider from '../components/theme/themeProvider';
 import { Toaster } from '../components/ui/toast';
 import { themeScript } from '../lib/theme';
+import { captureError, initAnalytics, sanitizeUrl } from '../lib/analytics';
 import { Analytics } from '@vercel/analytics/react';
 
 import '../styles.css';
@@ -44,15 +46,27 @@ export const Route = createRootRoute({
   shellComponent: RootDocument,
   component: Outlet,
   notFoundComponent: () => <p>Page not found.</p>,
-  errorComponent: ({ reset }) => (
+  errorComponent: RootError,
+});
+
+function RootError({ error, reset }: ErrorComponentProps) {
+  useEffect(() => {
+    captureError(error);
+  }, [error]);
+
+  return (
     <div role="alert">
       <p>Unable to load this page.</p>
       <button onClick={reset}>Try again</button>
     </div>
-  ),
-});
+  );
+}
 
 function RootDocument({ children }: { children: ReactNode }) {
+  useEffect(() => {
+    initAnalytics();
+  }, []);
+
   return (
     // The theme script sets the class and color scheme on <html> before hydration.
     <html lang="en" suppressHydrationWarning>
@@ -65,7 +79,9 @@ function RootDocument({ children }: { children: ReactNode }) {
           <Toaster>{children}</Toaster>
         </ThemeProvider>
         <Scripts />
-        <Analytics />
+        <Analytics
+          beforeSend={(event) => ({ ...event, url: sanitizeUrl(event.url) })}
+        />
       </body>
     </html>
   );

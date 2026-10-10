@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { Chat } from '@ai-sdk/react'
-import { DefaultChatTransport, type UIMessage } from 'ai'
+import { APICallError, DefaultChatTransport, type UIMessage } from 'ai'
+import { captureError } from '../lib/analytics'
 import type { WorkspaceHistory } from './useWorkspaceHistory'
 
 // Replies that can stream at once, across all chats. Each one holds its own
@@ -42,6 +43,9 @@ type ChatSessionsOptions = {
   // Called when a reply in any chat ends on its own and is saved.
   onReplyDone?: (chatId: string) => void
 }
+
+// A prompt that couldn't be saved, so wasn't sent. Reported where it's thrown.
+class PromptNotSavedError extends Error {}
 
 export function isRunning(session: ChatSession) {
   return session.chat.status === 'submitted' || session.chat.status === 'streaming'
@@ -119,8 +123,9 @@ export function useChatSessions(options: ChatSessionsOptions) {
           if (history) {
             try {
               await history.sync(id, messages)
-            } catch {
-              throw new Error('Your message couldn’t be saved, so it wasn’t sent. Please retry.')
+            } catch (error) {
+              captureError(error, 'history_save')
+              throw new PromptNotSavedError('Your message couldn’t be saved, so it wasn’t sent. Please retry.')
             }
             if (session.saveError !== null) {
               session.saveError = null
@@ -137,6 +142,13 @@ export function useChatSessions(options: ChatSessionsOptions) {
           return { body: { ...body, id, messages: outgoing, trigger, messageId } }
         },
       }),
+      onError: error => {
+        if (error instanceof PromptNotSavedError) return
+        // Signed out, out of credit, or the model is at capacity: shown to the
+        // user and not a bug.
+        if (APICallError.isInstance(error) && [401, 402, 429].includes(error.statusCode ?? 0)) return
+        captureError(error, 'chat')
+      },
       // Save the reply once it finishes, including a stopped partial reply.
       // Failed saves are retried with the next message.
       onFinish: ({ messages, isAbort, isDisconnect, isError }) => {
@@ -158,7 +170,10 @@ export function useChatSessions(options: ChatSessionsOptions) {
         }
         history.sync(id, messages).then(
           () => { session.saveError = null },
-          () => { session.saveError = 'This reply couldn’t be saved yet. It will be saved when you send your next message in this chat.' },
+          (error: unknown) => {
+            captureError(error, 'history_save')
+            session.saveError = 'This reply couldn’t be saved yet. It will be saved when you send your next message in this chat.'
+          },
         ).finally(() => {
           emit()
           settle(session.saveError === null ? 'done' : 'error')

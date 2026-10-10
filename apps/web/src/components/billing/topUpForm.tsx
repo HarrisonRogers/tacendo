@@ -6,6 +6,7 @@ import { ConvexError } from 'convex/values'
 import type { AppKit } from '@reown/appkit'
 import { z } from 'zod'
 import { api } from '@convex/_generated/api'
+import { captureError } from '../../lib/analytics'
 import { NETWORK_LABELS, toBaseUnits, type BillingNetworkConfig } from '../../lib/billing'
 import { buildTokenTransfer, TransferError } from '../../lib/solanaTransfer'
 import { connectWallet, loadAppKit, sendTransaction } from '../../lib/wallet'
@@ -110,6 +111,8 @@ export default function TopUpForm({ network, testnet, walletAddress, userId }: T
     try {
       await submitPayment(payment)
     } catch (error) {
+      // Sent on-chain but not credited yet.
+      captureError(error, 'payment_record')
       if (error instanceof ConvexError && typeof error.data === 'string') {
         storeSentPayment(userId, null)
         setUnrecorded(null)
@@ -160,6 +163,7 @@ export default function TopUpForm({ network, testnet, walletAddress, userId }: T
               payerAddress: walletAddress,
               sourceAccount,
             }).catch((error: unknown) => {
+              captureError(error, 'payment_prepare')
               throw new TransferError(error instanceof ConvexError && typeof error.data === 'string'
                 ? error.data
                 : 'Couldn’t reach the Solana network. Please retry.')
@@ -167,6 +171,8 @@ export default function TopUpForm({ network, testnet, walletAddress, userId }: T
           })
           transactionId = await sendTransaction(kit, transaction, network.network)
         } catch (error) {
+          // TransferErrors are already reported, or expected (not enough funds).
+          if (!(error instanceof TransferError)) captureError(error, 'payment_send')
           return error instanceof TransferError
             ? error.message
             : 'The payment wasn’t sent. If you rejected it in your wallet, try again when you’re ready.'
