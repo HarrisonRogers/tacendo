@@ -174,7 +174,7 @@ export const privacyDocument: LegalDocument = {
     {
       id: 'browser-storage', title: 'Storage on your device',
       body: <>
-        <p>Your browser stores encrypted device history and its local encryption key, theme preferences, a marker that the sync prompt has been shown, and pending-payment information needed to retry registration. These remain until cleared or no longer needed. A sidebar preference cookie lasts seven days, renewed when changed. It also stores your sign-in session tokens, and the wallet connector stores which wallet you connected and its WalletConnect session.</p>
+        <p>Your browser stores encrypted device history and its local encryption key, theme preferences, and pending-payment information needed to retry registration. These remain until cleared or no longer needed. A sidebar preference cookie lasts seven days, renewed when changed. It also stores your sign-in session tokens, and the wallet connector stores which wallet you connected and its WalletConnect session.</p>
         <p>You can delete chats, change preferences, and clear or block site data in your browser. Clearing data can permanently remove device-only chats and keys; it does not delete synced chats or public blockchain records. Blocking storage may prevent sign-in, history, or payment recovery from working.</p>
         <p>The current app does not add advertising trackers or a separate analytics service. Third-party providers may use their own technologies. Where applicable law requires consent for optional technologies, it must be obtained before use; reading this policy is not consent to tracking.</p>
       </>,

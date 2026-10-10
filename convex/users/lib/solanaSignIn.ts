@@ -83,7 +83,9 @@ export async function createChallenge(address: string) {
   const issuedAt = Date.now();
   const fields: ChallengeFields = {
     address,
-    nonce: base64urlnopad.encode(crypto.getRandomValues(new Uint8Array(16))),
+    // Base58 because the format only allows letters and digits in the nonce;
+    // Phantom refuses to show a message whose nonce has "-" or "_".
+    nonce: base58.encode(crypto.getRandomValues(new Uint8Array(16))),
     issuedAt,
     expiresAt: issuedAt + CHALLENGE_TTL_MS,
   };

@@ -39,6 +39,8 @@ type ChatSessionsOptions = {
   onSaved: (chatId: string) => void
   // Called when a reply finishes in a chat that isn't on screen.
   onReplyFinished?: (chatId: string, outcome: ReplyOutcome) => void
+  // Called when a reply in any chat ends on its own and is saved.
+  onReplyDone?: (chatId: string) => void
 }
 
 export function isRunning(session: ChatSession) {
@@ -143,7 +145,9 @@ export function useChatSessions(options: ChatSessionsOptions) {
         // that chat, or when it's deleted or the workspace closes.
         const settle = (outcome: ReplyOutcome) => {
           release(session)
-          if (isAbort || session.deleted || optionsRef.current.isShown(id)) return
+          if (isAbort || session.deleted) return
+          if (outcome === 'done') optionsRef.current.onReplyDone?.(id)
+          if (optionsRef.current.isShown(id)) return
           outcomesRef.current.set(id, outcome)
           emit()
           optionsRef.current.onReplyFinished?.(id, outcome)

@@ -78,6 +78,8 @@ type WorkspaceProps = {
   onInitialPromptHandled?: () => void
   // Opens the credits dialog, when billing is available.
   onTopUp?: () => void
+  // Called when a reply, in any chat, finishes and is saved.
+  onReplyDone?: () => void
   // The chat in the URL, when chats have URLs. The workspace follows it,
   // including back and forward.
   chatId?: string
@@ -86,7 +88,7 @@ type WorkspaceProps = {
   onOpenChat?: (chatId: string | null, replace?: boolean) => void
 }
 
-export default function Workspace({ description, inferenceConnected, getAccessToken, account, chatDisabledReason, history, defaultModel, outOfCredit, creditLoading, initialPrompt, onInitialPromptHandled, onTopUp, chatId: urlChatId, onOpenChat }: WorkspaceProps) {
+export default function Workspace({ description, inferenceConnected, getAccessToken, account, chatDisabledReason, history, defaultModel, outOfCredit, creditLoading, initialPrompt, onInitialPromptHandled, onTopUp, onReplyDone, chatId: urlChatId, onOpenChat }: WorkspaceProps) {
   const pageRef = useRef<HTMLDivElement>(null)
   const exitAnimationsRef = useRef<Animation[]>([])
   const exitingRef = useRef(false)
@@ -148,6 +150,7 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
       })
       replyToastsRef.current.set(chatId, toastId)
     },
+    onReplyDone: () => onReplyDone?.(),
   })
   const [shown, setShown] = useState(() => sessions.create(crypto.randomUUID()))
   shownRef.current = shown

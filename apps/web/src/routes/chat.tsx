@@ -118,7 +118,7 @@ function SignedInWorkspaceView({
   );
   const getAccessToken = useAccessToken();
   const { signOut: endSession } = useAuthActions();
-  const { userId, status, openSync, lock } = useSync();
+  const { userId, status, openSync, promptSync, lock } = useSync();
   // Already loaded by SignedInWorkspace; this shares its subscription.
   const user = useQuery(api.users.queries.current.get);
   const credit = useQuery(api.billing.queries.account.get);
@@ -137,7 +137,7 @@ function SignedInWorkspaceView({
     // Disconnect the wallet too, so the next sign-in asks which wallet to use.
     // Some wallets ignore programmatic disconnects; the session still ends.
     await disconnectWallet();
-    // Account-specific toasts, like the sync prompt, don't apply once signed out.
+    // Account-specific toasts don't apply once signed out.
     toast.close();
   }, [userId, endSession]);
 
@@ -177,6 +177,7 @@ function SignedInWorkspaceView({
         initialPrompt={prompt}
         onInitialPromptHandled={clearPrompt}
         onTopUp={openCredits}
+        onReplyDone={promptSync}
         chatId={chatId}
         onOpenChat={openChat}
       />

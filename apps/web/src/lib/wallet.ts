@@ -36,6 +36,21 @@ export function loadAppKit(themeMode: ThemeMode): Promise<AppKit> {
         icons: [`${origin}/favicon.svg`],
       },
       themeMode,
+      // Don't silently reconnect the last wallet on page load. Sign-in always
+      // opens the picker, and a stale connection would skip it.
+      enableReconnect: false,
+      // WalletGuide IDs (walletguide.walletconnect.network), listed first in
+      // the picker in this order.
+      featuredWalletIds: [
+        'a797aa35c0fadbfc1a53e7f675162ed5226968b44a19ee3d24385c64d1d3c393', // Phantom
+        '1ca0bdd4747578705b1939af023d120677c64fe6ca76add81fda36e350605e79', // Solflare
+        '2bd8c14e035c2d48f184aaa168559e86b0e3433228d3c4075900a221785019b0', // Backpack
+        '0ef262ca2a56b88d179c93a21383fee4e135bd7bc6680e5c2356ff8e38301037', // Jupiter
+        '8b830a2b724a9c3fbab63af6f55ed29c9dfa8a55e732dc88c80a196a2ba136c6', // Magic Eden
+        '4622a2b2d6af1c9844944291e5e7351a6aa24cd7b23099efac1b2fd875da31a0', // Trust Wallet
+        '971e689d0a5be527bac79629b4ee9b925e82208e5168b733496a09c0faed0709', // OKX Wallet
+        '38f5d18bd8522c244bdd70cb4a68e0e718865155811c043f052fb9f1c51de662', // Bitget Wallet
+      ],
       termsConditionsUrl: `${origin}/terms`,
       privacyPolicyUrl: `${origin}/privacy`,
       // Existing wallets only. Email and social login would create
@@ -139,6 +154,10 @@ export async function walletSignIn(
 ): Promise<WalletCredentials | null> {
   const kit = await loadAppKit(themeMode)
   kit.setThemeMode(themeMode)
+  await kit.ready()
+  // Always let the user choose: drop any wallet still connected from before
+  // (a top-up, or a sign-out that didn't load AppKit to disconnect it).
+  if (kit.getAddress('solana')) await kit.disconnect('solana').catch(() => {})
   const address = await connectWallet(kit)
   if (!address) return null
   return await signInCredentials(kit, address, requestChallenge)

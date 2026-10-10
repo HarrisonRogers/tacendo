@@ -76,6 +76,7 @@ function WalletGate({ children }: { children: ReactNode }) {
       setStage('verifying')
       await signIn('solana', credentials)
     } catch (caught) {
+      if (import.meta.env.DEV) console.error('Wallet sign-in failed', caught)
       setError(signInError(caught))
       // Lets the next attempt pick a different wallet.
       await disconnectWallet()

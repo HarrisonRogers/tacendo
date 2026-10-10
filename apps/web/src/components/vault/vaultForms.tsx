@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useForm, type AnyFieldApi } from '@tanstack/react-form'
 import { useMutation } from 'convex/react'
 import { ConvexError } from 'convex/values'
@@ -323,22 +323,14 @@ function AddPasskey({ userId, vault, masterKey, sessionKey, onUnlock }: VaultFor
   )
 }
 
-// Vault screens render as a full page by default, or inside a dialog opened
-// from the workspace.
-const InDialogContext = createContext(false)
-
-export function VaultDialogScreens({ children }: { children: ReactNode }) {
-  return <InDialogContext.Provider value>{children}</InDialogContext.Provider>
-}
-
+// Vault screens render inside a dialog over the workspace.
 function VaultScreen({ title, description, onSubmit, children }: {
   title: string
   description: string
   onSubmit?: () => Promise<void>
   children?: ReactNode
 }) {
-  const inDialog = useContext(InDialogContext)
-  const form = (
+  return (
     <form
       noValidate
       onSubmit={event => {
@@ -347,22 +339,11 @@ function VaultScreen({ title, description, onSubmit, children }: {
       }}
       className="w-full max-w-sm"
     >
-      {inDialog ? (
-        <>
-          <DialogTitle className="pr-8 text-xl tracking-tight text-foreground">{title}</DialogTitle>
-          <DialogDescription className="mt-2 text-muted-foreground">{description}</DialogDescription>
-        </>
-      ) : (
-        <>
-          <h1 className="font-heading text-2xl font-medium tracking-tight">{title}</h1>
-          <p className="mt-2 text-sm text-muted-foreground">{description}</p>
-        </>
-      )}
+      <DialogTitle className="pr-8 text-xl tracking-tight text-foreground">{title}</DialogTitle>
+      <DialogDescription className="mt-2 text-muted-foreground">{description}</DialogDescription>
       {children}
     </form>
   )
-  if (inDialog) return form
-  return <main className="grid min-h-dvh place-items-center bg-background px-6 py-12 text-foreground">{form}</main>
 }
 
 function PasswordField({ field, label, autoComplete, autoFocus }: {
