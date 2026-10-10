@@ -11,7 +11,7 @@ import {
 } from 'motion/react';
 import DecryptedText from '../components/effects/decryptedText';
 import ShapeWaves from '../components/effects/shapeWaves';
-import MessagePath from '../components/home/messagePath';
+import LockStory from '../components/home/lockStory';
 import PromptNav, {
   HERO_GAP,
   HERO_HEIGHT,
@@ -21,6 +21,7 @@ import PromptNav, {
 } from '../components/home/promptNav';
 import StorageDemo from '../components/home/storageDemo';
 import SiteFooter from '../components/ui/siteFooter';
+import TacendoMark from '../components/ui/tacendoMark';
 import { useTheme } from '../components/theme/themeProvider';
 import { canvasColors } from '../lib/theme';
 
@@ -299,61 +300,47 @@ function Home() {
               />
             </h2>
             <p className="mt-5 max-w-xl text-lg leading-relaxed text-muted-foreground">
-              Choose models that run inside trusted execution environments, or
-              Incognito models processed by their provider. Your chats stay in your browser by default. Turn on
-              sync and they’re encrypted on your device first, so our database
-              only ever holds ciphertext.
+              Follow one message from your keyboard to the model and into
+              storage, and see who can read it along the way.
             </p>
           </section>
 
-          <section
-            aria-label="What you see and what we store"
-            className="pb-24"
-          >
-            <StorageDemo />
-          </section>
+          <LockStory />
 
           <section
-            id="message-path"
-            aria-labelledby="message-path-heading"
-            className="scroll-mt-20 space-y-6 pb-24"
+            aria-labelledby="storage-demo-heading"
+            className="space-y-6 pt-12 pb-24"
           >
             <div className="space-y-2">
               <h2
-                id="message-path-heading"
+                id="storage-demo-heading"
                 className="font-heading text-2xl font-semibold tracking-tight sm:text-3xl"
               >
-                Where a message goes
+                Peek at our side
               </h2>
               <p className="max-w-2xl text-[15px] leading-relaxed text-muted-foreground">
-                Every hop uses HTTPS, and each one decrypts what it receives.
-                The trusted execution environment is the one step that keeps
-                your words hidden from the people running it. Tacendo isn’t
-                end-to-end encrypted.
+                This is what a synced chat looks like to us. Go ahead, try to
+                read it.
               </p>
             </div>
-            <MessagePath />
-            <Link
-              to="/docs"
-              hash="limits"
-              className="inline-flex min-h-11 items-center text-sm font-medium text-link underline decoration-link-underline underline-offset-4"
-            >
-              What we don’t claim
-            </Link>
+            <StorageDemo />
           </section>
 
           <section aria-labelledby="home-cta-heading" className="pb-24">
             <div className="flex flex-wrap items-center justify-between gap-6 rounded-3xl border border-border bg-card p-8 sm:p-10">
-              <div className="space-y-2">
-                <h2
-                  id="home-cta-heading"
-                  className="font-heading text-2xl font-semibold tracking-tight sm:text-3xl"
-                >
-                  Ask anything. We’ll keep quiet.
-                </h2>
-                <p className="text-[15px] text-muted-foreground">
-                  Sign in with a Solana wallet. No email, no name.
-                </p>
+              <div className="flex items-center gap-5">
+                <TacendoMark className="size-14 sm:size-16" />
+                <div className="space-y-2">
+                  <h2
+                    id="home-cta-heading"
+                    className="font-heading text-2xl font-semibold tracking-tight sm:text-3xl"
+                  >
+                    Ask anything. We’ll keep quiet.
+                  </h2>
+                  <p className="text-[15px] text-muted-foreground">
+                    Sign in with a Solana wallet. No email, no name.
+                  </p>
+                </div>
               </div>
               <Link
                 to="/chat"
