@@ -85,7 +85,6 @@ export default function StorageDemo() {
             <HugeiconsIcon icon={LockedIcon} size={15} strokeWidth={2} />
           </span>
           <h3 id="storage-demo-database" className="text-sm font-medium text-foreground">In our database</h3>
-          <span className="ml-auto font-mono text-xs text-muted-foreground">AES-256-GCM</span>
         </div>
         <div className="flex grow flex-col gap-4 p-6 font-mono text-[13px] leading-6 text-brand">
           <p className="max-w-[85%] self-end rounded-[18px_18px_6px_18px] border border-dashed border-brand/30 px-4 py-3">

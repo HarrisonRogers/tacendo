@@ -269,12 +269,15 @@ export default function LockStory() {
   return (
     <section
       ref={sectionRef}
-      // The navbar's "Message path" link lands at the start of the story.
-      id="message-path"
-      aria-label="How a message stays private"
+      // The hero's hint and the navbar's "How it works" link land at the start of the story.
+      id="how-it-works"
+      aria-labelledby="lock-story-heading"
       className="relative"
       style={{ height: `${COUNT * CHAPTER_SCROLL + 100}vh` }}
     >
+      <h2 id="lock-story-heading" className="sr-only">
+        How a message stays private
+      </h2>
       <div className="sticky top-0 flex h-dvh flex-col justify-center pb-6" style={{ paddingTop: NAV_BOTTOM }}>
         <div className="grid items-center gap-6 md:grid-cols-2 md:gap-12">
           <div className="order-2 md:order-1">

@@ -9,7 +9,6 @@ import {
   useScroll,
   useTransform,
 } from 'motion/react';
-import DecryptedText from '../components/effects/decryptedText';
 import ShapeWaves from '../components/effects/shapeWaves';
 import LockStory from '../components/home/lockStory';
 import PromptNav, {
@@ -282,29 +281,6 @@ function Home() {
         className={`transition-opacity duration-300 motion-reduce:transition-none ${exiting ? 'opacity-0' : 'opacity-100'}`}
       >
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <section
-            id="how-it-works"
-            aria-labelledby="home-heading"
-            className="scroll-mt-18 pt-24 pb-14 sm:pt-32"
-          >
-            <h2
-              id="home-heading"
-              className="max-w-3xl font-heading text-4xl leading-[1.05] font-semibold tracking-tight sm:text-6xl"
-            >
-              <DecryptedText
-                text="Chats you can read. Records we can’t."
-                animateOn="view"
-                sequential
-                speed={35}
-                encryptedClassName="text-brand"
-              />
-            </h2>
-            <p className="mt-5 max-w-xl text-lg leading-relaxed text-muted-foreground">
-              Follow one message from your keyboard to the model and into
-              storage, and see who can read it along the way.
-            </p>
-          </section>
-
           <LockStory />
 
           <section
