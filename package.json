@@ -20,6 +20,7 @@
     "@convex-dev/auth": "^0.0.96",
     "@noble/curves": "^2.4.0",
     "@scure/base": "^2.4.0",
+    "@vercel/analytics": "^2.0.1",
     "convex": "^1.46.0",
     "zod": "^4.6.5"
   },

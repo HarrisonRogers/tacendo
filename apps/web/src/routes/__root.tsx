@@ -8,6 +8,7 @@ import {
 import ThemeProvider from '../components/theme/themeProvider';
 import { Toaster } from '../components/ui/toast';
 import { themeScript } from '../lib/theme';
+import { Analytics } from '@vercel/analytics/react';
 
 import '../styles.css';
 
@@ -20,9 +21,23 @@ export const Route = createRootRoute({
     ],
     links: [
       { rel: 'icon', href: '/favicon.ico', sizes: '16x16 32x32 48x48' },
-      { rel: 'icon', type: 'image/png', sizes: '32x32', href: '/favicon32.png' },
-      { rel: 'icon', type: 'image/svg+xml', sizes: 'any', href: '/favicon.svg' },
-      { rel: 'apple-touch-icon', sizes: '180x180', href: '/appleTouchIcon.png' },
+      {
+        rel: 'icon',
+        type: 'image/png',
+        sizes: '32x32',
+        href: '/favicon32.png',
+      },
+      {
+        rel: 'icon',
+        type: 'image/svg+xml',
+        sizes: 'any',
+        href: '/favicon.svg',
+      },
+      {
+        rel: 'apple-touch-icon',
+        sizes: '180x180',
+        href: '/appleTouchIcon.png',
+      },
     ],
   }),
   headers: () => ({ 'Cache-Control': 'no-store' }),
@@ -50,6 +65,7 @@ function RootDocument({ children }: { children: ReactNode }) {
           <Toaster>{children}</Toaster>
         </ThemeProvider>
         <Scripts />
+        <Analytics />
       </body>
     </html>
   );
