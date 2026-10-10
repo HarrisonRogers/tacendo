@@ -3,13 +3,13 @@ import { useForm } from '@tanstack/react-form'
 import { Link } from '@tanstack/react-router'
 import { useAction } from 'convex/react'
 import { ConvexError } from 'convex/values'
-import { usePrivy } from '@privy-io/react-auth'
-import { useSignAndSendTransaction, useWallets } from '@privy-io/react-auth/solana'
-import { getBase58Decoder } from '@solana/kit'
+import type { AppKit } from '@reown/appkit'
 import { z } from 'zod'
 import { api } from '@convex/_generated/api'
 import { NETWORK_LABELS, toBaseUnits, type BillingNetworkConfig } from '../../lib/billing'
 import { buildTokenTransfer, TransferError } from '../../lib/solanaTransfer'
+import { connectWallet, loadAppKit, sendTransaction } from '../../lib/wallet'
+import { useTheme } from '../theme/themeProvider'
 import { shortAddress } from '../sidebar/walletAvatar'
 
 const PRESETS = ['5', '10', '25', '50']
@@ -57,6 +57,33 @@ function storeSentPayment(userId: string, payment: SentPayment | null) {
   }
 }
 
+// The wallet connected through AppKit in this browser, which may differ from
+// the one the account signs in with.
+function useConnectedWallet() {
+  const { resolvedTheme } = useTheme()
+  const [kit, setKit] = useState<AppKit | null>(null)
+  const [address, setAddress] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    let unsubscribe = () => {}
+    loadAppKit(resolvedTheme).then(loaded => {
+      if (cancelled) return
+      setKit(loaded)
+      setAddress(loaded.getAddress('solana') ?? null)
+      unsubscribe = loaded.subscribeAccount(account => {
+        setAddress(account.isConnected ? account.address ?? null : null)
+      }, 'solana')
+    }, () => {})
+    return () => {
+      cancelled = true
+      unsubscribe()
+    }
+  }, [])
+
+  return { kit, address }
+}
+
 type TopUpFormProps = {
   network: BillingNetworkConfig
   testnet: boolean
@@ -67,10 +94,8 @@ type TopUpFormProps = {
 
 export default function TopUpForm({ network, testnet, walletAddress, userId }: TopUpFormProps) {
   const submitPayment = useAction(api.billing.actions.payments.submit)
-  const { connectWallet } = usePrivy()
-  const { wallets } = useWallets()
-  const { signAndSendTransaction } = useSignAndSendTransaction()
-  const wallet = wallets.find(candidate => candidate.address === walletAddress)
+  const connected = useConnectedWallet()
+  const kit = connected.address === walletAddress ? connected.kit : null
   const [unrecorded, setUnrecorded] = useState(() => loadSentPayment(userId))
   const [recording, setRecording] = useState(false)
   // A final error from retrying an unregistered payment.
@@ -118,7 +143,7 @@ export default function TopUpForm({ network, testnet, walletAddress, userId }: T
       // error. Runs only once the schema passes.
       onSubmitAsync: async ({ value }) => {
         setRecordError(null)
-        if (!wallet) return 'Connect your wallet to pay.'
+        if (!kit) return 'Connect your wallet to pay.'
         const token = network.tokens.find(candidate => candidate.asset === value.asset)
         if (!token) return `${value.asset} isn’t accepted here.`
         let transactionId: string
@@ -126,11 +151,10 @@ export default function TopUpForm({ network, testnet, walletAddress, userId }: T
           const transaction = await buildTokenTransfer({
             network,
             token,
-            payer: wallet.address,
+            payer: walletAddress,
             amount: toBaseUnits(value.amount, token.decimals),
           })
-          const { signature } = await signAndSendTransaction({ transaction, wallet, chain: network.network })
-          transactionId = getBase58Decoder().decode(signature)
+          transactionId = await sendTransaction(kit, transaction, network.network)
         } catch (error) {
           return error instanceof TransferError
             ? error.message
@@ -140,7 +164,7 @@ export default function TopUpForm({ network, testnet, walletAddress, userId }: T
           network: network.network,
           asset: value.asset,
           transactionId,
-          payerAddress: wallet.address,
+          payerAddress: walletAddress,
         })
         return error ?? undefined
       },
@@ -239,12 +263,13 @@ export default function TopUpForm({ network, testnet, walletAddress, userId }: T
         {' '}Confirmed blockchain transfers cannot be cancelled; your statutory refund rights still apply.
       </p>
 
-      {!wallet && (
+      {!kit && (
         <div role="status" className="mt-4 flex items-center justify-between gap-3 text-sm text-amber-800 dark:text-amber-200">
           <p>Connect {shortAddress(walletAddress)} in this browser to pay.</p>
           <button
             type="button"
-            onClick={() => connectWallet({ walletChainType: 'solana-only' })}
+            disabled={!connected.kit}
+            onClick={() => { if (connected.kit) void connectWallet(connected.kit) }}
             className="shrink-0 rounded-md px-2 py-1 font-medium underline underline-offset-4"
           >Connect</button>
         </div>
@@ -259,7 +284,7 @@ export default function TopUpForm({ network, testnet, walletAddress, userId }: T
               <div className="mt-4 flex items-center gap-4">
                 <button
                   type="submit"
-                  disabled={isSubmitting || !wallet}
+                  disabled={isSubmitting || !kit}
                   className="h-10 rounded-full border border-input bg-foreground/10 px-6 text-sm font-medium hover:bg-foreground/20 disabled:opacity-40"
                 >
                   {isSubmitting ? 'Confirm in your wallet…' : `Pay ${values.amount.trim() || '0'} ${values.asset}`}

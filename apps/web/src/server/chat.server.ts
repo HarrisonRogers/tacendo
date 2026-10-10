@@ -19,7 +19,7 @@ import {
   dataUrlLength,
   type AttachmentMediaType,
 } from '../lib/attachments';
-import { verifyPrivySession } from './auth.server';
+import { verifySession } from './auth.server';
 import { billingConfigured, reserveCredit, settleUsage, type UsageOutcome } from './billing.server';
 import { readInferenceProvider } from './inference.server';
 import { reasoningValues, type ReasoningValue } from '../lib/reasoning';
@@ -182,8 +182,8 @@ export async function handleChat(request: Request) {
     return errorResponse('Cross-origin chat requests are not allowed.', 403);
   }
 
-  // Fail closed: inference is never called without a verified Privy session.
-  const session = await verifyPrivySession(request);
+  // Fail closed: inference is never called without a verified session.
+  const session = await verifySession(request);
   if (!session.ok) {
     return errorResponse(session.message, session.status);
   }

@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as auth from "../auth.js";
 import type * as billing_actions_payments from "../billing/actions/payments.js";
 import type * as billing_lib_accounts from "../billing/lib/accounts.js";
 import type * as billing_lib_cost from "../billing/lib/cost.js";
@@ -30,14 +31,11 @@ import type * as crons from "../crons.js";
 import type * as http from "../http.js";
 import type * as lib_access from "../lib/access.js";
 import type * as lib_ciphertext from "../lib/ciphertext.js";
-import type * as lib_privy from "../lib/privy.js";
-import type * as lib_svix from "../lib/svix.js";
-import type * as lib_userRecords from "../lib/userRecords.js";
-import type * as privyWebhooks from "../privyWebhooks.js";
-import type * as users_actions_profile from "../users/actions/profile.js";
+import type * as users_actions_signIn from "../users/actions/signIn.js";
 import type * as users_lib_modelPreference from "../users/lib/modelPreference.js";
+import type * as users_lib_solanaSignIn from "../users/lib/solanaSignIn.js";
 import type * as users_mutations_preferences from "../users/mutations/preferences.js";
-import type * as users_mutations_profile from "../users/mutations/profile.js";
+import type * as users_mutations_signIn from "../users/mutations/signIn.js";
 import type * as users_queries_current from "../users/queries/current.js";
 import type * as users_schemas_usersSchema from "../users/schemas/usersSchema.js";
 import type * as vaults_lib_passkeys from "../vaults/lib/passkeys.js";
@@ -52,6 +50,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  auth: typeof auth;
   "billing/actions/payments": typeof billing_actions_payments;
   "billing/lib/accounts": typeof billing_lib_accounts;
   "billing/lib/cost": typeof billing_lib_cost;
@@ -74,14 +73,11 @@ declare const fullApi: ApiFromModules<{
   http: typeof http;
   "lib/access": typeof lib_access;
   "lib/ciphertext": typeof lib_ciphertext;
-  "lib/privy": typeof lib_privy;
-  "lib/svix": typeof lib_svix;
-  "lib/userRecords": typeof lib_userRecords;
-  privyWebhooks: typeof privyWebhooks;
-  "users/actions/profile": typeof users_actions_profile;
+  "users/actions/signIn": typeof users_actions_signIn;
   "users/lib/modelPreference": typeof users_lib_modelPreference;
+  "users/lib/solanaSignIn": typeof users_lib_solanaSignIn;
   "users/mutations/preferences": typeof users_mutations_preferences;
-  "users/mutations/profile": typeof users_mutations_profile;
+  "users/mutations/signIn": typeof users_mutations_signIn;
   "users/queries/current": typeof users_queries_current;
   "users/schemas/usersSchema": typeof users_schemas_usersSchema;
   "vaults/lib/passkeys": typeof vaults_lib_passkeys;

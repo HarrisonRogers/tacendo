@@ -5,7 +5,6 @@ import {
   Outlet,
   Scripts,
 } from '@tanstack/react-router';
-import AuthProvider from '../components/auth/authProvider';
 import ThemeProvider from '../components/theme/themeProvider';
 import { Toaster } from '../components/ui/toast';
 import { themeScript } from '../lib/theme';
@@ -48,9 +47,7 @@ function RootDocument({ children }: { children: ReactNode }) {
       </head>
       <body>
         <ThemeProvider>
-          <AuthProvider>
-            <Toaster>{children}</Toaster>
-          </AuthProvider>
+          <Toaster>{children}</Toaster>
         </ThemeProvider>
         <Scripts />
       </body>

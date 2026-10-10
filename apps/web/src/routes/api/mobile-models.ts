@@ -6,8 +6,8 @@ export const Route = createFileRoute('/api/mobile-models')({
   server: {
     handlers: {
       GET: async ({ request }) => {
-        const { verifyPrivySession } = await import('../../server/auth.server')
-        const session = await verifyPrivySession(request)
+        const { verifySession } = await import('../../server/auth.server')
+        const session = await verifySession(request)
         if (!session.ok) return new Response(session.message, { status: session.status, headers: { 'Cache-Control': 'no-store' } })
         const { readModels, defaultModel } = await import('../../server/models.server')
         const { readInferenceProvider } = await import('../../server/inference.server')

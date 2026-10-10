@@ -16,6 +16,10 @@
     "test": "pnpm --filter @tacendo/web test"
   },
   "dependencies": {
+    "@auth/core": "0.37.0",
+    "@convex-dev/auth": "^0.0.96",
+    "@noble/curves": "^2.4.0",
+    "@scure/base": "^2.4.0",
     "convex": "^1.46.0",
     "zod": "^4.1.0"
   },

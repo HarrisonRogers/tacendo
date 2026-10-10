@@ -4,7 +4,7 @@ import type { Id } from "../../_generated/dataModel";
 import { internalMutation, type MutationCtx } from "../../_generated/server";
 import { requireActiveUser } from "../../lib/access";
 import { adjustAccount } from "../lib/accounts";
-import { USD_NANOS_PER_BASE_UNIT, verifySchedule } from "../lib/networks";
+import { normalizeAddress, USD_NANOS_PER_BASE_UNIT, verifySchedule } from "../lib/networks";
 import {
   billingAsset,
   billingNetwork,
@@ -31,10 +31,9 @@ async function assertCanAddPending(ctx: MutationCtx, ownerId: Id<"users">) {
 }
 
 // Records a submitted transaction for the caller and schedules verification.
-// The submit action has already checked the payer is linked to this user.
+// The payer must be the wallet the caller signs in with.
 export const record = internalMutation({
   args: {
-    privyUserId: v.string(),
     network: billingNetwork,
     asset: billingAsset,
     transactionId: v.string(),
@@ -44,8 +43,9 @@ export const record = internalMutation({
   returns: v.object({ paymentId: v.id("billingPayments"), status: paymentStatus }),
   handler: async (ctx, args) => {
     const user = await requireActiveUser(ctx);
-    if (user.privyUserId !== args.privyUserId) {
-      throw new ConvexError("Sign in again to continue.");
+    // Wallet addresses are the same on mainnet and devnet.
+    if (normalizeAddress(user.walletAddress) !== args.payerAddress) {
+      throw new ConvexError("Pay from the wallet you signed in with.");
     }
 
     const now = Date.now();
