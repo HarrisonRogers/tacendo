@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from '@tanstack/react-router'
 import {
   motion,
   useMotionValue,
@@ -311,13 +310,6 @@ export default function LockStory() {
                 </li>
               ))}
             </ol>
-            <Link
-              to="/docs"
-              hash="limits"
-              className="mt-6 inline-flex min-h-11 items-center text-sm font-medium text-link underline decoration-link-underline underline-offset-4"
-            >
-              Tacendo isn’t end-to-end encrypted. Here’s what we don’t claim.
-            </Link>
           </div>
 
           {/* Decorative: the chapters tell the same story in words. */}
