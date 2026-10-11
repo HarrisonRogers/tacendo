@@ -1,0 +1,31 @@
+.sad-lock__art {
+  transform-box: view-box;
+  transform-origin: 50% 90%;
+}
+
+.sad-lock__eye {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* A slow sigh. */
+@keyframes sad-lock-sigh {
+  0%, 100% { transform: rotate(-2deg) translateY(0); }
+  50% { transform: rotate(-3deg) translateY(4px); }
+}
+
+/* A quick blink, then a double blink, spread over the cycle so it feels unforced. */
+@keyframes sad-lock-blink {
+  0%, 30%, 34%, 78%, 81%, 85%, 100% { transform: scaleY(1); }
+  32%, 79.5%, 83% { transform: scaleY(0.1); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sad-lock__art {
+    animation: sad-lock-sigh 4s ease-in-out infinite;
+  }
+
+  .sad-lock__eye {
+    animation: sad-lock-blink 5.5s ease-in-out infinite;
+  }
+}

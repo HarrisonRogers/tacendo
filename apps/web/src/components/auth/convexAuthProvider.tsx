@@ -14,6 +14,19 @@ function getConvexClient() {
   return client
 }
 
+// Whether this browser holds a Convex Auth session, for pages that only need a
+// hint and shouldn't open a connection. Mirrors Convex Auth's storage key: the
+// refresh token, namespaced by the deployment URL without its punctuation.
+// The session may still have expired, so never use this to gate access.
+export function hasStoredSession() {
+  if (!CONVEX_URL) return false
+  try {
+    return localStorage.getItem(`__convexAuthRefreshToken_${CONVEX_URL.replace(/[^a-zA-Z0-9]/g, '')}`) !== null
+  } catch {
+    return false
+  }
+}
+
 // Convex Auth keeps the session in this browser's localStorage and refreshes
 // the 1-hour access token before it expires. Wallet sign-in has no OAuth or
 // magic-link redirects, so a ?code= in the URL is never treated as one.

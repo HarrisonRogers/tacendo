@@ -8,6 +8,7 @@ import {
 } from '@tanstack/react-router';
 import { TanStackDevtools } from '@tanstack/react-devtools';
 import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools';
+import NotFoundPage from '../components/notFound/notFoundPage';
 import ThemeProvider from '../components/theme/themeProvider';
 import { Toaster } from '../components/ui/toast';
 import { themeScript } from '../lib/theme';
@@ -50,7 +51,7 @@ export const Route = createRootRoute({
   headers: () => ({ 'Cache-Control': 'no-store' }),
   shellComponent: RootDocument,
   component: Outlet,
-  notFoundComponent: () => <p>Page not found.</p>,
+  notFoundComponent: NotFoundPage,
   errorComponent: RootError,
 });
 
