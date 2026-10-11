@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import posthog from '@posthog/rollup-plugin';
 import { defineConfig, loadEnv } from 'vite';
+import { devtools } from '@tanstack/devtools-vite';
 import { tanstackStart } from '@tanstack/react-start/plugin/vite';
 import { nitro } from 'nitro/vite';
 import react from '@vitejs/plugin-react';
@@ -20,6 +21,8 @@ export default defineConfig(({ mode }) => {
       dedupe: ['convex'],
     },
     plugins: [
+      // Must come first; strips the devtools from production builds.
+      devtools(),
       tanstackStart({ importProtection: { behavior: 'error' } }),
       // The deployment adapter owns runtime differences; routes remain standard Start routes.
       // No preset: Nitro auto-detects Vercel and falls back to node-server elsewhere.

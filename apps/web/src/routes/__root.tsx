@@ -6,6 +6,8 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from '@tanstack/react-router';
+import { TanStackDevtools } from '@tanstack/react-devtools';
+import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools';
 import ThemeProvider from '../components/theme/themeProvider';
 import { Toaster } from '../components/ui/toast';
 import { themeScript } from '../lib/theme';
@@ -78,6 +80,15 @@ function RootDocument({ children }: { children: ReactNode }) {
         <ThemeProvider>
           <Toaster>{children}</Toaster>
         </ThemeProvider>
+        <TanStackDevtools
+          config={{ position: 'bottom-right' }}
+          plugins={[
+            {
+              name: 'TanStack Router',
+              render: <TanStackRouterDevtoolsPanel />,
+            },
+          ]}
+        />
         <Scripts />
         <Analytics
           beforeSend={(event) => ({ ...event, url: sanitizeUrl(event.url) })}
