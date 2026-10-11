@@ -111,7 +111,7 @@ export const privacyDocument: LegalDocument = {
         <li><strong>Sync credentials:</strong> passkey credential identifiers and encrypted key material used to unlock synced chats. We do not receive a plaintext recovery key or your device’s biometric data.</li>
         <li><strong>Payments and usage:</strong> wallet addresses, transaction signatures, network, asset, payment status, amounts, balances, model identifiers, token counts, costs, and billing timestamps. Billing records do not contain prompts or replies.</li>
         <li><strong>Usage and error information:</strong> pages visited (with chat identifiers, search terms, and link fragments removed), browser and device type, approximate location derived from your connection, errors and their stack traces, feature flags shown to you, and your Tacendo account identifier once signed in. This does not include prompts, replies, attachments, or your wallet address. Session recording and automatic click capture are not used.</li>
-        <li><strong>Connection and support information:</strong> our infrastructure and providers receive technical information such as IP addresses and request metadata. If you email us, we receive your email address and what you choose to send.</li>
+        <li><strong>Connection and support information:</strong> our infrastructure and providers receive technical information such as IP addresses and request metadata. If you email us or use the support form, we receive your email address and what you choose to send. Bug reports contain only what you type into the report.</li>
       </ul>,
     },
     {
@@ -131,6 +131,8 @@ export const privacyDocument: LegalDocument = {
           <li><strong>Phala or NEAR AI:</strong> the configured provider receives the conversation context and attachments to generate replies. With NEAR AI Incognito models, the upstream model provider also receives that content and runs inference outside a TEE. See our <Link to="/docs" hash="in-use">inference documentation</Link> and <a href="https://near.ai/privacy-policy">NEAR AI’s Privacy policy</a>.</li>
           <li><strong>PostHog:</strong> the usage and error information described above, used for product analytics, feature flags, experiments, and error tracking. If your browser sends a Do Not Track signal, it is not collected. See <a href="https://posthog.com/privacy">PostHog’s Privacy policy</a>.</li>
           <li><strong>Vercel:</strong> hosts the site and receives page-view analytics (pages visited with chat identifiers and search terms removed, referrer, and browser and device type) without cookies. See <a href="https://vercel.com/legal/privacy-policy">Vercel’s Privacy policy</a>.</li>
+          <li><strong>Resend:</strong> delivers support form messages and bug reports to our inbox, including your email address when you give one. See <a href="https://resend.com/legal/privacy-policy">Resend’s Privacy policy</a>.</li>
+          <li><strong>Cloudflare:</strong> routes email sent to our support address. See <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare’s Privacy policy</a>.</li>
           <li><strong>Hosting and network services:</strong> the systems serving Tacendo and verifying blockchain transfers handle requests and technical metadata.</li>
           <li><strong>The public Solana network:</strong> transfers are public, including wallet addresses, transaction signatures, assets, and amounts. Public transaction history cannot be erased by Tacendo.</li>
         </ul>

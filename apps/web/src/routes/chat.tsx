@@ -194,7 +194,11 @@ function SignedInWorkspaceView({
         walletAddress={address}
         userId={userId}
       />
-      <BugReportDialog open={bugReportOpen} onOpenChange={setBugReportOpen} />
+      <BugReportDialog
+        open={bugReportOpen}
+        getAccessToken={getAccessToken}
+        onOpenChange={setBugReportOpen}
+      />
     </>
   );
 }

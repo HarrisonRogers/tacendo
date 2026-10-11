@@ -8,8 +8,7 @@ export const bugReportAreas = [
   { value: 'other', label: 'Something else' },
 ] as const
 
-// Shared by the bug report form and, once reports are sent, the server
-// function that receives them.
+// Shared by the bug report form and the server function that sends it.
 export const bugReportForm = z.object({
   area: z.enum(['chat', 'models', 'sync', 'billing', 'other'], 'Choose an area.'),
   summary: z.string().trim()
