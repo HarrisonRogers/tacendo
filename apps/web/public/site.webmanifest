@@ -1,0 +1,15 @@
+{
+  "name": "Tacendo",
+  "short_name": "Tacendo",
+  "description": "Private AI chat. Saved chats are encrypted on your device, so only you can read them.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0a0a0a",
+  "theme_color": "#0a0a0a",
+  "icons": [
+    { "src": "/appIcon192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/brand/appIconLight.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

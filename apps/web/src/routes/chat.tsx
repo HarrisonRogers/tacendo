@@ -13,6 +13,7 @@ import { toast } from '../components/ui/toast';
 import type { WorkspaceAccount } from '../components/sidebar/sidebarAccount';
 import VaultGate, { useSync } from '../components/vault/vaultGate';
 import { resetAnalytics } from '../lib/analytics';
+import { seo } from '../lib/seo';
 import { forgetVaultKey } from '../lib/vaultKeyStore';
 import { disconnectWallet } from '../lib/wallet';
 import { getWorkspaceInfo } from '../functions/site';
@@ -38,7 +39,8 @@ export const Route = createFileRoute('/chat')({
   loader: () => getWorkspaceInfo(),
   // Only on entering /chat, not on every switch between chats.
   shouldReload: false,
-  head: () => ({ meta: [{ title: 'Tacendo — Chat' }] }),
+  // Chats are private, so only the shared /chat card is shown, never a chat's ID.
+  head: () => seo({ title: 'Chat', path: '/chat', noindex: true }),
   component: ProtectedWorkspace,
 });
 

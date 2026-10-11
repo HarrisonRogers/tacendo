@@ -12,6 +12,7 @@ import ThemeProvider from '../components/theme/themeProvider';
 import { Toaster } from '../components/ui/toast';
 import { themeScript } from '../lib/theme';
 import { captureError, initAnalytics, sanitizeUrl } from '../lib/analytics';
+import { baseMeta, siteName } from '../lib/seo';
 import { Analytics } from '@vercel/analytics/react';
 
 import '../styles.css';
@@ -21,7 +22,8 @@ export const Route = createRootRoute({
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      { title: 'Tacendo' },
+      { title: siteName },
+      ...baseMeta,
     ],
     links: [
       { rel: 'icon', href: '/favicon.ico', sizes: '16x16 32x32 48x48' },
@@ -42,6 +44,7 @@ export const Route = createRootRoute({
         sizes: '180x180',
         href: '/appleTouchIcon.png',
       },
+      { rel: 'manifest', href: '/site.webmanifest' },
     ],
   }),
   headers: () => ({ 'Cache-Control': 'no-store' }),
@@ -74,6 +77,17 @@ function RootDocument({ children }: { children: ReactNode }) {
     <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        {/* Here rather than in head(), which keeps one meta tag per name. */}
+        <meta
+          name="theme-color"
+          media="(prefers-color-scheme: light)"
+          content="#fafafa"
+        />
+        <meta
+          name="theme-color"
+          media="(prefers-color-scheme: dark)"
+          content="#0a0a0a"
+        />
         <HeadContent />
       </head>
       <body>

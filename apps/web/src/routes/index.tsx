@@ -22,19 +22,18 @@ import StorageDemo from '../components/home/storageDemo';
 import SiteFooter from '../components/ui/siteFooter';
 import TacendoMark from '../components/ui/tacendoMark';
 import { useTheme } from '../components/theme/themeProvider';
+import { seo, siteStructuredData } from '../lib/seo';
 import { canvasColors } from '../lib/theme';
 
 export const Route = createFileRoute('/')({
   ssr: true,
-  head: () => ({
-    meta: [
-      {
-        name: 'description',
-        content:
-          'AI chat with TEE and Incognito model options. Saved chats are encrypted in your browser.',
-      },
-    ],
-  }),
+  head: () => {
+    const { meta, links } = seo({ path: '/' });
+    return {
+      meta: [...meta, { 'script:ld+json': siteStructuredData }],
+      links,
+    };
+  },
   component: Home,
 });
 

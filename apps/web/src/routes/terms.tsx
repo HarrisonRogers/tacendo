@@ -5,6 +5,6 @@ import { legalHead } from '../lib/legal'
 
 export const Route = createFileRoute('/terms')({
   ssr: true,
-  head: () => legalHead(termsDocument.title, termsDocument.description),
+  head: () => legalHead(termsDocument.title, termsDocument.description, '/terms'),
   component: () => <LegalPage document={termsDocument} />,
 })

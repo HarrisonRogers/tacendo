@@ -2,18 +2,16 @@ import { createFileRoute, Link } from '@tanstack/react-router';
 import SupportForm from '../components/feedback/supportForm';
 import SiteFooter from '../components/ui/siteFooter';
 import { legalContactEmail } from '../lib/legal';
+import { seo } from '../lib/seo';
 
 export const Route = createFileRoute('/support')({
   ssr: true,
-  head: () => ({
-    meta: [
-      { title: 'Support — Tacendo' },
-      {
-        name: 'description',
-        content: `Get help with Tacendo, or email us at ${legalContactEmail}.`,
-      },
-    ],
-  }),
+  head: () =>
+    seo({
+      title: 'Support',
+      description: `Get help with Tacendo, or email us at ${legalContactEmail}.`,
+      path: '/support',
+    }),
   component: Support,
 });
 

@@ -7,6 +7,7 @@ import { api } from '@convex/_generated/api'
 import { useTheme } from '../components/theme/themeProvider'
 import LegalLinks from '../components/ui/legalLinks'
 import { captureError } from '../lib/analytics'
+import { seo } from '../lib/seo'
 import { disconnectWallet, walletConfigured, walletSignIn } from '../lib/wallet'
 
 const searchSchema = z.object({
@@ -24,7 +25,7 @@ const searchSchema = z.object({
 export const Route = createFileRoute('/mobile-auth')({
   validateSearch: searchSchema,
   ssr: 'data-only',
-  head: () => ({ meta: [{ title: 'Tacendo — Mobile sign-in' }] }),
+  head: () => seo({ title: 'Mobile sign-in', path: '/mobile-auth', noindex: true }),
   component: MobileAuth,
 })
 

@@ -4,18 +4,16 @@ import { createFileRoute, Link } from '@tanstack/react-router';
 import BranchedMenu from '../components/docs/branchedMenu';
 import { docsGroups, docsSections } from '../components/docs/securityDocs';
 import SiteFooter from '../components/ui/siteFooter';
+import { seo } from '../lib/seo';
 
 export const Route = createFileRoute('/docs')({
-  head: () => ({
-    meta: [
-      { title: 'Security & privacy — Tacendo' },
-      {
-        name: 'description',
-        content:
-          'How Tacendo encrypts and handles your chats, and what you are trusting when you use it.',
-      },
-    ],
-  }),
+  head: () =>
+    seo({
+      title: 'Security & privacy',
+      description:
+        'How Tacendo encrypts and handles your chats, and what you are trusting when you use it.',
+      path: '/docs',
+    }),
   component: Docs,
 });
 
