@@ -2,6 +2,7 @@ packages:
   - apps/*
 
 allowBuilds:
+  '@posthog/cli': true
   '@reown/appkit': false
   '@vgpu/adapter-node': true
   bigint-buffer: false
