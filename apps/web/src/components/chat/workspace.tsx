@@ -31,6 +31,7 @@ import { getModels } from '../../functions/models'
 import type { WorkspaceHistory } from '../../hooks/useWorkspaceHistory'
 import { MAX_RUNNING_REPLIES, isRunning, useChatSessions, type ChatSession } from '../../hooks/useChatSessions'
 import { ChatNotFoundError, chatModel } from '../../lib/historyMessages'
+import { receiptStatus } from '../../lib/confidentialTransport'
 import type { ReasoningValue } from '../../lib/reasoning'
 import {
   AttachmentError,
@@ -538,6 +539,11 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
                           )}
                           <MessageAttachments files={files} className={text ? 'mb-3' : undefined} />
                           {text && <MessageMarkdown text={text} />}
+                          {message.role === 'assistant' && receiptStatus(message) === 'unverified' && (
+                            <p role="status" className="mt-3 text-xs text-amber-700 dark:text-amber-200">
+                              This reply’s receipt from Phala’s confidential gateway couldn’t be verified, so it may not have been served privately.
+                            </p>
+                          )}
                         </article>
                       </MessageScrollerItem>
                     )

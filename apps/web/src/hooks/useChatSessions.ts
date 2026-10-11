@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { Chat } from '@ai-sdk/react'
-import { APICallError, DefaultChatTransport, type UIMessage } from 'ai'
+import { APICallError, type UIMessage } from 'ai'
 import { captureError } from '../lib/analytics'
+import { ConfidentialChatTransport } from '../lib/confidentialTransport'
 import type { WorkspaceHistory } from './useWorkspaceHistory'
 
 // Replies that can stream at once, across all chats. Each one holds its own
@@ -108,38 +109,32 @@ export function useChatSessions(options: ChatSessionsOptions) {
     const chat = new Chat<UIMessage>({
       id,
       messages,
-      transport: new DefaultChatTransport({
-        api: '/api/chat',
+      // Encrypted in this browser to the model's attested gateway; the app's
+      // server only relays ciphertext. See src/lib/confidentialTransport.ts.
+      transport: new ConfidentialChatTransport({
         // Read per request so a refreshed token is always used.
-        headers: async (): Promise<Record<string, string>> => {
-          const token = await optionsRef.current.getAccessToken()
-          return token ? { Authorization: `Bearer ${token}` } : {}
-        },
+        getAccessToken: () => optionsRef.current.getAccessToken(),
         // Save the prompt (encrypted) before it's sent, so nothing is sent that
         // isn't in history. A failed save fails the request instead. Always
         // saves to this chat, whichever chat is on screen.
-        prepareSendMessagesRequest: async ({ messages, body, trigger, messageId }) => {
+        beforeSend: async messages => {
           const { history } = optionsRef.current
-          if (history) {
-            try {
-              await history.sync(id, messages)
-            } catch (error) {
-              captureError(error, 'history_save')
-              throw new PromptNotSavedError('Your message couldn’t be saved, so it wasn’t sent. Please retry.')
-            }
-            if (session.saveError !== null) {
-              session.saveError = null
-              emit()
-            }
-            if (!session.saved && !session.deleted) {
-              session.saved = true
-              emit()
-              optionsRef.current.onSaved(id)
-            }
+          if (!history) return
+          try {
+            await history.sync(id, messages)
+          } catch (error) {
+            captureError(error, 'history_save')
+            throw new PromptNotSavedError('Your message couldn’t be saved, so it wasn’t sent. Please retry.')
           }
-          // Reasoning is only shown; the server replays text alone, so it isn't sent back.
-          const outgoing = messages.map(message => ({ ...message, parts: message.parts.filter(part => part.type !== 'reasoning') }))
-          return { body: { ...body, id, messages: outgoing, trigger, messageId } }
+          if (session.saveError !== null) {
+            session.saveError = null
+            emit()
+          }
+          if (!session.saved && !session.deleted) {
+            session.saved = true
+            emit()
+            optionsRef.current.onSaved(id)
+          }
         },
       }),
       onError: error => {

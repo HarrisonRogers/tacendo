@@ -1,36 +1,30 @@
 import '@tanstack/react-start/server-only';
-import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
-import {
-  APICallError,
-  RetryError,
-  createUIMessageStreamResponse,
-  streamText,
-  toUIMessageStream,
-  type ModelMessage,
-} from 'ai';
 import { z } from 'zod';
+import { MAX_IMAGES_PER_CHAT } from '../lib/attachments';
 import {
-  ATTACHMENT_MEDIA_TYPES,
-  IMAGE_MEDIA_TYPE,
-  MAX_FILENAME_LENGTH,
-  MAX_IMAGE_BYTES,
-  MAX_IMAGES_PER_CHAT,
-  MAX_TEXT_FILE_BYTES,
-  dataUrlLength,
-  type AttachmentMediaType,
-} from '../lib/attachments';
+  MAX_OUTPUT_TOKENS,
+  MAX_REQUEST_BYTES,
+  PHALA_GATEWAY_URL,
+  RECEIPT_HEADER,
+  RECEIPT_ID,
+  e2eeHeaders,
+  encryptedChatRequest,
+  type EncryptedChatRequest,
+} from '../lib/confidentialChat';
+import { E2EE_VERSION, plaintextBytes } from '../lib/e2ee';
 import { verifySession } from './auth.server';
 import { billingConfigured, reserveCredit, settleUsage, type UsageOutcome } from './billing.server';
 import { readInferenceProvider } from './inference.server';
-import { reasoningValues, type ReasoningValue } from '../lib/reasoning';
-import {
-  type BillingPricing,
-  defaultModel,
-  readBillingPricing,
-  readModels,
-} from './models.server';
+import { readBillingPricing, readModels } from './models.server';
 
-const MAX_OUTPUT_TOKENS = 8192;
+// Relays end-to-end encrypted chat requests between the browser and Phala's
+// attested gateway (src/lib/confidentialTransport.ts). Every prompt, file and
+// reply passing through here is ciphertext only the gateway's TEE and the
+// user's browser can read: this server checks the caller, model, size and
+// credit, adds the API key, forwards the request byte for byte, and meters the
+// reply from the token usage the gateway reports in the clear. It never sees
+// readable content, and refuses requests that carry any.
+
 // Reasoning models can think for minutes before writing their answer.
 const REPLY_TIMEOUT_MS = 120_000;
 const REASONING_REPLY_TIMEOUT_MS = 300_000;
@@ -38,52 +32,12 @@ const REASONING_REPLY_TIMEOUT_MS = 300_000;
 // Upper estimate of an image's input tokens at the size the browser scales
 // images to (1568px on the longest side).
 const IMAGE_INPUT_TOKENS = 4096;
-// Every image in the conversation is sent with each request, plus text and
-// text files.
-const MAX_REQUEST_BYTES = MAX_IMAGES_PER_CHAT * dataUrlLength(IMAGE_MEDIA_TYPE, MAX_IMAGE_BYTES) + 4_000_000;
 
-// Rough token count for a reply that ended without usage (~3 characters per
-// token; errs toward charging slightly more than the provider did).
-function estimateTokens(characters: number) {
-  return Math.ceil(characters / 3);
+// Rough token count for a reply that ended without usage (~3 bytes per token;
+// errs toward charging slightly more than the provider did).
+function estimateTokens(bytes: number) {
+  return Math.ceil(bytes / 3);
 }
-
-// Accept text conversations, with images and text files attached by the user
-// as the browser prepares them (src/lib/attachments.ts). Never accept a
-// client-selected provider or system prompt.
-const chatRequestSchema = z.object({
-  model: z.string().trim().min(1).max(256).optional(),
-  effort: z.enum(reasoningValues).optional(),
-  messages: z
-    .array(
-      z.object({
-        role: z.enum(['user', 'assistant']),
-        parts: z
-          .array(
-            z.discriminatedUnion('type', [
-              z.object({
-                type: z.literal('text'),
-                text: z.string().max(50_000),
-              }),
-              z.object({
-                type: z.literal('reasoning'),
-                text: z.string().max(100_000),
-              }),
-              z.object({ type: z.literal('step-start') }),
-              z.object({
-                type: z.literal('file'),
-                mediaType: z.enum(ATTACHMENT_MEDIA_TYPES),
-                filename: z.string().max(MAX_FILENAME_LENGTH).optional(),
-                url: z.string().max(dataUrlLength(IMAGE_MEDIA_TYPE, MAX_IMAGE_BYTES)),
-              }),
-            ]),
-          )
-          .max(128),
-      }),
-    )
-    .min(1)
-    .max(100),
-});
 
 function errorResponse(message: string, status: number) {
   return new Response(message, {
@@ -114,66 +68,130 @@ async function readBody(request: Request, limit: number) {
   return new TextDecoder().decode(Buffer.concat(chunks));
 }
 
-// An attachment's contents, or null if it isn't a file the browser would have
-// prepared: a JPEG image or UTF-8 text, within the size limits.
-function readAttachment(part: {
-  mediaType: AttachmentMediaType;
-  url: string;
-}): { image: Uint8Array } | { text: string } | null {
-  const prefix = `data:${part.mediaType};base64,`;
-  if (!part.url.startsWith(prefix)) return null;
-  const base64 = part.url.slice(prefix.length);
-  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(base64)) return null;
-  const bytes = new Uint8Array(Buffer.from(base64, 'base64'));
-  if (part.mediaType === IMAGE_MEDIA_TYPE) {
-    const isJpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
-    return isJpeg && bytes.length <= MAX_IMAGE_BYTES ? { image: bytes } : null;
+// The E2EE v2 headers, checked for shape. The gateway checks that the model
+// key is one it attested and rejects stale timestamps and replayed nonces.
+const e2eeRequestHeaders = z.object({
+  version: z.literal(E2EE_VERSION),
+  clientKey: z.string().regex(/^[0-9a-f]{64}$/),
+  modelKey: z.string().regex(/^[0-9a-f]{64}$/),
+  nonce: z.string().regex(/^[0-9a-f]{64}$/),
+  timestamp: z.string().regex(/^\d{1,12}$/),
+});
+
+// Approximate plaintext size of the conversation's text, for the credit hold.
+function inputBytes(request: EncryptedChatRequest) {
+  let total = 0;
+  for (const message of request.messages) {
+    if (typeof message.content === 'string') {
+      total += plaintextBytes(message.content);
+      continue;
+    }
+    for (const part of message.content) {
+      if (part.type === 'text') total += plaintextBytes(part.text);
+    }
   }
-  if (bytes.length > MAX_TEXT_FILE_BYTES) return null;
+  return total;
+}
+
+function imageCount(request: EncryptedChatRequest) {
+  return request.messages.reduce((count, message) => count + (
+    message.role === 'user' ? message.content.filter(part => part.type === 'image_url').length : 0
+  ), 0);
+}
+
+// Maps a gateway error to a message for the user. Only the provider's error
+// type is inspected; its raw message and body are never exposed or logged.
+function upstreamErrorResponse(status: number, body: string) {
+  let type: string | undefined;
   try {
-    return { text: new TextDecoder('utf-8', { fatal: true }).decode(bytes) };
+    type = z.object({ error: z.object({ type: z.string() }) }).parse(JSON.parse(body)).error.type;
   } catch {
-    return null;
+    // Not a typed error.
   }
+  if (type === 'upstream_verification_failed') {
+    return errorResponse('We couldn’t verify the selected model’s confidential server. Retry later or choose another model.', 502);
+  }
+  if (type === 'e2ee_invalid_timestamp') {
+    return errorResponse('Your device’s clock is too far off to send an encrypted message. Check its date and time, then retry.', 400);
+  }
+  // The browser re-attests the gateway and retries once.
+  if (type === 'e2ee_model_key_mismatch') {
+    return errorResponse('The model’s encryption key has changed. Please retry.', 409);
+  }
+  if (type?.startsWith('e2ee_')) {
+    return errorResponse('The encrypted connection to the model failed. Reload the page and retry.', 502);
+  }
+  if (status === 401 || status === 402 || status === 403) {
+    return errorResponse('Chat is temporarily unavailable. Please try again later.', 503);
+  }
+  if (status === 429) {
+    return errorResponse('The model service is busy right now. Wait a moment and retry.', 429);
+  }
+  if (status >= 500) {
+    return errorResponse('The model service is currently unavailable. Retry later or choose another model.', 502);
+  }
+  return errorResponse('The reply could not be completed. Please retry.', 502);
 }
 
-// A text file as the model sees it, labelled with its name.
-function fileText(filename: string | undefined, text: string) {
-  const name = (filename || 'Untitled').replace(/["<>\r\n]/g, '_');
-  return `<file name="${name}">\n${text}\n</file>`;
-}
+// Reads token usage, and the size of the encrypted output so far, from the
+// reply's SSE stream without changing it. Content fields are ciphertext; only
+// their lengths are used.
+const meteredChunk = z.object({
+  choices: z.array(z.object({
+    delta: z.object({
+      content: z.string().nullish(),
+      reasoning: z.string().nullish(),
+      reasoning_content: z.string().nullish(),
+    }).nullish(),
+  })).nullish(),
+  usage: z.object({
+    prompt_tokens: z.number().int().nonnegative(),
+    completion_tokens: z.number().int().nonnegative(),
+    prompt_tokens_details: z.object({ cached_tokens: z.number().int().nonnegative().nullish() }).nullish(),
+  }).nullish(),
+});
 
-function streamError(error: unknown) {
-  // The SDK wraps retryable failures after the final attempt.
-  if (RetryError.isInstance(error)) {
-    error = error.lastError;
-  }
-  if (error instanceof Error && error.name === 'TimeoutError') {
-    return 'The reply timed out. Please retry.';
-  }
-  if (APICallError.isInstance(error)) {
-    // Inspect only the provider's error type; never expose its raw message,
-    // response body, or request content to the client.
-    const providerError = z
-      .object({ error: z.object({ type: z.string() }) })
-      .safeParse(error.data);
-    if (
-      providerError.success &&
-      providerError.data.error.type === 'upstream_verification_failed'
-    ) {
-      return 'We couldn’t verify the selected model’s confidential server. Retry later or choose another model.';
+function usageMeter() {
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let outputBytes = 0;
+  let usage: z.infer<typeof meteredChunk>['usage'] = null;
+  const readLine = (line: string) => {
+    if (!line.startsWith('data:')) return;
+    const data = line.slice(5).trim();
+    if (!data || data === '[DONE]') return;
+    let chunk: z.infer<typeof meteredChunk>;
+    try {
+      chunk = meteredChunk.parse(JSON.parse(data));
+    } catch {
+      return;
     }
-    if (error.statusCode === 401 || error.statusCode === 402 || error.statusCode === 403) {
-      return 'Chat is temporarily unavailable. Please try again later.';
+    for (const choice of chunk.choices ?? []) {
+      const delta = choice.delta;
+      if (!delta) continue;
+      outputBytes += plaintextBytes(delta.content ?? '') + Math.max(
+        plaintextBytes(delta.reasoning_content ?? ''),
+        plaintextBytes(delta.reasoning ?? ''),
+      );
     }
-    if (error.statusCode === 429) {
-      return 'The model service is busy right now. Wait a moment and retry.';
-    }
-    if (error.statusCode != null && error.statusCode >= 500) {
-      return 'The model service is currently unavailable. Retry later or choose another model.';
-    }
-  }
-  return 'The reply could not be completed. Please retry.';
+    if (chunk.usage) usage = chunk.usage;
+  };
+  return {
+    push(bytes: Uint8Array) {
+      buffer += decoder.decode(bytes, { stream: true });
+      let newline: number;
+      while ((newline = buffer.indexOf('\n')) >= 0) {
+        readLine(buffer.slice(0, newline).replace(/\r$/, ''));
+        buffer = buffer.slice(newline + 1);
+      }
+    },
+    end() {
+      readLine((buffer + decoder.decode()).replace(/\r$/, ''));
+      buffer = '';
+    },
+    usage: () => usage,
+    outputBytes: () => outputBytes,
+  };
 }
 
 export async function handleChat(request: Request) {
@@ -188,9 +206,11 @@ export async function handleChat(request: Request) {
     return errorResponse(session.message, session.status);
   }
 
+  // Only Phala's gateway is attested and encrypted to from the browser, so
+  // chat stays off rather than sending readable content to another provider.
   const provider = readInferenceProvider();
   const { apiKey } = provider;
-  if (!apiKey) {
+  if (provider.name !== 'phala' || !apiKey) {
     return errorResponse(
       'Chat is not configured yet. Please try again later.',
       503,
@@ -203,9 +223,21 @@ export async function handleChat(request: Request) {
     );
   }
 
+  const headers = e2eeRequestHeaders.safeParse({
+    version: request.headers.get(e2eeHeaders.version),
+    clientKey: request.headers.get(e2eeHeaders.clientKey),
+    modelKey: request.headers.get(e2eeHeaders.modelKey),
+    nonce: request.headers.get(e2eeHeaders.nonce),
+    timestamp: request.headers.get(e2eeHeaders.timestamp),
+  });
+  if (!headers.success) {
+    return errorResponse('This page is out of date. Reload it to send encrypted messages.', 400);
+  }
+
+  let raw: string | null;
   let body: unknown;
   try {
-    const raw = await readBody(request, MAX_REQUEST_BYTES);
+    raw = await readBody(request, MAX_REQUEST_BYTES);
     if (raw === null) {
       return errorResponse(
         'This conversation is too long. Start a new chat.',
@@ -217,77 +249,44 @@ export async function handleChat(request: Request) {
     return errorResponse('Invalid chat request.', 400);
   }
 
-  const parsed = chatRequestSchema.safeParse(body);
+  // Every content field must be ciphertext. The request is forwarded only in
+  // the exact form the schema parses, so nothing unchecked reaches the gateway
+  // and the browser can match it against the gateway's receipt.
+  const parsed = encryptedChatRequest.safeParse(body);
   if (!parsed.success) {
     return errorResponse(
       'Send a message, or start a new chat if this conversation is too long.',
       400,
     );
   }
-
-  // Reasoning and UI metadata are not replayed as conversation content. Text
-  // files are read as text; images are passed to the model as images.
-  const messages: ModelMessage[] = [];
-  let inputCharacters = 0;
-  let imageCount = 0;
-  for (const message of parsed.data.messages) {
-    const texts: string[] = [];
-    const images: Uint8Array[] = [];
-    for (const part of message.parts) {
-      if (part.type === 'text') {
-        texts.push(part.text);
-      } else if (part.type === 'file') {
-        const attachment = message.role === 'user' ? readAttachment(part) : null;
-        if (!attachment) {
-          return errorResponse('An attached file couldn’t be read. Start a new chat and attach it again.', 400);
-        }
-        if ('image' in attachment) images.push(attachment.image);
-        else texts.push(fileText(part.filename, attachment.text));
-      }
-    }
-    const text = texts.join('\n');
-    if (!text.trim() && !images.length) continue;
-    inputCharacters += text.length;
-    imageCount += images.length;
-    messages.push(
-      message.role === 'assistant'
-        ? { role: 'assistant', content: text }
-        : images.length
-          ? {
-              role: 'user',
-              content: [
-                ...images.map((data) => ({ type: 'file' as const, data, mediaType: IMAGE_MEDIA_TYPE })),
-                ...(text.trim() ? [{ type: 'text' as const, text }] : []),
-              ],
-            }
-          : { role: 'user', content: text },
-    );
+  const forwarded = JSON.stringify(parsed.data);
+  if (forwarded !== raw) {
+    return errorResponse('Invalid chat request.', 400);
   }
-  if (!messages.length || messages.at(-1)?.role !== 'user') {
+  const chat = parsed.data;
+  if (chat.messages.at(-1)?.role !== 'user') {
     return errorResponse('A user message is required.', 400);
   }
-  if (imageCount > MAX_IMAGES_PER_CHAT) {
+  const images = imageCount(chat);
+  if (images > MAX_IMAGES_PER_CHAT) {
     return errorResponse(`A chat can include up to ${MAX_IMAGES_PER_CHAT} images. Start a new chat to send more.`, 400);
   }
 
-  let modelId: string;
-  let reasoningEffort: ReasoningValue | undefined;
+  const modelId = chat.model;
   let reasons: boolean;
-  let pricing: BillingPricing | null;
+  let pricing: Awaited<ReturnType<typeof readBillingPricing>>;
   try {
     const models = await readModels(provider);
-    modelId = parsed.data.model ?? defaultModel(models, provider);
     const model = models.find(model => model.key === modelId);
     if (!model) {
       return errorResponse('This model is no longer available. Reload the page and choose another model.', 400);
     }
-    if (imageCount && !model.acceptsImages) {
+    if (images && !model.acceptsImages) {
       return errorResponse('This model can’t read images. Choose a model marked Images, or start a new chat.', 400);
     }
-    if (parsed.data.effort && !model.reasoning?.options.some(option => option.value === parsed.data.effort)) {
+    if (chat.reasoning_effort && !model.reasoning?.options.some(option => option.value === chat.reasoning_effort)) {
       return errorResponse('This reasoning setting is not supported by this model. Reload the page and choose another setting.', 400);
     }
-    reasoningEffort = model.reasoning ? parsed.data.effort ?? model.reasoning.defaultValue : undefined;
     reasons = model.reasons;
     pricing = await readBillingPricing(modelId, provider);
   } catch {
@@ -298,15 +297,16 @@ export async function handleChat(request: Request) {
   }
 
   // Hold the worst case before calling inference: at most about one token per
-  // input character and the upper estimate per image, plus the output cap.
+  // input byte and the upper estimate per image, plus the output cap.
   const requestId = crypto.randomUUID();
-  const imageTokens = imageCount * IMAGE_INPUT_TOKENS;
+  const textBytes = inputBytes(chat);
+  const imageTokens = images * IMAGE_INPUT_TOKENS;
   try {
     const reservation = await reserveCredit(session.token, {
       requestId,
       modelId,
       pricing,
-      estimatedInputTokens: inputCharacters + messages.length * 16 + imageTokens,
+      estimatedInputTokens: textBytes + chat.messages.length * 16 + imageTokens,
       maxOutputTokens: MAX_OUTPUT_TOKENS,
     });
     if (reservation === 'insufficientCredit') {
@@ -320,89 +320,132 @@ export async function handleChat(request: Request) {
   }
 
   // Settles exactly once, whichever way the stream ends.
-  let outputCharacters = 0;
   let settled = false;
   const settle = (outcome: UsageOutcome) => {
     if (settled) return;
     settled = true;
     void settleUsage(requestId, outcome);
   };
-  const settleEstimate = () =>
-    settle({
-      kind: 'estimate',
-      inputTokens: estimateTokens(inputCharacters) + imageTokens,
-      outputTokens: estimateTokens(outputCharacters),
-    });
+  const meter = usageMeter();
+  // Usage the gateway reported, else an estimate; a failure before any output
+  // releases the hold.
+  const settleFromMeter = (ended: 'done' | 'aborted' | 'failed') => {
+    const usage = meter.usage();
+    if (usage) {
+      const cached = usage.prompt_tokens_details?.cached_tokens;
+      settle({
+        kind: 'usage',
+        inputTokens: usage.prompt_tokens,
+        outputTokens: usage.completion_tokens,
+        ...(cached != null ? { cachedInputTokens: cached } : {}),
+      });
+    } else if (ended === 'failed' && meter.outputBytes() === 0) {
+      settle({ kind: 'release' });
+    } else {
+      settle({
+        kind: 'estimate',
+        inputTokens: estimateTokens(textBytes) + imageTokens,
+        outputTokens: estimateTokens(meter.outputBytes()),
+      });
+    }
+  };
 
-  const inference = createOpenAICompatible({
-    name: provider.name,
-    baseURL: provider.baseURL,
-    apiKey,
-    // Streams token usage in the final chunk, which billing depends on.
-    includeUsage: true,
-  });
-
+  const timeout = AbortSignal.timeout(reasons ? REASONING_REPLY_TIMEOUT_MS : REPLY_TIMEOUT_MS);
+  const signal = AbortSignal.any([request.signal, timeout]);
+  let upstream: Response;
   try {
-    const result = streamText({
-      model: inference.chatModel(modelId),
-      messages,
-      providerOptions: {
-        [provider.name]: {
-          ...(provider.name === 'phala' ? { provider: { aci_verified: true } } : {}),
-          ...(reasoningEffort ? { reasoningEffort } : {}),
-        },
+    upstream = await fetch(`${PHALA_GATEWAY_URL}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        [e2eeHeaders.version]: headers.data.version,
+        [e2eeHeaders.clientKey]: headers.data.clientKey,
+        [e2eeHeaders.modelKey]: headers.data.modelKey,
+        [e2eeHeaders.nonce]: headers.data.nonce,
+        [e2eeHeaders.timestamp]: headers.data.timestamp,
       },
-      abortSignal: request.signal,
-      maxOutputTokens: MAX_OUTPUT_TOKENS,
-      maxRetries: 1,
-      timeout: {
-        totalMs: reasons ? REASONING_REPLY_TIMEOUT_MS : REPLY_TIMEOUT_MS,
-        firstChunkMs: 45_000,
-        chunkMs: 30_000,
-      },
-      onChunk: ({ chunk }) => {
-        if (chunk.type === 'text-delta' || chunk.type === 'reasoning-delta') {
-          outputCharacters += chunk.text.length;
-        }
-      },
-      onFinish: ({ totalUsage }) => {
-        const { inputTokens, outputTokens } = totalUsage;
-        if (inputTokens === undefined || outputTokens === undefined) {
-          settleEstimate();
+      body: forwarded,
+      signal,
+    });
+  } catch {
+    settle({ kind: 'release' });
+    return timeout.aborted
+      ? errorResponse('The reply timed out. Please retry.', 504)
+      : errorResponse('The model service is currently unavailable. Retry later or choose another model.', 502);
+  }
+  if (!upstream.ok || !upstream.body) {
+    const text = await upstream.text().catch(() => '');
+    settle({ kind: 'release' });
+    return upstreamErrorResponse(upstream.status, text);
+  }
+
+  // Passed through unchanged: the browser hashes these exact bytes to check
+  // them against the gateway's receipt.
+  const reader = upstream.body.getReader();
+  const stream = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read();
+        if (done) {
+          meter.end();
+          settleFromMeter('done');
+          controller.close();
           return;
         }
-        settle({
-          kind: 'usage',
-          inputTokens,
-          outputTokens,
-          ...(totalUsage.inputTokenDetails.cacheReadTokens !== undefined
-            ? { cachedInputTokens: totalUsage.inputTokenDetails.cacheReadTokens }
-            : {}),
-        });
-      },
-      // Account for what the provider generated before the user stopped.
-      onAbort: settleEstimate,
-      // Suppress SDK error logging; provider errors can contain request content.
-      // Release the reservation on a failure before any output.
-      onError: () => {
-        if (outputCharacters > 0) settleEstimate();
-        else settle({ kind: 'release' });
-      },
-    });
+        meter.push(value);
+        controller.enqueue(value);
+      } catch (error) {
+        settleFromMeter(request.signal.aborted ? 'aborted' : 'failed');
+        controller.error(error);
+      }
+    },
+    // The user stopped the reply or left. Account for what the provider
+    // generated before then.
+    cancel() {
+      settleFromMeter('aborted');
+      void reader.cancel().catch(() => {});
+    },
+  });
 
-    return createUIMessageStreamResponse({
-      headers: { 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' },
-      stream: toUIMessageStream({
-        stream: result.stream,
-        sendReasoning: true,
-        // The model that answered, which the browser saves (encrypted) with
-        // the reply so the chat reopens on it.
-        messageMetadata: ({ part }) => (part.type === 'start' ? { model: modelId } : undefined),
-        onError: streamError,
-      }),
+  const receiptId = upstream.headers.get(RECEIPT_HEADER);
+  return new Response(stream, {
+    headers: {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Accel-Buffering': 'no',
+      ...(receiptId && RECEIPT_ID.test(receiptId) ? { [RECEIPT_HEADER]: receiptId } : {}),
+    },
+  });
+}
+
+// Fetches the gateway's signed receipt for a reply, which only the API key
+// that made the request can read. Receipts hold hashes and routing facts, never
+// content; the browser verifies the signature itself, so this can only
+// withhold a receipt, not alter one.
+export async function handleReceipt(request: Request, receiptId: string) {
+  const session = await verifySession(request);
+  if (!session.ok) {
+    return errorResponse(session.message, session.status);
+  }
+  const provider = readInferenceProvider();
+  if (provider.name !== 'phala' || !provider.apiKey) {
+    return errorResponse('Receipts are unavailable.', 503);
+  }
+  if (!RECEIPT_ID.test(receiptId)) {
+    return errorResponse('Invalid receipt.', 400);
+  }
+  try {
+    const upstream = await fetch(`${PHALA_GATEWAY_URL}/aci/receipts/${encodeURIComponent(receiptId)}`, {
+      headers: { Authorization: `Bearer ${provider.apiKey}` },
+      signal: AbortSignal.timeout(10_000),
     });
-  } catch (error) {
-    settle({ kind: 'release' });
-    return errorResponse(streamError(error), 502);
+    if (upstream.status === 404) return errorResponse('Receipt not found.', 404);
+    if (!upstream.ok) return errorResponse('Receipt unavailable.', 502);
+    return new Response(await upstream.text(), {
+      headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+    });
+  } catch {
+    return errorResponse('Receipt unavailable.', 502);
   }
 }
