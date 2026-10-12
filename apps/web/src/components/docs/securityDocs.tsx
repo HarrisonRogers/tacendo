@@ -27,11 +27,13 @@ export type DocsGroup = {
   sections: DocsSection[]
 }
 
-// Keep every claim here in sync with the code it describes: src/server/chat.server.ts,
+// Keep every claim here in sync with the code it describes: src/lib/e2ee.ts,
+// src/lib/confidentialGateway.ts, src/lib/confidentialTransport.ts, src/server/chat.server.ts,
 // src/server/auth.server.ts, src/components/chat/workspace.tsx, src/lib/vaultCrypto.ts,
 // src/hooks/useEncryptedHistory.ts, src/lib/deviceHistoryStore.ts and convex/schema.ts.
-// Do not describe the app as end-to-end encrypted or as verifying attestation itself.
-// Encrypted storage covers saved history only, not the inference request path.
+// Messages are encrypted in the browser to Phala's attested gateway, which decrypts them
+// inside its TEE. Don't claim that the gateway or the model can't read them, that the
+// browser pins the TLS channel to the attestation, or that the web app's code is verified.
 
 function List({ children }: { children: ReactNode }) {
   return <ul className="list-disc space-y-2 pl-5 marker:text-muted-foreground/50">{children}</ul>
@@ -50,10 +52,10 @@ function Note({ children }: { children: ReactNode }) {
 }
 
 const REQUEST_PATH = [
-  { name: 'Your browser', detail: 'Conversation held in memory' },
-  { name: 'Tacendo server', detail: 'Checks sign-in, forwards request' },
-  { name: 'Inference gateway', detail: 'Routes to your selected model' },
-  { name: 'Selected model', detail: 'TEE or Incognito, as labelled' },
+  { name: 'Your browser', detail: 'Encrypts to the attested gateway' },
+  { name: 'Tacendo server', detail: 'Checks sign-in, relays ciphertext' },
+  { name: 'Phala gateway (TEE)', detail: 'Decrypts inside its TEE' },
+  { name: 'Selected model (TEE)', detail: 'Runs on a verified server' },
 ]
 
 function RequestPath() {
@@ -69,8 +71,8 @@ function RequestPath() {
         ))}
       </ol>
       <figcaption className="text-xs text-muted-foreground/75">
-        Each hop uses HTTPS (TLS). TEE models protect inference in isolated hardware.
-        Incognito models send the conversation to the model provider outside a TEE.
+        Each hop uses HTTPS (TLS). Inside it, your messages and the model’s replies are
+        encrypted between your browser and Phala’s gateway, so our server only relays ciphertext.
       </figcaption>
     </figure>
   )
@@ -78,12 +80,12 @@ function RequestPath() {
 
 const TRUSTED_PARTIES = [
   {
-    name: 'Our inference provider and the hardware vendors',
-    role: 'For TEE models, the provider and hardware vendors supply isolation and attestation. For Incognito models, NEAR forwards the conversation to the upstream model provider, which can process its contents under its own policies.',
+    name: 'Phala and the hardware vendors',
+    role: 'Phala’s gateway decrypts your messages inside a TEE and forwards them to a verified confidential model server. You’re trusting their TEE hardware, Intel’s and NVIDIA’s attestation, and that the gateway runs as published.',
   },
   {
     name: 'Tacendo (us)',
-    role: 'Our server sees each message while it forwards it. You are trusting that we run the code this page describes.',
+    role: 'Our server relays your messages and replies as ciphertext it can’t read. It sees which model you chose, each request’s size and shape (such as how many messages and images it has), token usage and timing. You’re still trusting us to serve this web app’s code honestly, since that code does the encrypting.',
   },
   {
     name: 'Our hosting provider',
@@ -111,15 +113,14 @@ export const docsGroups: DocsGroup[] = [
         body: (
           <>
             <p>
-              Tacendo offers models labelled{' '}
-              <strong className="font-medium text-foreground">Private TEE, Attested TEE or Incognito</strong>.
-              TEE models run on confidential computing hardware with isolated, encrypted memory.
-              NEAR’s Incognito models run at the upstream model provider, which receives your
-              conversation. Their inference does not have the same hardware privacy guarantees.
+              Tacendo’s models run through Phala on confidential computing hardware{' '}
+              (<strong className="font-medium text-foreground">TEEs</strong>) with isolated, encrypted
+              memory. Your browser encrypts each message for Phala’s attested gateway before it
+              leaves your device.
             </p>
             <List>
-              <li>Every connection between your browser, our server and our inference provider uses HTTPS.</li>
-              <li>The model selector shows each model’s privacy category. Incognito models are available when NEAR AI is enabled.</li>
+              <li>Messages, attachments and replies are encrypted between your browser and Phala’s gateway, so our server relays them without being able to read them.</li>
+              <li>Before sending, your browser checks the gateway’s hardware attestation. After each reply, it checks the gateway’s signed receipt and warns you if it doesn’t match.</li>
               <li>Saved chats are encrypted in your browser with a key only you can unlock, so our database can’t read them.</li>
               <li>We don’t intentionally log what you write or what the model replies.</li>
               <li>You sign in with a Solana wallet. We don’t ask for an email address or name.</li>
@@ -141,30 +142,32 @@ export const docsGroups: DocsGroup[] = [
             </p>
             <List>
               <li>
-                <strong className="font-medium text-foreground">It is not end-to-end encrypted.</strong>{' '}
-                Our server decrypts each request so it can check your sign-in and forward the
-                message to our inference provider. While it does this, the message exists in the server’s memory
-                in readable form.
+                <strong className="font-medium text-foreground">The gateway and the model read your messages.</strong>{' '}
+                Encryption ends inside Phala’s gateway, which decrypts each message in its TEE and
+                passes it to the model’s TEE. That’s what lets the model answer, so the protection
+                there comes from the hardware, not from encryption.
               </li>
               <li>
-                <strong className="font-medium text-foreground">Encrypted history doesn’t cover sending.</strong>{' '}
-                Saved chats are encrypted before they’re stored, but each message you send
-                still reaches our server and our inference provider as described above.
+                <strong className="font-medium text-foreground">Our server still sees metadata.</strong>{' '}
+                It can’t read your messages, but it sees which model you chose, how big each
+                request is, how many messages and images it carries, token usage and timing.
               </li>
               <li>
-                <strong className="font-medium text-foreground">Your unlocked browser is trusted.</strong>{' '}
-                Chats are decrypted in your browser, so malicious code running on the page or
-                your device could read them while they’re unlocked.
+                <strong className="font-medium text-foreground">You trust the code we serve.</strong>{' '}
+                The encryption runs in this web app, which our server delivers. A compromised
+                server or malicious code on the page could change it, and your device could read
+                chats while they’re unlocked.
               </li>
               <li>
-                <strong className="font-medium text-foreground">Your browser doesn’t check attestation.</strong>{' '}
-                Phala requests ask for verified confidential routing. NEAR’s privacy labels come
-                from its catalog metadata. The app doesn’t retrieve or check attestation evidence
-                for either provider, and Incognito inference has no model-level TEE attestation.
+                <strong className="font-medium text-foreground">Attestation checks have limits.</strong>{' '}
+                Your browser verifies that the gateway’s key belongs to genuine TDX hardware
+                and that each reply’s receipt matches, but a browser can’t see which TLS
+                certificate it connected with, and the gateway’s software release isn’t checked
+                against a reviewed list.
               </li>
               <li>
                 <strong className="font-medium text-foreground">We don’t set other companies’ policies.</strong>{' '}
-                Our inference provider’s data retention and our hosting provider’s logging are covered by their
+                Phala’s data retention and our hosting provider’s logging are covered by their
                 own terms.
               </li>
               <li>
@@ -189,21 +192,37 @@ export const docsGroups: DocsGroup[] = [
         body: (
           <>
             <p>
-              Your browser connects to Tacendo, which connects to the inference service over TLS.
-              Incognito requests also pass from NEAR to the upstream model provider.
-              TLS is the same encryption
-              behind the padlock in your browser’s address bar.
+              Your browser connects to Tacendo, which connects to Phala over TLS, the same
+              encryption behind the padlock in your browser’s address bar. On top of TLS, every
+              message is encrypted in your browser for Phala’s gateway.
             </p>
             <List>
               <li>
-                <strong className="font-medium text-foreground">Browser to Tacendo:</strong> your
-                conversation and a short-lived sign-in token go to <Code>/api/chat</Code>. The
-                server checks the token on every request.
+                <strong className="font-medium text-foreground">The gateway’s key:</strong> your
+                browser fetches Phala’s attestation report directly from Phala with a fresh random
+                challenge, checks its Intel TDX quote, and takes the encryption key the quote vouches
+                for. Our server isn’t involved, so it can’t substitute a key of its own.
               </li>
               <li>
-                <strong className="font-medium text-foreground">Tacendo to the inference provider:</strong> the
-                server forwards the conversation to our inference provider using an API key
-                that stays on the server. Your browser never receives it.
+                <strong className="font-medium text-foreground">Each message:</strong> the text,
+                attached files and earlier replies are each encrypted with a fresh X25519 key
+                exchange and AES-256-GCM, bound to the model, the request and the field they belong
+                to. The reply is encrypted back to a key your browser makes for that request
+                and never shares.
+              </li>
+              <li>
+                <strong className="font-medium text-foreground">Browser to Tacendo to Phala:</strong> the
+                encrypted request and a short-lived sign-in token go to <Code>/api/chat</Code>. The
+                server checks the token, the model and your credit, then forwards the request
+                unchanged with an API key that stays on the server. It refuses requests with
+                readable content.
+              </li>
+              <li>
+                <strong className="font-medium text-foreground">Checking the reply:</strong> Phala
+                signs a receipt inside its TEE recording what it received and sent. Your browser
+                checks that receipt against what it sent and got back, and that a verified
+                confidential server answered. If anything doesn’t match, the reply is marked as
+                unverified.
               </li>
               <li>
                 Chat responses include <Code>Cache-Control: no-store</Code>, which tells browsers
@@ -211,9 +230,9 @@ export const docsGroups: DocsGroup[] = [
               </li>
             </List>
             <Note>
-              TLS protects your messages from anyone watching the network, but whoever
-              receives them can read them. TEE models protect inference with hardware isolation;
-              Incognito models let the upstream provider process your conversation.
+              Encryption protects your messages from our server and anyone watching the network.
+              Phala’s gateway and the model decrypt them inside TEEs to answer you, where hardware
+              isolation protects them instead.
             </Note>
           </>
         ),
@@ -239,11 +258,10 @@ export const docsGroups: DocsGroup[] = [
             </p>
             <List>
               <li>
-                Phala’s model list is filtered to TEE chat models. NEAR’s list includes both TEE
-                and Incognito chat models, with privacy labels based on the catalog metadata.
+                Phala’s model list is filtered to TEE chat models.
               </li>
               <li>
-                Before sending a request, the server checks that the model you picked is still in
+                Before relaying a request, the server checks that the model you picked is still in
                 that list.
               </li>
             </List>
@@ -258,12 +276,9 @@ export const docsGroups: DocsGroup[] = [
         body: (
           <>
             <p>
-              Tacendo uses either Phala or NEAR AI, selected by the server configuration. Phala
-              requests ask for verified routing, so it should only use confidential servers that
-              pass its checks. NEAR offers its own TEE models, attested third-party TEE models,
-              and Incognito models. With Incognito, NEAR uses its own provider account and
-              doesn’t forward your NEAR API key. The upstream provider still receives the
-              conversation and attachments, and executes the model outside a TEE.
+              Tacendo sends chats only through Phala, whose gateway is the one your browser
+              attests and encrypts to. Requests ask for verified routing, so the gateway forwards
+              them only to confidential model servers that pass its checks inside its TEE.
             </p>
             <p>
               If Phala reports that it can’t verify the server for the model you picked, you won’t get a
@@ -271,9 +286,9 @@ export const docsGroups: DocsGroup[] = [
               confidential server.” You can then retry or choose another model.
             </p>
             <Note>
-              We rely on the provider’s routing and catalog claims, not checks by your browser.
-              Verification evidence varies by provider and route; Tacendo doesn’t retrieve or
-              show it yet.
+              Your browser checks that each reply’s signed receipt records a verified, required
+              confidential upstream. It doesn’t fetch and audit that upstream’s own attestation
+              evidence; it relies on the gateway’s check, recorded in the receipt.
             </Note>
           </>
         ),
@@ -304,7 +319,7 @@ export const docsGroups: DocsGroup[] = [
               <li>Your passkey provider (such as iCloud Keychain, Google Password Manager or a password manager) syncs it to your other devices. On a device without it, unlock with your recovery key and add a passkey there, or continue with that device’s chats only.</li>
               <li>If you lose access to all your passkeys and your recovery key, we can’t recover your synced chats.</li>
               <li>Once you unlock, this browser remembers your synced history key so reloading doesn’t ask for your passkey again. It’s kept in your browser’s storage in a form the site can use but can’t read out, much like the key for chats on this device, so anyone with access to this browser profile can open your synced chats until you lock them. Locking or signing out removes it. Decrypted synced chats are kept in memory only.</li>
-              <li>The model needs context, so each message you send includes the conversation so far, including its attachments. The server passes it to our inference provider, streams back the reply and keeps nothing. The saved copy is separate.</li>
+              <li>The model needs context, so each message you send includes the conversation so far, including its attachments, encrypted for Phala’s gateway. The server relays it, streams back the encrypted reply and keeps nothing. The saved copy is separate.</li>
             </List>
           </>
         ),
@@ -320,9 +335,9 @@ export const docsGroups: DocsGroup[] = [
               The app doesn’t intentionally log your prompts, the replies or your sign-in token.
             </p>
             <List>
-              <li>We turn off the AI SDK’s error logging, because error details from the model provider can include parts of your request.</li>
+              <li>Our server only handles your messages and replies as ciphertext, so there’s no readable content for it to log.</li>
               <li>You only see short, general error messages. We never pass on the provider’s raw error text.</li>
-              <li>Our hosting provider and our inference provider may keep their own records, such as IP addresses and request times, under their own policies.</li>
+              <li>Our hosting provider and Phala may keep their own records, such as IP addresses and request times, under their own policies.</li>
             </List>
           </>
         ),
@@ -349,7 +364,7 @@ export const docsGroups: DocsGroup[] = [
               Your encrypted chats are linked to your account, and only your account can read
               or change them. For every message, the server checks
               that your sign-in token is valid and that your account is active. If either check
-              fails, nothing is sent to our inference provider.
+              fails, nothing is sent to Phala.
             </p>
           </>
         ),
@@ -394,7 +409,7 @@ export const docsGroups: DocsGroup[] = [
           <>
             <p>You don’t have to take our word for some of this. You can check it in your browser:</p>
             <List>
-              <li>Open your browser’s developer tools and go to the Network tab. When you chat, you should see requests to <Code>/api/chat</Code> and connections to our database service. Synced chat titles, messages and attachments are sent to the database service as encrypted data; account and billing metadata remain readable.</li>
+              <li>Open your browser’s developer tools and go to the Network tab. When you chat, you should see a request to Phala’s <Code>/aci/attestation</Code> endpoint, then requests to <Code>/api/chat</Code> whose messages are long hexadecimal ciphertext, and a request to <Code>/api/receipts</Code> after each reply. Synced chat titles, messages and attachments are sent to our database service as encrypted data; account and billing metadata remain readable.</li>
               <li>Look under Application → Storage. Device-only history and its local encryption key are stored in your browser, with chat content encrypted. While synced chats are unlocked, their history key is stored there too, as a key that can’t be exported. Decrypted synced chats are held in memory.</li>
               <li>Lock your chats from the sidebar and confirm the conversation disappears, and stays locked after a reload, until you unlock again.</li>
             </List>

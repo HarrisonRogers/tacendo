@@ -45,7 +45,7 @@ export const termsDocument: LegalDocument = {
       id: 'content-and-privacy', title: 'Content & privacy',
       body: <>
         <p>You retain any rights you already have in your inputs. You permit us and the providers involved in your request to process that content as needed to operate the service and generate a response, as described in the Privacy policy.</p>
-        <p>Stored chat history is encrypted in your browser. Messages and attachments sent for inference pass through our server in readable form and are forwarded to the configured inference provider. Tacendo does not provide end-to-end encryption for inference or client-side attestation verification.</p>
+        <p>Stored chat history is encrypted in your browser. Messages and attachments sent for inference are encrypted in your browser to Phala’s attested confidential gateway, pass through our server as ciphertext, and are decrypted inside that gateway’s trusted execution environment to generate a reply. Our server can see request metadata such as the selected model, request size and token usage, but not their content.</p>
         <p>Incognito models run outside a trusted execution environment and send the conversation and attachments to an upstream model provider. Review the model’s privacy label before sending sensitive information. Our <Link to="/docs">Security docs</Link> explain these limits.</p>
       </>,
     },
@@ -106,7 +106,7 @@ export const privacyDocument: LegalDocument = {
       id: 'information', title: 'Information we handle',
       body: <ul>
         <li><strong>Account information:</strong> your Solana wallet address, session and sign-in records (session expiry times and used sign-in nonces), account status, update times, and chosen default model. Wallet sign-in does not ask for your name or email address.</li>
-        <li><strong>Inference content:</strong> the conversation context, prompts, attachments, and replies needed to respond to a request. These pass through our server and the configured inference provider in readable form.</li>
+        <li><strong>Inference content:</strong> the conversation context, prompts, attachments, and replies needed to respond to a request. These pass through our server encrypted, and are readable only inside the inference provider’s trusted execution environments.</li>
         <li><strong>Saved history:</strong> device history is stored in your browser. If you enable sync, Convex stores encrypted titles, messages, attachments, and wrapped keys. Account ownership, identifiers, timestamps, record order, and ciphertext sizes remain visible.</li>
         <li><strong>Sync credentials:</strong> passkey credential identifiers and encrypted key material used to unlock synced chats. We do not receive a plaintext recovery key or your device’s biometric data.</li>
         <li><strong>Payments and usage:</strong> wallet addresses, transaction signatures, network, asset, payment status, amounts, balances, model identifiers, token counts, costs, and billing timestamps. Billing records do not contain prompts or replies.</li>
@@ -151,7 +151,7 @@ export const privacyDocument: LegalDocument = {
       id: 'security', title: 'Encryption & its limits',
       body: <>
         <p>Saved titles, messages, and attachments are encrypted in your browser. Synced history is uploaded as ciphertext. Device-only history keeps its encryption key in the same browser profile, so it does not protect against someone with access to that device.</p>
-        <p>Inference uses HTTPS, with readable content processed by our server and the selected provider. TEE-labelled models add hardware isolation at the inference stage. Tacendo does not verify attestation evidence in your browser and is not end-to-end encrypted for inference.</p>
+        <p>Inference uses HTTPS, and messages are additionally encrypted in your browser to a key your browser verifies against the gateway’s hardware attestation. Our server relays them without being able to read them; the provider’s gateway and model decrypt them inside trusted execution environments to respond. Your browser also checks each reply’s signed receipt.</p>
         <p>The app does not intentionally log prompts or replies and chat responses use no-store caching. Hosting and provider logging must also be considered. No system can guarantee absolute security. See <Link to="/docs">Security docs</Link> for details.</p>
         <p>A prompt entered on the home page is currently carried to the chat page in its URL until the workspace handles it. It may appear in browser history or infrastructure request records. For sensitive content, open the chat workspace first and enter your message there.</p>
       </>,

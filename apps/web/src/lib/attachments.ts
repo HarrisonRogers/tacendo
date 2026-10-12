@@ -5,7 +5,7 @@ import type { FileUIPart } from 'ai'
 // and drops metadata such as location. Other files must be UTF-8 text; they
 // work with every model, which reads them as part of the message.
 //
-// The limits are shared with src/server/chat.server.ts. Convex keeps its own
+// The limits are shared with src/lib/confidentialChat.ts. Convex keeps its own
 // copy of the size limit; see convex/chats/mutations/save.ts.
 
 export const IMAGE_MEDIA_TYPE = 'image/jpeg'

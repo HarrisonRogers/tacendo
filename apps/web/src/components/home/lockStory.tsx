@@ -10,9 +10,9 @@ import {
 } from 'motion/react'
 import { NAV_BOTTOM } from './promptNav'
 
-// Keep these claims in sync with src/components/docs/securityDocs.tsx. The story
-// must not describe the app as end-to-end encrypted: our server reads each request
-// while it forwards it, and encrypted storage covers saved history only.
+// Keep these claims in sync with src/components/docs/securityDocs.tsx. Messages are
+// encrypted in the browser to Phala's attested gateway, which decrypts them inside its
+// TEE; don't claim that the gateway or the model can't read them.
 const CHAPTERS = [
   {
     kicker: 'On your device',
@@ -22,17 +22,17 @@ const CHAPTERS = [
   {
     kicker: 'In transit',
     title: 'Sealed before it leaves.',
-    body: 'Every hop travels over HTTPS, the same encryption behind the padlock in your address bar. Nobody on the network in between can read it.',
+    body: 'Your browser checks the confidential gateway’s hardware attestation, then encrypts your message to its key before sending it, inside HTTPS.',
   },
   {
     kicker: 'Our server',
-    title: 'Passed along, never kept.',
-    body: 'Our server opens the request only to check you’re signed in and forward it. It keeps no copy, and we don’t log what you write or what the model replies.',
+    title: 'Passed along, unreadable.',
+    body: 'Our server checks you’re signed in and relays the encrypted message. It can’t read what you write or what the model replies, and it keeps no copy.',
   },
   {
     kicker: 'The model',
     title: 'Answered in a sealed room.',
-    body: 'TEE models run on confidential computing hardware with isolated, encrypted memory, walled off even from the people running the machine. Incognito models are labelled, and go to their provider instead.',
+    body: 'The gateway and the model decrypt your message only inside confidential computing hardware with isolated, encrypted memory, walled off even from the people running the machine.',
   },
   {
     kicker: 'Storage',
