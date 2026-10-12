@@ -271,12 +271,13 @@ function replyStream(body: ReadableStream<Uint8Array>, context: ReplyContext): R
         controller.enqueue({ type: 'finish-step' })
 
         // Checked before the reply finishes, so it's recorded with the message.
-        const verified = context.receiptId !== null && await verifyReceipt({
+        const failed = context.receiptId === null ? ['no-receipt-id'] : await verifyReceipt({
           receiptId: context.receiptId,
           restoredRequest: context.restoredRequest,
           response: concat(received),
-        }, context.getAccessToken).catch(() => false)
-        if (!verified) captureError(new Error('Reply receipt could not be verified.'), 'chat_receipt')
+        }, context.getAccessToken).catch(() => ['verifier-error'])
+        const verified = failed.length === 0
+        if (!verified) captureError(new Error(`Reply receipt could not be verified: ${failed.join(', ')}`), 'chat_receipt')
         controller.enqueue({ type: 'message-metadata', messageMetadata: { ...metadata, receipt: verified ? 'verified' : 'unverified' } })
         controller.enqueue({ type: 'finish', finishReason })
         controller.close()

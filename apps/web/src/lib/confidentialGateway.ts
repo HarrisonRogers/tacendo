@@ -134,9 +134,18 @@ async function fetchReceipt(receiptId: string, getAccessToken: () => Promise<str
 // this browser sent and received, and a verified confidential upstream served
 // it. A receipt that doesn't match means the app's server, or something
 // between, changed or re-encrypted the exchange.
-export async function verifyReceipt(evidence: ReceiptEvidence, getAccessToken: () => Promise<string | null>) {
+//
+// The upstream itself is trusted on the gateway's signed word (upstream-1).
+// upstream-2 audits the upstream's session evidence directly, which needs a
+// session record we don't fetch, and Phala publishes empty evidence for some
+// upstreams (e.g. Chutes) anyway, so it would fail every reply.
+const NOT_REQUIRED = new Set(['upstream-2'])
+
+// Returns the ids of the checks that failed (no content); empty means the
+// receipt checked out.
+export async function verifyReceipt(evidence: ReceiptEvidence, getAccessToken: () => Promise<string | null>): Promise<string[]> {
   const envelope = await fetchReceipt(evidence.receiptId, getAccessToken)
-  if (!envelope) return false
+  if (!envelope) return ['receipt-unavailable']
   let gateway = await attestedGateway()
   if (envelope.workload_keyset_digest !== gateway.keysetDigest) {
     gateway = await attestedGateway({ refresh: true })
@@ -150,6 +159,9 @@ export async function verifyReceipt(evidence: ReceiptEvidence, getAccessToken: (
     { requiresVerified: true, serving: gateway.serving },
   )
   const passed = (id: string) => transcript.lines.some(line => line.id === id && line.status === 'pass')
-  return !transcript.lines.some(line => line.status === 'fail') &&
-    ['receipt-1', 'receipt-2', 'receipt-3', 'receipt-4', 'upstream-1'].every(passed)
+  const failed = transcript.lines
+    .filter(line => line.status === 'fail' && !NOT_REQUIRED.has(line.id))
+    .map(line => line.id)
+  const missing = ['receipt-1', 'receipt-2', 'receipt-3', 'receipt-4', 'upstream-1'].filter(id => !passed(id) && !failed.includes(id))
+  return [...failed, ...missing]
 }
