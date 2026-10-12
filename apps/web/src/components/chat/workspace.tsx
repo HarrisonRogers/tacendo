@@ -541,7 +541,7 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
                           {text && <MessageMarkdown text={text} />}
                           {message.role === 'assistant' && receiptStatus(message) === 'unverified' && (
                             <p role="status" className="mt-3 text-xs text-amber-700 dark:text-amber-200">
-                              This reply’s receipt from Phala’s confidential gateway couldn’t be verified, so it may not have been served privately.
+                              This reply’s receipt couldn’t be verified, so it may not have been served privately.
                             </p>
                           )}
                         </article>

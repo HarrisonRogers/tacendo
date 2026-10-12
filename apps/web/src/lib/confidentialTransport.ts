@@ -306,11 +306,9 @@ function replyStream(body: ReadableStream<Uint8Array>, context: ReplyContext): R
   })
 }
 
-export class ConfidentialChatTransport implements ChatTransport<UIMessage> {
-  constructor(private readonly options: TransportOptions) {}
-
-  async sendMessages({ messages, abortSignal, body }: Parameters<ChatTransport<UIMessage>['sendMessages']>[0]) {
-    await this.options.beforeSend?.(messages)
+export function createConfidentialChatTransport(options: TransportOptions): ChatTransport<UIMessage> {
+  const sendMessages: ChatTransport<UIMessage>['sendMessages'] = async ({ messages, abortSignal, body }) => {
+    await options.beforeSend?.(messages)
     const { model, effort } = requestOptions.parse(body)
     const request = buildRequest(messages, model, effort)
 
@@ -323,7 +321,7 @@ export class ConfidentialChatTransport implements ChatTransport<UIMessage> {
       }
       const clientKey = await createClientKey()
       const encrypted = await encryptRequest(request, gateway.e2eeKey, context)
-      const token = await this.options.getAccessToken()
+      const token = await options.getAccessToken()
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: {
@@ -361,11 +359,9 @@ export class ConfidentialChatTransport implements ChatTransport<UIMessage> {
       privateKey: clientKey.privateKey,
       receiptId: receiptId && RECEIPT_ID.test(receiptId) ? receiptId : null,
       restoredRequest: JSON.stringify(request),
-      getAccessToken: this.options.getAccessToken,
+      getAccessToken: options.getAccessToken,
     })
   }
 
-  async reconnectToStream() {
-    return null
-  }
+  return { sendMessages, reconnectToStream: async () => null }
 }

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'r
 import { Chat } from '@ai-sdk/react'
 import { APICallError, type UIMessage } from 'ai'
 import { captureError } from '../lib/analytics'
-import { ConfidentialChatTransport } from '../lib/confidentialTransport'
+import { createConfidentialChatTransport } from '../lib/confidentialTransport'
 import type { WorkspaceHistory } from './useWorkspaceHistory'
 
 // Replies that can stream at once, across all chats. Each one holds its own
@@ -111,7 +111,7 @@ export function useChatSessions(options: ChatSessionsOptions) {
       messages,
       // Encrypted in this browser to the model's attested gateway; the app's
       // server only relays ciphertext. See src/lib/confidentialTransport.ts.
-      transport: new ConfidentialChatTransport({
+      transport: createConfidentialChatTransport({
         // Read per request so a refreshed token is always used.
         getAccessToken: () => optionsRef.current.getAccessToken(),
         // Save the prompt (encrypted) before it's sent, so nothing is sent that

@@ -20,7 +20,7 @@ const verifier = () => import('@phala/aci-verifier')
 const ATTESTATION_TTL_MS = 10 * 60 * 1000
 
 export class GatewayVerificationError extends Error {
-  constructor(message = 'We couldn’t verify Phala’s confidential gateway, so nothing was sent. Retry in a moment.', options?: ErrorOptions) {
+  constructor(message = 'We couldn’t verify the confidential gateway, so nothing was sent. Retry in a moment.', options?: ErrorOptions) {
     super(message, options)
     this.name = 'GatewayVerificationError'
   }
