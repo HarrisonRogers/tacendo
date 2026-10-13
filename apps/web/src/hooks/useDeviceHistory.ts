@@ -10,7 +10,9 @@ import {
   requestPersistentStorage,
   writeDeviceChat,
 } from '../lib/deviceHistoryStore'
+import { captureError } from '../lib/analytics'
 import { bytesToDataUrl, dataUrlBytes } from '../lib/attachments'
+import { GUEST_HISTORY_ID } from '../lib/guest'
 import {
   fileParts,
   restoreMessage,
@@ -151,4 +153,36 @@ export function useDeviceHistory(userId: string): DeviceHistory {
   }, [userId])
 
   return useMemo(() => ({ chats, ready, has, load, sync, remove }), [chats, ready, has, load, sync, remove])
+}
+
+// The account's chats on this device, after moving in chats made here before
+// signing in. Each guest chat is re-encrypted under the account's device key
+// (encryption is bound to the user ID), then removed from guest storage, so
+// it's claimed by the first account to sign in on this device. History isn't
+// ready until that's done, so a guest chat open in the URL is found.
+export function useAccountDeviceHistory(userId: string): DeviceHistory {
+  const device = useDeviceHistory(userId)
+  const guest = useDeviceHistory(GUEST_HISTORY_ID)
+  const [claimed, setClaimed] = useState(false)
+  const claimingRef = useRef(false)
+
+  useEffect(() => {
+    if (!device.ready || !guest.ready || claimingRef.current) return
+    claimingRef.current = true
+    void (async () => {
+      // Oldest first, so the newest stays at the top of the list.
+      for (const chat of [...guest.chats].reverse()) {
+        try {
+          await device.sync(chat.id, await guest.load(chat.id))
+          await guest.remove(chat.id)
+        } catch (error) {
+          // Left in guest storage and tried again on the next visit.
+          captureError(error, 'guest_claim')
+        }
+      }
+      setClaimed(true)
+    })()
+  }, [device, guest])
+
+  return useMemo(() => ({ ...device, ready: device.ready && claimed }), [device, claimed])
 }

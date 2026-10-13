@@ -313,7 +313,7 @@ function Home() {
                     Ask anything. We’ll keep quiet.
                   </h2>
                   <p className="text-[15px] text-muted-foreground">
-                    Sign in with a Solana wallet. No email, no name.
+                    Try a few messages free, then sign in with a Solana wallet. No email, no name.
                   </p>
                 </div>
               </div>

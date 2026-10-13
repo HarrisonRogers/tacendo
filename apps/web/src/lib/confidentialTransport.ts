@@ -2,7 +2,15 @@ import { APICallError, type ChatTransport, type FinishReason, type UIMessage, ty
 import { z } from 'zod'
 import { captureError } from './analytics'
 import { IMAGE_MEDIA_TYPE, dataUrlBytes, isAttachmentPart } from './attachments'
-import { MAX_OUTPUT_TOKENS, RECEIPT_HEADER, RECEIPT_ID, e2eeHeaders, type EncryptedChatRequest } from './confidentialChat'
+import {
+  MAX_OUTPUT_TOKENS,
+  RECEIPT_HEADER,
+  RECEIPT_ID,
+  RECEIPT_TOKEN,
+  RECEIPT_TOKEN_HEADER,
+  e2eeHeaders,
+  type EncryptedChatRequest,
+} from './confidentialChat'
 import { attestedGateway, verifyReceipt } from './confidentialGateway'
 import {
   E2EE_VERSION,
@@ -45,6 +53,10 @@ type TransportOptions = {
   getAccessToken: () => Promise<string | null>
   // Runs before anything is sent; throwing stops the request.
   beforeSend?: (messages: UIMessage[]) => Promise<void>
+  // Reply length cap; free messages from visitors without a wallet get less.
+  maxOutputTokens?: EncryptedChatRequest['max_tokens']
+  // Told the status /api/chat answered with, once per request.
+  onResponse?: (status: number) => void
 }
 
 const fileDecoder = new TextDecoder('utf-8', { fatal: true })
@@ -68,7 +80,7 @@ function isJsonArray(text: string) {
 // The request with readable content, in the shape and key order of
 // encryptedChatRequest. Reasoning isn't sent back; text files are read as text
 // and images are passed as images.
-function buildRequest(messages: UIMessage[], model: string, effort: ReasoningValue | undefined): EncryptedChatRequest {
+function buildRequest(messages: UIMessage[], model: string, effort: ReasoningValue | undefined, maxTokens: EncryptedChatRequest['max_tokens']): EncryptedChatRequest {
   const outgoing: EncryptedChatRequest['messages'] = []
   for (const message of messages) {
     if (message.role !== 'user' && message.role !== 'assistant') continue
@@ -100,7 +112,7 @@ function buildRequest(messages: UIMessage[], model: string, effort: ReasoningVal
   return {
     model,
     messages: outgoing,
-    max_tokens: MAX_OUTPUT_TOKENS,
+    max_tokens: maxTokens,
     stream: true,
     stream_options: { include_usage: true },
     ...(effort ? { reasoning_effort: effort } : {}),
@@ -201,6 +213,7 @@ function concat(chunks: Uint8Array[]) {
 type ReplyContext = FieldContext & {
   privateKey: CryptoKey
   receiptId: string | null
+  receiptToken: string | null
   restoredRequest: string
   getAccessToken: () => Promise<string | null>
 }
@@ -273,6 +286,7 @@ function replyStream(body: ReadableStream<Uint8Array>, context: ReplyContext): R
         // Checked before the reply finishes, so it's recorded with the message.
         const failed = context.receiptId === null ? ['no-receipt-id'] : await verifyReceipt({
           receiptId: context.receiptId,
+          receiptToken: context.receiptToken,
           restoredRequest: context.restoredRequest,
           response: concat(received),
         }, context.getAccessToken).catch(() => ['verifier-error'])
@@ -310,7 +324,7 @@ export function createConfidentialChatTransport(options: TransportOptions): Chat
   const sendMessages: ChatTransport<UIMessage>['sendMessages'] = async ({ messages, abortSignal, body }) => {
     await options.beforeSend?.(messages)
     const { model, effort } = requestOptions.parse(body)
-    const request = buildRequest(messages, model, effort)
+    const request = buildRequest(messages, model, effort, options.maxOutputTokens ?? MAX_OUTPUT_TOKENS)
 
     const send = async (refresh: boolean) => {
       const gateway = await attestedGateway({ refresh })
@@ -342,6 +356,7 @@ export function createConfidentialChatTransport(options: TransportOptions): Chat
     let { response, context, clientKey } = await send(false)
     // 409: the gateway rotated its keys since this browser attested it.
     if (response.status === 409) ({ response, context, clientKey } = await send(true))
+    options.onResponse?.(response.status)
     if (!response.ok || !response.body) {
       // The server's message is written for the user. Request content is
       // never attached to the error.
@@ -354,10 +369,12 @@ export function createConfidentialChatTransport(options: TransportOptions): Chat
       })
     }
     const receiptId = response.headers.get(RECEIPT_HEADER)
+    const receiptToken = response.headers.get(RECEIPT_TOKEN_HEADER)
     return replyStream(response.body, {
       ...context,
       privateKey: clientKey.privateKey,
       receiptId: receiptId && RECEIPT_ID.test(receiptId) ? receiptId : null,
+      receiptToken: receiptToken && RECEIPT_TOKEN.test(receiptToken) ? receiptToken : null,
       restoredRequest: JSON.stringify(request),
       getAccessToken: options.getAccessToken,
     })

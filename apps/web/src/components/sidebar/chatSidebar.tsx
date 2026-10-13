@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { DropdownMenu } from 'radix-ui'
-import { CircleAlertIcon, CircleCheckIcon, ChevronDownIcon, CloudDownloadIcon, CloudOffIcon, CloudUploadIcon, EllipsisIcon, LockOpenIcon, SquarePenIcon, Trash2Icon } from 'lucide-react'
+import { CircleAlertIcon, CircleCheckIcon, ChevronDownIcon, CloudDownloadIcon, CloudOffIcon, CloudUploadIcon, EllipsisIcon, LockOpenIcon, SquarePenIcon, Trash2Icon, WalletIcon } from 'lucide-react'
 import {
   Sidebar,
   SidebarContent,
@@ -58,6 +58,8 @@ type ChatSidebarProps = {
   sections: ChatSection[]
   activeChatId: string | null
   account?: WorkspaceAccount
+  // Shown in place of the account for a visitor without a wallet.
+  onConnectWallet?: () => void
   newChatDisabled?: boolean
   // Chats with a reply streaming, shown or in the background.
   runningChatIds?: ReadonlySet<string>
@@ -75,7 +77,7 @@ type ChatSidebarProps = {
 // Chats shown per section before "Show more".
 const PAGE_SIZE = 10
 
-export default function ChatSidebar({ sections, activeChatId, account, newChatDisabled, runningChatIds, replyOutcomes, onNewChat, onSelectChat, onDeleteChat, onMoveChat, movingChatIds }: ChatSidebarProps) {
+export default function ChatSidebar({ sections, activeChatId, account, onConnectWallet, newChatDisabled, runningChatIds, replyOutcomes, onNewChat, onSelectChat, onDeleteChat, onMoveChat, movingChatIds }: ChatSidebarProps) {
   const { isMobile, setOpenMobile } = useSidebar()
   const closeOnMobile = () => {
     if (isMobile) setOpenMobile(false)
@@ -273,8 +275,24 @@ export default function ChatSidebar({ sections, activeChatId, account, newChatDi
         </SidebarContent>
 
         <SidebarFooter className="border-t border-sidebar-border">
-          {/* Locking or unlocking reloads the workspace, which stops every reply. */}
-          <SidebarAccount account={account} syncDisabled={Boolean(runningChatIds?.size)} />
+          {onConnectWallet ? (
+            <div className="p-2">
+              <button
+                type="button"
+                onClick={() => {
+                  closeOnMobile()
+                  onConnectWallet()
+                }}
+                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-full bg-brand px-4 text-sm font-medium text-brand-foreground transition-transform hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:translate-y-px [&>svg]:size-4"
+              >
+                <WalletIcon />
+                Connect wallet
+              </button>
+            </div>
+          ) : (
+            // Locking or unlocking reloads the workspace, which stops every reply.
+            <SidebarAccount account={account} syncDisabled={Boolean(runningChatIds?.size)} />
+          )}
         </SidebarFooter>
         <SidebarRail />
         <div ref={setMenuContainer} />

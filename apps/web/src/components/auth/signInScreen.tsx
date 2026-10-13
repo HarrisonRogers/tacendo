@@ -29,6 +29,8 @@ type SignInScreenProps = {
   stage: SignInStage;
   error: string | null;
   onSignIn: () => void;
+  // Returns to the page underneath, while no sign-in is in progress.
+  onClose?: () => void;
   lockRef: Ref<LockSceneHandle>;
 };
 
@@ -38,6 +40,7 @@ export default function SignInScreen({
   stage,
   error,
   onSignIn,
+  onClose,
   lockRef,
 }: SignInScreenProps) {
   const busy = stage !== 'idle';
@@ -100,6 +103,16 @@ export default function SignInScreen({
             />
             {busy ? 'Check your wallet' : 'Sign in with Solana'}
           </button>
+          {onClose && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={onClose}
+              className="mt-3 h-10 rounded-full px-5 text-sm text-muted-foreground transition-opacity hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-0"
+            >
+              Not now
+            </button>
+          )}
           {error && (
             <p
               role="alert"

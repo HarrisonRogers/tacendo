@@ -55,6 +55,25 @@ export const billingModelPricing = v.object({
   cachedInputUsdNanosPerMillion: v.optional(usdNanos),
 });
 
+// How a chat request ended, as the app server reports it when settling.
+export const usageOutcome = v.union(
+  // Phala reported token usage.
+  v.object({
+    kind: v.literal("usage"),
+    inputTokens: v.number(),
+    cachedInputTokens: v.optional(v.number()),
+    outputTokens: v.number(),
+  }),
+  // The reply was aborted or dropped; tokens are estimated from its length.
+  v.object({
+    kind: v.literal("estimate"),
+    inputTokens: v.number(),
+    outputTokens: v.number(),
+  }),
+  // Phala failed before generating anything.
+  v.object({ kind: v.literal("release") }),
+);
+
 export function billingSchema() {
   return {
     // One per user. Only billing mutations write it, in the same transaction

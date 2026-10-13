@@ -26,6 +26,7 @@ import {
   ChartLineData01Icon,
   File02Icon,
   HelpCircleIcon,
+  LockIcon,
   Mail01Icon,
   Mic01Icon,
   PlusSignIcon,
@@ -64,6 +65,8 @@ export interface PromptBarModel {
   /** USD per million tokens. */
   inputPrice?: number | null;
   outputPrice?: number | null;
+  /** Listed so it can be seen, but can't be chosen. */
+  locked?: boolean;
 }
 
 export interface PromptBarAttachment {
@@ -92,6 +95,8 @@ export interface PromptBarProps {
   defaultModel?: string;
   selectedModel?: string;
   onModelChange?: (model: string) => void;
+  /** Shown beside locked models, in place of their tag. */
+  lockedLabel?: string;
   efforts?: string[];
   reasoningAutomatic?: boolean;
   defaultEffort?: string;
@@ -142,6 +147,7 @@ type Row = {
   company?: string;
   inputPrice?: number | null;
   outputPrice?: number | null;
+  locked?: boolean;
 };
 type Token = { kind: 'at' | 'slash'; query: string; start: number };
 type Latest = Pick<
@@ -334,6 +340,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
   defaultModel = '',
   selectedModel,
   onModelChange,
+  lockedLabel = 'Locked',
   efforts = DEFAULT_EFFORTS,
   reasoningAutomatic = false,
   defaultEffort = '',
@@ -419,7 +426,9 @@ const PromptBar: React.FC<PromptBarProps> = ({
               a.name.localeCompare(b.name)
             );
           }
+          // Models that can be chosen come first.
           return (
+            Number(Boolean(a.locked)) - Number(Boolean(b.locked)) ||
             (a.inputPrice ?? Infinity) - (b.inputPrice ?? Infinity) ||
             (a.outputPrice ?? Infinity) - (b.outputPrice ?? Infinity) ||
             a.name.localeCompare(b.name)
@@ -667,6 +676,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
 
   const pick = (row: Row) => {
     if (open === 'model') {
+      if (row.locked) return;
       setModelKey(row.key);
       onModelChange?.(row.key);
       setModelOpen(false);
@@ -969,7 +979,8 @@ const PromptBar: React.FC<PromptBarProps> = ({
                       open === 'model' ? row.key === model?.key : i === cursor
                     }
                     title={open === 'model' ? row.key : undefined}
-                    className={`relative z-[1] flex w-full cursor-pointer items-center gap-2.5 rounded-lg border-0 bg-transparent px-2 text-left text-inherit outline-none [font:inherit] [-webkit-tap-highlight-color:transparent] ${open === 'model' ? 'min-h-12 py-2 focus-visible:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)]' : 'h-9'}`}
+                    aria-disabled={row.locked || undefined}
+                    className={`group/row relative z-[1] flex w-full cursor-pointer items-center aria-disabled:cursor-not-allowed gap-2.5 rounded-lg border-0 bg-transparent px-2 text-left text-inherit outline-none [font:inherit] [-webkit-tap-highlight-color:transparent] ${open === 'model' ? 'min-h-12 py-2 focus-visible:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)]' : 'h-9'}`}
                     onMouseDown={(e) => e.preventDefault()}
                     onPointerEnter={() => setActive(i)}
                     onClick={() => pick(row)}
@@ -980,12 +991,12 @@ const PromptBar: React.FC<PromptBarProps> = ({
                       </span>
                     ) : null}
                     {open === 'model' && row.icon ? (
-                      <span className="inline-flex w-5 flex-none items-center justify-center [color:color-mix(in_srgb,var(--pb-ink)_85%,transparent)]">
+                      <span className="inline-flex w-5 flex-none items-center justify-center group-aria-disabled/row:opacity-45 [color:color-mix(in_srgb,var(--pb-ink)_85%,transparent)]">
                         {renderIcon(row.icon, 18)}
                       </span>
                     ) : null}
                     {open === 'model' ? (
-                      <span className="min-w-0 flex-1">
+                      <span className="min-w-0 flex-1 group-aria-disabled/row:opacity-45">
                         <span className="block truncate text-[13px] font-medium leading-5">
                           {row.name}
                         </span>
@@ -1007,9 +1018,20 @@ const PromptBar: React.FC<PromptBarProps> = ({
                     ) : null}
                     {open === 'model' ? (
                       <>
-                        <span className="ml-auto flex-none text-[11px] [color:color-mix(in_srgb,var(--pb-ink)_55%,transparent)]">
-                          {row.tag}
-                        </span>
+                        {row.locked ? (
+                          <span className="ml-auto inline-flex flex-none items-center gap-1 text-[11px] [color:color-mix(in_srgb,var(--pb-ink)_55%,transparent)]">
+                            <HugeiconsIcon
+                              icon={LockIcon}
+                              size={12}
+                              strokeWidth={2}
+                            />
+                            {lockedLabel}
+                          </span>
+                        ) : (
+                          <span className="ml-auto flex-none text-[11px] [color:color-mix(in_srgb,var(--pb-ink)_55%,transparent)]">
+                            {row.tag}
+                          </span>
+                        )}
                         <span
                           className="inline-flex w-4 flex-none justify-center opacity-0 data-[on]:opacity-100"
                           data-on={row.key === model?.key ? '' : undefined}

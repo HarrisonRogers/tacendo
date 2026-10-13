@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'r
 import { Chat } from '@ai-sdk/react'
 import { APICallError, type UIMessage } from 'ai'
 import { captureError } from '../lib/analytics'
+import type { EncryptedChatRequest } from '../lib/confidentialChat'
 import { createConfidentialChatTransport } from '../lib/confidentialTransport'
 import type { WorkspaceHistory } from './useWorkspaceHistory'
 
@@ -35,6 +36,10 @@ export type ChatTiming = {
 type ChatSessionsOptions = {
   history?: WorkspaceHistory
   getAccessToken: () => Promise<string | null>
+  // Reply length cap for every chat; fixed when each chat is created.
+  maxOutputTokens?: EncryptedChatRequest['max_tokens']
+  // Told the status /api/chat answered each request with.
+  onResponse?: (status: number) => void
   // Whether the chat is the one on screen.
   isShown: (chatId: string) => boolean
   // Called when a chat's first message is saved.
@@ -114,6 +119,8 @@ export function useChatSessions(options: ChatSessionsOptions) {
       transport: createConfidentialChatTransport({
         // Read per request so a refreshed token is always used.
         getAccessToken: () => optionsRef.current.getAccessToken(),
+        maxOutputTokens: optionsRef.current.maxOutputTokens,
+        onResponse: status => optionsRef.current.onResponse?.(status),
         // Save the prompt (encrypted) before it's sent, so nothing is sent that
         // isn't in history. A failed save fails the request instead. Always
         // saves to this chat, whichever chat is on screen.

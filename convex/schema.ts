@@ -2,6 +2,7 @@ import { authTables } from "@convex-dev/auth/server";
 import { defineSchema } from "convex/server";
 import { billingSchema } from "./billing/schemas/billingSchema";
 import { chatsSchema } from "./chats/schemas/chatsSchema";
+import { guestsSchema } from "./guests/schemas/guestsSchema";
 import { usersSchema } from "./users/schemas/usersSchema";
 import { vaultsSchema } from "./vaults/schemas/vaultsSchema";
 
@@ -14,4 +15,5 @@ export default defineSchema({
   ...vaultsSchema(),
   ...chatsSchema(),
   ...billingSchema(),
+  ...guestsSchema(),
 });

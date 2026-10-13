@@ -31,6 +31,7 @@ import { getModels } from '../../functions/models'
 import type { WorkspaceHistory } from '../../hooks/useWorkspaceHistory'
 import { MAX_RUNNING_REPLIES, isRunning, useChatSessions, type ChatSession } from '../../hooks/useChatSessions'
 import { ChatNotFoundError, chatModel } from '../../lib/historyMessages'
+import { GUEST_MAX_MESSAGE_BYTES, GUEST_MAX_OUTPUT_TOKENS } from '../../lib/guest'
 import { receiptStatus } from '../../lib/confidentialTransport'
 import type { ReasoningValue } from '../../lib/reasoning'
 import {
@@ -53,6 +54,18 @@ function offeredModel(catalog: { key: string }[], ...keys: (string | null | unde
 
 // Without history (preview mode), chats live only in memory.
 const NO_HISTORY: ChatSection[] = [{ id: 'none', label: 'Recent', chats: [], emptyText: 'No recent chats yet.', receivesNewChats: true }]
+
+const textEncoder = new TextEncoder()
+
+// A visitor who hasn't connected a wallet. They get a few free messages on
+// the cheapest models, with no files; the server enforces the same limits.
+export type GuestAccess = {
+  // Free messages left in this browser.
+  messagesLeft: number
+  // Told the status /api/chat answered each free message with.
+  onResponse: (status: number) => void
+  onConnectWallet: () => void
+}
 
 type WorkspaceProps = {
   description: string
@@ -88,9 +101,16 @@ type WorkspaceProps = {
   // Puts a chat (or, for null, a new chat) in the URL. Without it, chats are
   // switched in place.
   onOpenChat?: (chatId: string | null, replace?: boolean) => void
+  // Set for a visitor without a wallet, in place of `account`.
+  guest?: GuestAccess
+  // Fades the workspace in. Off where the page fades in as a whole.
+  enter?: boolean
+  // Told once the saved chats are listed, so a skeleton can stay over the
+  // workspace until then; told false on unmount.
+  onReadyChange?: (ready: boolean) => void
 }
 
-export default function Workspace({ description, inferenceConnected, getAccessToken, account, chatDisabledReason, history, defaultModel, outOfCredit, creditLoading, initialPrompt, onInitialPromptHandled, onTopUp, onReplyDone, chatId: urlChatId, onOpenChat }: WorkspaceProps) {
+export default function Workspace({ description, inferenceConnected, getAccessToken, account, chatDisabledReason, history, defaultModel, outOfCredit, creditLoading, initialPrompt, onInitialPromptHandled, onTopUp, onReplyDone, chatId: urlChatId, onOpenChat, guest, enter = true, onReadyChange }: WorkspaceProps) {
   const pageRef = useRef<HTMLDivElement>(null)
   const exitAnimationsRef = useRef<Animation[]>([])
   const exitingRef = useRef(false)
@@ -123,9 +143,12 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
     toast.close(toastId)
     replyToastsRef.current.delete(chatId)
   }
+  const guestMode = Boolean(guest)
   const sessions = useChatSessions({
     history,
     getAccessToken,
+    maxOutputTokens: guest ? GUEST_MAX_OUTPUT_TOKENS : undefined,
+    onResponse: guest?.onResponse,
     isShown: chatId => shownRef.current?.id === chatId,
     // A new chat gets its URL once it's saved, replacing the new chat's. Not
     // if another chat has been opened since, or is being opened.
@@ -170,12 +193,23 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
   const [initialDraft] = useState(() => initialPrompt?.trim() ?? '')
   const initialPromptHandledRef = useRef(false)
   const { resolvedTheme } = useTheme()
+  // The models that can be chosen.
   const [models, setModels] = useState<Awaited<ReturnType<typeof getModels>>['models']>([])
-  const composerModels = useMemo(() => models.map(model => ({
-    ...model,
-    tag: [model.privacy, ...(model.acceptsImages ? ['Images'] : [])].join(' · '),
-    icon: <ModelProviderIcon modelId={model.key} />,
-  })), [models])
+  // Shown to visitors, locked, so they can see what connecting a wallet unlocks.
+  const [lockedModels, setLockedModels] = useState<typeof models>([])
+  const composerModels = useMemo(() => [
+    ...models.map(model => ({
+      ...model,
+      // Free messages can't include images, whatever the model reads.
+      tag: [model.privacy, ...(model.acceptsImages && !guestMode ? ['Images'] : [])].join(' · '),
+      icon: <ModelProviderIcon modelId={model.key} />,
+    })),
+    ...lockedModels.map(model => ({
+      ...model,
+      locked: true,
+      icon: <ModelProviderIcon modelId={model.key} />,
+    })),
+  ], [models, lockedModels, guestMode])
   const [selectedModel, setSelectedModel] = useState('')
   const [appDefaultModel, setAppDefaultModel] = useState('')
   const [reasoningSelections, setReasoningSelections] = useState<Record<string, ReasoningValue>>({})
@@ -230,23 +264,30 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
     setModelsError(null)
     void getModels().then(catalog => {
       if (cancelled) return
-      setModelsError(catalog.error)
-      setModels(catalog.models)
-      setAppDefaultModel(catalog.defaultModel)
+      // Visitors only see the models offered for free messages.
+      const offered = guestMode ? catalog.models.filter(model => model.guestAllowed) : catalog.models
+      // Visitors start on the cheapest, unless the app default is offered.
+      const cheapest = offered.reduce<typeof offered[number] | undefined>((best, model) =>
+        !best || model.inputPrice + model.outputPrice < best.inputPrice + best.outputPrice ? model : best, undefined)
+      const fallback = offeredModel(offered, catalog.defaultModel) ?? (guestMode ? cheapest : offered[0])?.key ?? ''
+      setModelsError(catalog.error ?? (offered.length ? null : 'Free messages aren’t available right now. Connect your wallet to chat.'))
+      setModels(offered)
+      setLockedModels(guestMode ? catalog.models.filter(model => !model.guestAllowed) : [])
+      setAppDefaultModel(fallback)
       // The shown chat's last model, else the current choice, else the default.
       setSelectedModel(current => offeredModel(
-        catalog.models,
+        offered,
         chatModel(shownRef.current!.chat.messages),
         current,
         defaultModelRef.current,
-      ) ?? catalog.defaultModel)
+      ) ?? fallback)
     }).catch(() => {
       if (!cancelled) setModelsError('Unable to load models. Please retry.')
     }).finally(() => {
       if (!cancelled) setModelsLoading(false)
     })
     return () => { cancelled = true }
-  }, [modelsRetry])
+  }, [modelsRetry, guestMode])
 
   // Each chat opens on the model it last used. A new chat, or one whose model
   // is no longer offered or was saved before models were recorded, opens on
@@ -268,7 +309,8 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
   // /api/chat answers 402 when the credit can't cover the reply's worst case.
   const creditError = APICallError.isInstance(error) && error.statusCode === 402
   const selected = models.find(model => model.key === selectedModel)
-  const reasoning = selected?.reasoning
+  // Free messages use each model's own reasoning setting.
+  const reasoning = guest ? undefined : selected?.reasoning
   const selectedReasoning = reasoning
     ? reasoning.options.find(option => option.value === reasoningSelections[selectedModel])
       ?? reasoning.options.find(option => option.value === reasoning.defaultValue)
@@ -276,7 +318,7 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
   const efforts = reasoning?.options.map(option => option.label) ?? NO_EFFORTS
   const requestOptionsFor = (modelKey: string, label?: string) => {
     const model = models.find(model => model.key === modelKey)
-    const control = model?.reasoning
+    const control = guest ? undefined : model?.reasoning
     const option = control
       ? control.options.find(option => label !== undefined
         ? option.label === label : option.value === reasoningSelections[modelKey])
@@ -290,7 +332,13 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
   // Every image in the chat is sent again with each message.
   const chatImages = useMemo(() => messages.reduce((total, message) => total + message.parts.filter(isImagePart).length, 0), [messages])
   const imagesUnsupported = chatImages > 0 && selected !== undefined && !selected.acceptsImages
-  const canSend = !chatDisabledReason && !outOfCredit && !loadingChat && inferenceConnected && !modelsLoading && !modelsError && Boolean(selectedModel) && !imagesUnsupported && !atReplyLimit
+  // Visitors send one free message at a time, so the count stays accurate.
+  const guestBlocked = guest !== undefined && (guest.messagesLeft <= 0 || sessions.running.size > 0)
+  const canSend = !chatDisabledReason && !outOfCredit && !loadingChat && inferenceConnected && !modelsLoading && !modelsError && Boolean(selectedModel) && !imagesUnsupported && !atReplyLimit && !guestBlocked
+  // The server refuses longer free messages; they're kept in the composer.
+  const tooLongForGuest = (text: string) => guest !== undefined && textEncoder.encode(text).length > GUEST_MAX_MESSAGE_BYTES
+  // A 401 on a free message means they've run out, which the card below says.
+  const guestLimitError = guest !== undefined && APICallError.isInstance(error) && error.statusCode === 401
   const requestOptions = requestOptionsFor(selectedModel)
   // While synced history is unlocked, a new chat can be kept on this device
   // instead. The choice is fixed once its first message is sent.
@@ -302,7 +350,7 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
     if (!initialDraft || initialPromptHandledRef.current || modelsLoading || creditLoading) return
     initialPromptHandledRef.current = true
     onInitialPromptHandled?.()
-    if (!canSend || messages.length > 0) return
+    if (!canSend || messages.length > 0 || tooLongForGuest(initialDraft)) return
     void sendMessage({ text: initialDraft, metadata: { model: selectedModel } }, { body: requestOptions })
     // Remount the composer so it no longer shows the sent prompt.
     setComposerKey(key => key + 1)
@@ -449,6 +497,11 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
       : { type: 'success', title: 'Chat unsynced', description: 'It’s now saved only on this device and removed from your other devices.' })
   }
 
+  const onReadyChangeRef = useRef(onReadyChange)
+  onReadyChangeRef.current = onReadyChange
+  useEffect(() => { onReadyChangeRef.current?.(history?.ready ?? true) }, [history?.ready])
+  useEffect(() => () => onReadyChangeRef.current?.(false), [])
+
   // Follows the URL, including back and forward. Waits until history can
   // tell a chat on this device from a synced one. A URL that fails to load is
   // left as is, so unlocking synced chats can open it.
@@ -473,11 +526,12 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
   }
 
   return (
-    <SidebarProvider ref={pageRef} inert={exiting} aria-busy={exiting} className="chat-enter h-dvh bg-background text-foreground">
+    <SidebarProvider ref={pageRef} inert={exiting} aria-busy={exiting} className={`${enter ? 'chat-enter ' : ''}h-dvh bg-background text-foreground`}>
       <ChatSidebar
         sections={history?.sections ?? NO_HISTORY}
         activeChatId={activeChatId}
         account={account}
+        onConnectWallet={guest?.onConnectWallet}
         newChatDisabled={messages.length === 0 && activeChatId === null && !loadingChat && !urlChatId}
         runningChatIds={sessions.running}
         replyOutcomes={sessions.outcomes}
@@ -493,11 +547,7 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
         {messages.length === 0 && loadingChat ? (
           <div className="flex-1" aria-busy />
         ) : messages.length === 0 ? (
-          <div className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-12 text-center">
-            <p className="mb-4 text-xs tracking-[0.2em] text-muted-foreground/75 uppercase">A fresh conversation</p>
-            <h1 className="font-heading text-3xl font-medium tracking-tight sm:text-4xl">What’s on your mind?</h1>
-            <p className="mt-4 text-muted-foreground">{description}</p>
-          </div>
+          <EmptyChat description={description} />
         ) : (
           <MessageScrollerProvider key={composerKey} autoScroll>
             <MessageScroller className="flex-1">
@@ -610,7 +660,7 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
           {!chatDisabledReason && !inferenceConnected && (
             <p role="status" className="mb-3 text-center text-sm text-amber-700 dark:text-amber-200">Chat is not connected yet. Please try again later.</p>
           )}
-          {error && (
+          {error && !guestLimitError && (
             <div role="alert" className="mb-3 flex items-center justify-between gap-4 rounded-xl bg-red-400/10 px-4 py-3 text-sm text-red-700 dark:text-red-200">
               <p>
                 {/* Other replies hold their worst-case cost until they finish. */}
@@ -628,6 +678,13 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
               </div>
             </div>
           )}
+          {guest && guest.messagesLeft > 0 && (
+            <p role="status" className="mb-3 text-center text-xs text-muted-foreground">
+              {guest.messagesLeft} free {guest.messagesLeft === 1 ? 'message' : 'messages'} left.{' '}
+              <button type="button" onClick={guest.onConnectWallet} className="font-medium text-foreground underline underline-offset-4">Connect your wallet</button>
+              {' '}for every model, files and images.
+            </p>
+          )}
           {/* Sits in the gap above the composer, opposite its lock. */}
           {choosesStorage && history && (
             <div className="relative h-0">
@@ -642,60 +699,82 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
               </label>
             </div>
           )}
-          <PromptBar
-            key={composerKey}
-            defaultDraft={composerKey === 0 ? initialDraft : undefined}
-            width={704}
-            background="var(--secondary)"
-            color="var(--foreground)"
-            menuBackground="var(--composer-menu)"
-            // The spark canvas can't read CSS variables.
-            sparkColor={canvasColors[resolvedTheme].brand}
-            placeholder="Ask anything…"
-            sources={[]}
-            commands={[]}
-            models={composerModels}
-            modelsLoading={modelsLoading}
-            selectedModel={selectedModel}
-            onModelChange={setSelectedModel}
-            efforts={efforts}
-            reasoningAutomatic={Boolean(selected?.reasons && !reasoning)}
-            selectedEffort={selectedReasoning?.label}
-            onEffortChange={label => {
-              const option = reasoning?.options.find(option => option.label === label)
-              if (option) setReasoningSelections(current => ({ ...current, [selectedModel]: option.value }))
-            }}
-            busy={busy}
-            thinking={waitingForText}
-            sendDisabled={!canSend}
-            onStop={() => { void stop() }}
-            onAttachFiles={attachFiles}
-            accept={attachmentAccept({ allowImages: selected?.acceptsImages ?? false })}
-            attachLabel={selected?.acceptsImages ? 'Attach images or files' : 'Attach text files'}
-            onSend={(text, detail) => {
-              const files = detail.attachments.flatMap(attachment => {
-                const file = preparedRef.current.get(attachment.id)
-                return file ? [file] : []
-              })
-              if ((!text.trim() && !files.length) || busy || !canSend || !detail.model) return false
-              const newImages = files.filter(isImagePart).length
-              if (newImages && !models.find(model => model.key === detail.model?.key)?.acceptsImages) {
-                setAttachError(`${detail.model.name} can’t read images. Choose a model marked Images, or remove them.`)
-                return false
-              }
-              if (chatImages + newImages > MAX_IMAGES_PER_CHAT) {
-                setAttachError(`A chat can include up to ${MAX_IMAGES_PER_CHAT} images. Start a new chat to send more.`)
-                return false
-              }
-              setAttachError(null)
-              detail.attachments.forEach(attachment => preparedRef.current.delete(attachment.id))
-              // Recorded with the message, so the chat reopens on this model.
-              const metadata = { model: detail.model.key }
-              void sendMessage(text.trim() ? { text, files, metadata } : { files, metadata }, {
-                body: requestOptionsFor(detail.model.key, detail.effort),
-              })
-            }}
-          />
+          {guest && guest.messagesLeft <= 0 && !busy ? (
+            <div role="status" className="flex flex-col items-center gap-4 rounded-2xl border border-border bg-secondary px-6 py-5 text-center sm:flex-row sm:justify-between sm:text-left">
+              <div>
+                <p className="font-medium">Connect your wallet to continue</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  You’re out of free messages. Your chats on this device come with you.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={guest.onConnectWallet}
+                className="h-10 shrink-0 rounded-full bg-brand px-5 text-sm font-medium text-brand-foreground transition-transform hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring active:translate-y-px"
+              >Connect wallet</button>
+            </div>
+          ) : (
+            <PromptBar
+              key={composerKey}
+              defaultDraft={composerKey === 0 ? initialDraft : undefined}
+              width={704}
+              background="var(--secondary)"
+              color="var(--foreground)"
+              menuBackground="var(--composer-menu)"
+              // The spark canvas can't read CSS variables.
+              sparkColor={canvasColors[resolvedTheme].brand}
+              placeholder="Ask anything…"
+              sources={[]}
+              commands={[]}
+              models={composerModels}
+              modelsLoading={modelsLoading}
+              selectedModel={selectedModel}
+              onModelChange={setSelectedModel}
+              lockedLabel="Connect wallet"
+              efforts={efforts}
+              reasoningAutomatic={Boolean(selected?.reasons && !reasoning)}
+              selectedEffort={selectedReasoning?.label}
+              onEffortChange={label => {
+                const option = reasoning?.options.find(option => option.label === label)
+                if (option) setReasoningSelections(current => ({ ...current, [selectedModel]: option.value }))
+              }}
+              busy={busy}
+              thinking={waitingForText}
+              sendDisabled={!canSend}
+              onStop={() => { void stop() }}
+              // Free messages are text only.
+              onAttachFiles={guest ? undefined : attachFiles}
+              accept={attachmentAccept({ allowImages: selected?.acceptsImages ?? false })}
+              attachLabel={selected?.acceptsImages ? 'Attach images or files' : 'Attach text files'}
+              onSend={(text, detail) => {
+                const files = detail.attachments.flatMap(attachment => {
+                  const file = preparedRef.current.get(attachment.id)
+                  return file ? [file] : []
+                })
+                if ((!text.trim() && !files.length) || busy || !canSend || !detail.model) return false
+                if (tooLongForGuest(text)) {
+                  setAttachError('Free messages are limited to a few paragraphs. Shorten it, or connect your wallet to send more.')
+                  return false
+                }
+                const newImages = files.filter(isImagePart).length
+                if (newImages && !models.find(model => model.key === detail.model?.key)?.acceptsImages) {
+                  setAttachError(`${detail.model.name} can’t read images. Choose a model marked Images, or remove them.`)
+                  return false
+                }
+                if (chatImages + newImages > MAX_IMAGES_PER_CHAT) {
+                  setAttachError(`A chat can include up to ${MAX_IMAGES_PER_CHAT} images. Start a new chat to send more.`)
+                  return false
+                }
+                setAttachError(null)
+                detail.attachments.forEach(attachment => preparedRef.current.delete(attachment.id))
+                // Recorded with the message, so the chat reopens on this model.
+                const metadata = { model: detail.model.key }
+                void sendMessage(text.trim() ? { text, files, metadata } : { files, metadata }, {
+                  body: requestOptionsFor(detail.model.key, detail.effort),
+                })
+              }}
+            />
+          )}
           <p className="mt-3 text-center text-xs text-muted-foreground/75">
             {!history
               ? 'Chats aren’t saved. Refreshing clears this conversation.'
@@ -730,5 +809,58 @@ function WorkspaceHeader() {
         </Link>
       )}
     </header>
+  )
+}
+
+function EmptyChat({ description }: { description: string }) {
+  return (
+    <div className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-12 text-center">
+      <p className="mb-4 text-xs tracking-[0.2em] text-muted-foreground/75 uppercase">A fresh conversation</p>
+      <h1 className="font-heading text-3xl font-medium tracking-tight sm:text-4xl">What’s on your mind?</h1>
+      <p className="mt-4 text-muted-foreground">{description}</p>
+    </div>
+  )
+}
+
+const LOADING_SECTIONS: ChatSection[] = [{ id: 'loading', label: 'Recent', chats: [], emptyText: '' }]
+const noop = () => {}
+
+// Covers the workspace, in the same layout, while the session and saved chats
+// load, so /chat appears straight away and nothing moves when it's removed.
+export function WorkspaceSkeleton({ description, chatOpen }: { description: string, chatOpen?: boolean }) {
+  const { resolvedTheme } = useTheme()
+  return (
+    <SidebarProvider aria-busy className="fixed inset-0 z-30 h-dvh bg-background text-foreground">
+      <ChatSidebar
+        sections={LOADING_SECTIONS}
+        activeChatId={null}
+        newChatDisabled
+        onNewChat={noop}
+        onSelectChat={noop}
+      />
+      <SidebarInset className="h-dvh min-w-0 overflow-hidden bg-background">
+        <WorkspaceHeader />
+        {chatOpen ? <div className="flex-1" /> : <EmptyChat description={description} />}
+        <footer className="mx-auto w-full max-w-3xl shrink-0 px-5 pt-3 pb-5 sm:px-8">
+          <PromptBar
+            width={704}
+            background="var(--secondary)"
+            color="var(--foreground)"
+            menuBackground="var(--composer-menu)"
+            sparkColor={canvasColors[resolvedTheme].brand}
+            placeholder="Ask anything…"
+            sources={[]}
+            commands={[]}
+            modelsLoading
+            sendDisabled
+          />
+          {/* Holds the place of the storage note, which depends on the account. */}
+          <p className="mt-3 text-center text-xs" aria-hidden>&nbsp;</p>
+          <p className="mt-2 text-center text-xs text-muted-foreground/75">
+            AI can make mistakes. Check important information.
+          </p>
+        </footer>
+      </SidebarInset>
+    </SidebarProvider>
   )
 }

@@ -2,6 +2,7 @@ import '@tanstack/react-start/server-only';
 import { z } from 'zod';
 import { readInferenceProvider, type InferenceProvider } from './inference.server';
 import { standardReasoningControl, type ReasoningControl } from '../lib/reasoning';
+import { GUEST_MODEL_COUNT } from '../lib/guest';
 
 // Phala's decimal USD-per-token price, parsed exactly into USD nanos per
 // million tokens (price x 10^15), rounded up: "0.00000044" -> 440_000_000n.
@@ -116,6 +117,8 @@ type Model = {
   reasons: boolean;
   // Reads attached images. Text files work with every model.
   acceptsImages: boolean;
+  // Offered for free messages to visitors who haven't connected a wallet.
+  guestAllowed: boolean;
 };
 
 // Matches billingModelPricing in convex/billing/schemas/billingSchema.ts.
@@ -220,8 +223,11 @@ async function readCatalog(provider: InferenceProvider): Promise<Catalog> {
           reasoning,
           reasons: reasoning !== null || model.reasons,
           acceptsImages: model.input_modalities.includes('image'),
+          guestAllowed: false,
         });
       }
+      const guestKeys = guestModelKeys(models);
+      for (const model of models) model.guestAllowed = guestKeys.has(model.key);
       models.sort((a, b) => a.name.localeCompare(b.name));
       const catalog = { models, pricing, expiresAt: Date.now() + 60_000 };
       caches.set(provider.name, catalog);
@@ -236,6 +242,19 @@ async function readCatalog(provider: InferenceProvider): Promise<Catalog> {
 
   pendingCatalogs.set(provider.name, request);
   return request;
+}
+
+// The cheapest models that answer without reasoning, which would spend the
+// small free reply limit thinking. GUEST_MODELS (comma-separated model IDs)
+// pins the list instead.
+function guestModelKeys(models: Model[]) {
+  const pinned = process.env.GUEST_MODELS?.split(',').map(key => key.trim()).filter(Boolean);
+  if (pinned?.length) return new Set(pinned.filter(key => models.some(model => model.key === key)));
+  return new Set(models
+    .filter(model => !model.reasons)
+    .sort((a, b) => (a.inputPrice + a.outputPrice) - (b.inputPrice + b.outputPrice))
+    .slice(0, GUEST_MODEL_COUNT)
+    .map(model => model.key));
 }
 
 export function defaultModel(models: Model[], provider = readInferenceProvider()) {

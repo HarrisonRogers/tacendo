@@ -27,6 +27,14 @@ crons.interval(
   {},
 );
 
+// Deletes free-message quota rows once their day has passed.
+crons.interval(
+  "prune guest quotas",
+  { hours: 1 },
+  internal.guests.mutations.quota.prune,
+  {},
+);
+
 // Deletes used sign-in nonces once their challenge has expired.
 crons.interval(
   "prune used sign-in nonces",

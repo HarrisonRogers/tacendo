@@ -6,7 +6,7 @@ import { requireActiveUser } from "../../lib/access";
 import { adjustAccount, findAccount } from "../lib/accounts";
 import { assertValidPricing, costUsdNanos } from "../lib/cost";
 import { assertServerSecret } from "../lib/serverSecret";
-import { billingModelPricing } from "../schemas/billingSchema";
+import { billingModelPricing, usageOutcome } from "../schemas/billingSchema";
 
 // Chat replies time out after 2 minutes, so anything older never settles.
 const STALE_RESERVATION_MS = 10 * 60 * 1000;
@@ -14,24 +14,6 @@ const SWEEP_BATCH_SIZE = 100;
 // Closed rows are only a per-request audit trail (balances already include
 // them), so they are kept no longer than needed to answer billing questions.
 const USAGE_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
-
-const usageOutcome = v.union(
-  // Phala reported token usage.
-  v.object({
-    kind: v.literal("usage"),
-    inputTokens: v.number(),
-    cachedInputTokens: v.optional(v.number()),
-    outputTokens: v.number(),
-  }),
-  // The reply was aborted or dropped; tokens are estimated from its length.
-  v.object({
-    kind: v.literal("estimate"),
-    inputTokens: v.number(),
-    outputTokens: v.number(),
-  }),
-  // Phala failed before generating anything.
-  v.object({ kind: v.literal("release") }),
-);
 
 // Holds the worst-case cost of a request before Phala is called. Called by
 // the app server with the user's token and the server secret.

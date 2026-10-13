@@ -63,8 +63,8 @@ function markSyncPromptSeen(userId: string) {
 // master key is remembered on this device (see src/lib/vaultKeyStore.ts), so
 // reloading stays unlocked until the user locks synced chats or signs out. Key
 // this component by user ID so a different account never inherits an unlocked
-// key.
-export default function VaultGate({ userId, children }: { userId: Id<'users'>, children: ReactNode }) {
+// key. `fallback` shows while the vault and any remembered key load.
+export default function VaultGate({ userId, fallback, children }: { userId: Id<'users'>, fallback: ReactNode, children: ReactNode }) {
   const vault = useQuery(api.vaults.queries.current.get)
   const hasVault = Boolean(vault)
   const [masterKey, setMasterKey] = useState<CryptoKey | null>(null)
@@ -155,7 +155,7 @@ export default function VaultGate({ userId, children }: { userId: Id<'users'>, c
     [userId, status, masterKey, openSync, promptSync, lock, trackSaves],
   )
 
-  if (vault === undefined || restoring) return <main className="h-dvh bg-background" aria-busy />
+  if (vault === undefined || restoring) return fallback
   // Setup and unlock show in a dialog over the workspace, opened after a
   // reply or from the account menu or sidebar. Setup stays open until it
   // finishes, even after the vault it creates appears in the query.

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { IMAGE_MEDIA_TYPE, MAX_ATTACHMENTS_PER_MESSAGE, MAX_IMAGE_BYTES, MAX_IMAGES_PER_CHAT, MAX_TEXT_FILE_BYTES, dataUrlLength } from './attachments'
 import { FIELD_OVERHEAD_BYTES } from './e2ee'
+import { GUEST_MAX_OUTPUT_TOKENS } from './guest'
 import { reasoningValues } from './reasoning'
 
 // The encrypted chat request the browser sends to /api/chat, which forwards it
@@ -55,7 +56,8 @@ export const encryptedChatRequest = z.strictObject({
       content: z.union([ciphertext(MAX_REPLY_BYTES), z.tuple([textPart(MAX_REPLY_BYTES)])]),
     }),
   ])).min(1).max(MAX_MESSAGES),
-  max_tokens: z.literal(MAX_OUTPUT_TOKENS),
+  // Free messages from visitors without a wallet get a smaller cap.
+  max_tokens: z.union([z.literal(MAX_OUTPUT_TOKENS), z.literal(GUEST_MAX_OUTPUT_TOKENS)]),
   stream: z.literal(true),
   stream_options: z.strictObject({ include_usage: z.literal(true) }),
   reasoning_effort: z.enum(reasoningValues).optional(),
@@ -79,3 +81,7 @@ export const e2eeHeaders = {
 
 export const RECEIPT_HEADER = 'x-receipt-id'
 export const RECEIPT_ID = /^[A-Za-z0-9_-]{1,128}$/
+// Proves to /api/receipts that this server relayed the reply, so whoever made
+// the request, signed in or not, can fetch its receipt.
+export const RECEIPT_TOKEN_HEADER = 'x-receipt-token'
+export const RECEIPT_TOKEN = /^[0-9a-f]{64}$/

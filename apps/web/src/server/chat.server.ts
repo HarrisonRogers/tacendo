@@ -1,4 +1,5 @@
 import '@tanstack/react-start/server-only';
+import { timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { MAX_IMAGES_PER_CHAT } from '../lib/attachments';
 import {
@@ -7,13 +8,30 @@ import {
   PHALA_GATEWAY_URL,
   RECEIPT_HEADER,
   RECEIPT_ID,
+  RECEIPT_TOKEN,
+  RECEIPT_TOKEN_HEADER,
   e2eeHeaders,
   encryptedChatRequest,
   type EncryptedChatRequest,
 } from '../lib/confidentialChat';
 import { E2EE_VERSION, plaintextBytes } from '../lib/e2ee';
+import {
+  GUEST_MAX_MESSAGE_BYTES,
+  GUEST_MAX_OUTPUT_TOKENS,
+  GUEST_MAX_REPLY_BYTES,
+  GUEST_MESSAGE_LIMIT,
+} from '../lib/guest';
 import { verifySession } from './auth.server';
-import { billingConfigured, reserveCredit, settleUsage, type UsageOutcome } from './billing.server';
+import {
+  billingConfigured,
+  claimGuestMessage,
+  reserveCredit,
+  serverHmac,
+  settleGuestMessage,
+  settleUsage,
+  type UsageOutcome,
+} from './billing.server';
+import { guestClientHash } from './guest.server';
 import { readInferenceProvider } from './inference.server';
 import { readBillingPricing, readModels } from './models.server';
 
@@ -24,6 +42,11 @@ import { readBillingPricing, readModels } from './models.server';
 // credit, adds the API key, forwards the request byte for byte, and meters the
 // reply from the token usage the gateway reports in the clear. It never sees
 // readable content, and refuses requests that carry any.
+//
+// A request without a session is a free message from a visitor who hasn't
+// connected a wallet. Instead of credit, it's held to the limits in
+// src/lib/guest.ts, a daily quota per visitor and a daily budget across all
+// of them (convex/guests).
 
 // Reasoning models can think for minutes before writing their answer.
 const REPLY_TIMEOUT_MS = 120_000;
@@ -91,6 +114,49 @@ function inputBytes(request: EncryptedChatRequest) {
     }
   }
   return total;
+}
+
+// Shown when a visitor has used their free messages; the browser answers a
+// 401 from the guest path by asking them to connect a wallet.
+const GUEST_LIMIT_MESSAGE = 'You’ve used your free messages. Connect your wallet to keep chatting.';
+
+// Why a free message can't be sent, if it can't: free messages are short
+// text only, to the end of a short conversation.
+function guestRefusal(request: EncryptedChatRequest): { message: string; status: 400 | 401 } | null {
+  if (request.reasoning_effort) {
+    return { message: 'Connect your wallet to choose a reasoning setting.', status: 400 };
+  }
+  let userMessages = 0;
+  for (const message of request.messages) {
+    if (message.role === 'assistant') {
+      const text = typeof message.content === 'string' ? message.content : message.content[0].text;
+      if (plaintextBytes(text) > GUEST_MAX_REPLY_BYTES) {
+        return { message: 'This conversation is too long for a free message. Connect your wallet to continue it.', status: 400 };
+      }
+      continue;
+    }
+    userMessages++;
+    for (const part of message.content) {
+      if (part.type === 'image_url') {
+        return { message: 'Connect your wallet to send images.', status: 400 };
+      }
+      if (plaintextBytes(part.text) > GUEST_MAX_MESSAGE_BYTES) {
+        return { message: 'Free messages are limited to a few paragraphs. Shorten it, or connect your wallet to send more.', status: 400 };
+      }
+    }
+  }
+  return userMessages > GUEST_MESSAGE_LIMIT ? { message: GUEST_LIMIT_MESSAGE, status: 401 } : null;
+}
+
+// Lets whoever received a reply fetch its receipt, which only this server's
+// API key can read, without signing in.
+function receiptToken(receiptId: string) {
+  return serverHmac('receipt/v1', receiptId);
+}
+
+function validReceiptToken(receiptId: string, token: string | null) {
+  if (!token || !RECEIPT_TOKEN.test(token)) return false;
+  return timingSafeEqual(Buffer.from(token), Buffer.from(receiptToken(receiptId)));
 }
 
 function imageCount(request: EncryptedChatRequest) {
@@ -200,9 +266,11 @@ export async function handleChat(request: Request) {
     return errorResponse('Cross-origin chat requests are not allowed.', 403);
   }
 
-  // Fail closed: inference is never called without a verified session.
-  const session = await verifySession(request);
-  if (!session.ok) {
+  // Fail closed: a request with a token is never served unless the session
+  // verifies. One without is a free message, metered below.
+  const guest = !request.headers.has('authorization');
+  const session = guest ? null : await verifySession(request);
+  if (session && !session.ok) {
     return errorResponse(session.message, session.status);
   }
 
@@ -267,6 +335,18 @@ export async function handleChat(request: Request) {
   if (chat.messages.at(-1)?.role !== 'user') {
     return errorResponse('A user message is required.', 400);
   }
+  // A signed-in workspace whose token is missing sends the full reply cap;
+  // that's never a free message.
+  if (guest && chat.max_tokens !== GUEST_MAX_OUTPUT_TOKENS) {
+    return errorResponse('Sign in with your Solana wallet to chat.', 401);
+  }
+  if (!guest && chat.max_tokens !== MAX_OUTPUT_TOKENS) {
+    return errorResponse('This page is out of date. Reload it to send messages.', 400);
+  }
+  if (guest) {
+    const refusal = guestRefusal(chat);
+    if (refusal) return errorResponse(refusal.message, refusal.status);
+  }
   const images = imageCount(chat);
   if (images > MAX_IMAGES_PER_CHAT) {
     return errorResponse(`A chat can include up to ${MAX_IMAGES_PER_CHAT} images. Start a new chat to send more.`, 400);
@@ -280,6 +360,9 @@ export async function handleChat(request: Request) {
     const model = models.find(model => model.key === modelId);
     if (!model) {
       return errorResponse('This model is no longer available. Reload the page and choose another model.', 400);
+    }
+    if (guest && !model.guestAllowed) {
+      return errorResponse('Connect your wallet to use this model, or choose one offered for free messages.', 400);
     }
     if (images && !model.acceptsImages) {
       return errorResponse('This model can’t read images. Choose a model marked Images, or start a new chat.', 400);
@@ -301,22 +384,43 @@ export async function handleChat(request: Request) {
   const requestId = crypto.randomUUID();
   const textBytes = inputBytes(chat);
   const imageTokens = images * IMAGE_INPUT_TOKENS;
-  try {
-    const reservation = await reserveCredit(session.token, {
-      requestId,
-      modelId,
-      pricing,
-      estimatedInputTokens: textBytes + chat.messages.length * 16 + imageTokens,
-      maxOutputTokens: MAX_OUTPUT_TOKENS,
-    });
-    if (reservation === 'insufficientCredit') {
-      return errorResponse(
-        'You don’t have enough credit for this reply. Top up, or choose a cheaper model.',
-        402,
-      );
+  const estimatedInputTokens = textBytes + chat.messages.length * 16 + imageTokens;
+  if (!session) {
+    // A free message is counted, and its worst case held against the daily
+    // budget, before inference is called.
+    try {
+      const claim = await claimGuestMessage({
+        requestId,
+        clientHash: guestClientHash(request),
+        pricing,
+        estimatedInputTokens,
+        maxOutputTokens: GUEST_MAX_OUTPUT_TOKENS,
+      });
+      if (claim === 'clientLimit') return errorResponse(GUEST_LIMIT_MESSAGE, 401);
+      if (claim === 'budget') {
+        return errorResponse('Free messages are paused for today. Connect your wallet to keep chatting.', 401);
+      }
+    } catch {
+      return errorResponse('Unable to send a free message right now. Please retry.', 503);
     }
-  } catch {
-    return errorResponse('Unable to check your credit right now. Please retry.', 503);
+  } else {
+    try {
+      const reservation = await reserveCredit(session.token, {
+        requestId,
+        modelId,
+        pricing,
+        estimatedInputTokens,
+        maxOutputTokens: MAX_OUTPUT_TOKENS,
+      });
+      if (reservation === 'insufficientCredit') {
+        return errorResponse(
+          'You don’t have enough credit for this reply. Top up, or choose a cheaper model.',
+          402,
+        );
+      }
+    } catch {
+      return errorResponse('Unable to check your credit right now. Please retry.', 503);
+    }
   }
 
   // Settles exactly once, whichever way the stream ends.
@@ -324,7 +428,7 @@ export async function handleChat(request: Request) {
   const settle = (outcome: UsageOutcome) => {
     if (settled) return;
     settled = true;
-    void settleUsage(requestId, outcome);
+    void (guest ? settleGuestMessage : settleUsage)(requestId, outcome);
   };
   const meter = usageMeter();
   // Usage the gateway reported, else an estimate; a failure before any output
@@ -414,7 +518,9 @@ export async function handleChat(request: Request) {
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-store',
       'X-Accel-Buffering': 'no',
-      ...(receiptId && RECEIPT_ID.test(receiptId) ? { [RECEIPT_HEADER]: receiptId } : {}),
+      ...(receiptId && RECEIPT_ID.test(receiptId)
+        ? { [RECEIPT_HEADER]: receiptId, [RECEIPT_TOKEN_HEADER]: receiptToken(receiptId) }
+        : {}),
     },
   });
 }
@@ -422,18 +528,21 @@ export async function handleChat(request: Request) {
 // Fetches the gateway's signed receipt for a reply, which only the API key
 // that made the request can read. Receipts hold hashes and routing facts, never
 // content; the browser verifies the signature itself, so this can only
-// withhold a receipt, not alter one.
+// withhold a receipt, not alter one. The token sent with the reply proves the
+// caller received it; without one, a verified session is needed.
 export async function handleReceipt(request: Request, receiptId: string) {
-  const session = await verifySession(request);
-  if (!session.ok) {
-    return errorResponse(session.message, session.status);
+  if (!RECEIPT_ID.test(receiptId)) {
+    return errorResponse('Invalid receipt.', 400);
+  }
+  if (!billingConfigured() || !validReceiptToken(receiptId, request.headers.get(RECEIPT_TOKEN_HEADER))) {
+    const session = await verifySession(request);
+    if (!session.ok) {
+      return errorResponse(session.message, session.status);
+    }
   }
   const provider = readInferenceProvider();
   if (provider.name !== 'phala' || !provider.apiKey) {
     return errorResponse('Receipts are unavailable.', 503);
-  }
-  if (!RECEIPT_ID.test(receiptId)) {
-    return errorResponse('Invalid receipt.', 400);
   }
   try {
     const upstream = await fetch(`${PHALA_GATEWAY_URL}/aci/receipts/${encodeURIComponent(receiptId)}`, {

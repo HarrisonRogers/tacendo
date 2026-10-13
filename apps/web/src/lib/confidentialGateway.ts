@@ -1,6 +1,6 @@
 import type { AttestationReport, ReceiptEnvelope, WorkloadKeyset } from '@phala/aci-verifier'
 import { E2EE_ALGO, E2EE_VERSION, randomHex } from './e2ee'
-import { PHALA_GATEWAY_URL } from './confidentialChat'
+import { PHALA_GATEWAY_URL, RECEIPT_TOKEN_HEADER } from './confidentialChat'
 
 // Establishes the key chat requests are encrypted to, and checks each reply's
 // receipt, from this browser rather than the app's server.
@@ -102,6 +102,9 @@ async function attest(): Promise<AttestedGateway> {
 
 export type ReceiptEvidence = {
   receiptId: string
+  // Sent with the reply by the app's server; lets the receipt be fetched
+  // without signing in.
+  receiptToken: string | null
   // The request body with its fields decrypted, as the gateway restores and
   // hashes it.
   restoredRequest: string
@@ -111,7 +114,7 @@ export type ReceiptEvidence = {
 
 const RECEIPT_ATTEMPTS = 4
 
-async function fetchReceipt(receiptId: string, getAccessToken: () => Promise<string | null>) {
+async function fetchReceipt(receiptId: string, receiptToken: string | null, getAccessToken: () => Promise<string | null>) {
   for (let attempt = 0; attempt < RECEIPT_ATTEMPTS; attempt++) {
     if (attempt > 0) await new Promise(resolve => setTimeout(resolve, 400 * 2 ** attempt))
     const token = await getAccessToken()
@@ -120,7 +123,10 @@ async function fetchReceipt(receiptId: string, getAccessToken: () => Promise<str
     // can't alter or forge it.
     const response = await fetch(`/api/receipts/${encodeURIComponent(receiptId)}`, {
       cache: 'no-store',
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(receiptToken ? { [RECEIPT_TOKEN_HEADER]: receiptToken } : {}),
+      },
     })
     if (response.ok) return await response.json() as ReceiptEnvelope
     // The receipt can lag the end of the stream slightly.
@@ -144,7 +150,7 @@ const NOT_REQUIRED = new Set(['upstream-2'])
 // Returns the ids of the checks that failed (no content); empty means the
 // receipt checked out.
 export async function verifyReceipt(evidence: ReceiptEvidence, getAccessToken: () => Promise<string | null>): Promise<string[]> {
-  const envelope = await fetchReceipt(evidence.receiptId, getAccessToken)
+  const envelope = await fetchReceipt(evidence.receiptId, evidence.receiptToken, getAccessToken)
   if (!envelope) return ['receipt-unavailable']
   let gateway = await attestedGateway()
   if (envelope.workload_keyset_digest !== gateway.keysetDigest) {

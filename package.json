@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "pnpm --filter @tacendo/web dev",
     "convex": "convex dev",
+    "convex:deploy": "convex deploy",
     "build": "pnpm --filter @tacendo/web build",
     "start": "pnpm --filter @tacendo/web start",
     "typecheck": "pnpm typecheck:convex && pnpm --filter @tacendo/web typecheck",

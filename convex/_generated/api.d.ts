@@ -28,6 +28,8 @@ import type * as chats_mutations_upload from "../chats/mutations/upload.js";
 import type * as chats_queries_list from "../chats/queries/list.js";
 import type * as chats_schemas_chatsSchema from "../chats/schemas/chatsSchema.js";
 import type * as crons from "../crons.js";
+import type * as guests_mutations_quota from "../guests/mutations/quota.js";
+import type * as guests_schemas_guestsSchema from "../guests/schemas/guestsSchema.js";
 import type * as http from "../http.js";
 import type * as lib_access from "../lib/access.js";
 import type * as lib_ciphertext from "../lib/ciphertext.js";
@@ -70,6 +72,8 @@ declare const fullApi: ApiFromModules<{
   "chats/queries/list": typeof chats_queries_list;
   "chats/schemas/chatsSchema": typeof chats_schemas_chatsSchema;
   crons: typeof crons;
+  "guests/mutations/quota": typeof guests_mutations_quota;
+  "guests/schemas/guestsSchema": typeof guests_schemas_guestsSchema;
   http: typeof http;
   "lib/access": typeof lib_access;
   "lib/ciphertext": typeof lib_ciphertext;
