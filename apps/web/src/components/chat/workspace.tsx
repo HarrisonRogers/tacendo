@@ -47,6 +47,20 @@ import {
 
 const NO_EFFORTS: string[] = []
 
+// Rotated through while the model reasons, so the wait doesn't read as stuck.
+const THINKING_LABELS = [
+  'Thinking…',
+  'Pondering…',
+  'Mulling it over…',
+  'Reasoning…',
+  'Considering…',
+  'Reflecting…',
+  'Deliberating…',
+  'Contemplating…',
+  'Connecting the dots…',
+  'Puzzling it out…',
+]
+
 // The first of the models that's still offered, if any.
 function offeredModel(catalog: { key: string }[], ...keys: (string | null | undefined)[]) {
   return keys.find(key => key && catalog.some(model => model.key === key)) ?? undefined
@@ -570,14 +584,14 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
                           {reasoning && (
                             <ThoughtLine
                               working={reasoningLive}
-                              label="Thinking…"
+                              labels={THINKING_LABELS}
+                              glyph="none"
                               startedAt={reasoningTime?.startedAt}
                               elapsed={reasoningLive ? undefined : reasoningSeconds}
                               // How long the model thought isn't saved with the chat.
                               showTimer={reasoningLive || reasoningSeconds !== undefined}
                               fontSize={14}
                               color="var(--muted-foreground)"
-                              glyphColor="var(--brand)"
                               shimmerColor="var(--brand)"
                               className={text ? 'mb-3' : undefined}
                             >
@@ -605,9 +619,9 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
                         label={waitingForText ? 'Working on your reply…' : 'Writing your reply…'}
                         startedAt={timing?.replyStartedAt}
                         collapsible={false}
+                        glyph="none"
                         fontSize={14}
                         color="var(--muted-foreground)"
-                        glyphColor="var(--brand)"
                         shimmerColor="var(--brand)"
                       />
                     </MessageScrollerItem>

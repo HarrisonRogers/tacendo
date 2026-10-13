@@ -21,6 +21,10 @@ export type ThoughtLineGlyph = 'sparkle' | 'dot' | 'none' | ReactNode;
 
 export interface ThoughtLineProps {
   label?: string;
+  // Shown in turn while working, in place of `label`, starting from the first.
+  labels?: string[];
+  // How long each of `labels` stays up, in seconds, picked at random in this range.
+  labelHold?: [number, number];
   doneLabel?: string;
   renderLabel?: (text: string, working: boolean) => ReactNode;
   glyph?: ThoughtLineGlyph;
@@ -56,6 +60,7 @@ const EASE_OUT: [number, number, number, number] = [0.23, 1, 0.32, 1];
 const EASE_IN_OUT: [number, number, number, number] = [0.77, 0, 0.175, 1];
 const GLYPH_DONE = 0.55;
 const EMPTY_STEPS: string[] = [];
+const LABEL_HOLD: [number, number] = [5, 10];
 
 const fmt = (ds: number) =>
   ds < 600
@@ -73,6 +78,8 @@ const STYLE = `
 
 const ThoughtLine: React.FC<ThoughtLineProps> = ({
   label = 'Thinking…',
+  labels = EMPTY_STEPS,
+  labelHold = LABEL_HOLD,
   doneLabel = '',
   renderLabel,
   glyph = 'sparkle',
@@ -112,7 +119,14 @@ const ThoughtLine: React.FC<ThoughtLineProps> = ({
   const trough = 1 - depth;
   const sheen = shimmer && !reduce;
 
+  const [labelIndex, setLabelIndex] = useState(0);
+  const workLabel = labels.length ? labels[labelIndex % labels.length] : label;
+  const labelCount = labels.length;
+  const [minHold, maxHold] = labelHold;
+
   const glyphRef = useRef<HTMLSpanElement>(null);
+  const labelRef = useRef<HTMLSpanElement>(null);
+  const shownLabel = useRef(workLabel);
   const breathRef = useRef<HTMLSpanElement>(null);
   const timerRef = useRef<HTMLSpanElement>(null);
   const stackRef = useRef<HTMLSpanElement>(null);
@@ -131,6 +145,44 @@ const ThoughtLine: React.FC<ThoughtLineProps> = ({
     if (isWorking) setOpen(true);
     else if (collapseOnSettle) setOpen(false);
   }, [isWorking, collapseOnSettle]);
+
+  useEffect(() => {
+    if (!isWorking || labelCount < 2) return undefined;
+    setLabelIndex(0);
+    let id: ReturnType<typeof setTimeout>;
+    const queue = () => {
+      id = setTimeout(
+        () => {
+          // Never repeats the label that's up.
+          const skip = 1 + Math.floor(Math.random() * (labelCount - 1));
+          setLabelIndex((i) => (i + skip) % labelCount);
+          queue();
+        },
+        (minHold + Math.random() * (maxHold - minHold)) * 1000,
+      );
+    };
+    queue();
+    return () => clearTimeout(id);
+  }, [isWorking, labelCount, minHold, maxHold]);
+
+  // Fades each new label in. The wrapper sits outside the shimmer's
+  // text-clipped span, so animating it doesn't break the clip.
+  useEffect(() => {
+    const el = labelRef.current;
+    if (!el || shownLabel.current === workLabel) return undefined;
+    shownLabel.current = workLabel;
+    const a = animate(
+      el,
+      reduce
+        ? { opacity: [0, 1] }
+        : {
+            opacity: [0, 1],
+            filter: [`blur(${settleBlur}px)`, 'blur(0px)'],
+          },
+      { duration: settleDuration / 1000, ease: EASE_OUT },
+    );
+    return () => a.stop();
+  }, [workLabel, reduce, settleBlur, settleDuration]);
 
   useEffect(() => {
     const glyphEl = glyphRef.current;
@@ -241,7 +293,7 @@ const ThoughtLine: React.FC<ThoughtLineProps> = ({
     if (workRef.current) ro.observe(workRef.current);
     if (doneRef.current) ro.observe(doneRef.current);
     return () => ro.disconnect();
-  }, [isWorking, label, doneText, fontSize, showTimer]);
+  }, [isWorking, workLabel, doneText, fontSize, showTimer]);
 
   useEffect(() => {
     if (isWorking) {
@@ -277,12 +329,14 @@ const ThoughtLine: React.FC<ThoughtLineProps> = ({
           className="w-max opacity-0 [grid-area:1/1] [filter:blur(var(--tl-blur))] [transition:opacity_var(--tl-settle)_cubic-bezier(0.23,1,0.32,1),filter_var(--tl-settle)_cubic-bezier(0.23,1,0.32,1)] data-[active]:opacity-100 data-[active]:[filter:blur(0)] motion-reduce:[filter:none]! motion-reduce:[transition:opacity_var(--tl-settle)_ease]"
           data-active={isWorking ? '' : undefined}
         >
-          <span
-            ref={breathRef}
-            className="inline-block group-data-[working]:data-[shimmer]:bg-clip-text group-data-[working]:data-[shimmer]:text-transparent group-data-[working]:data-[shimmer]:[background-image:linear-gradient(100deg,color-mix(in_srgb,var(--tl-color)_50%,transparent)_30%,var(--tl-sheen)_50%,color-mix(in_srgb,var(--tl-color)_50%,transparent)_70%)] group-data-[working]:data-[shimmer]:[background-size:250%_100%] group-data-[working]:data-[shimmer]:[background-position:125%_0] group-data-[working]:data-[shimmer]:[-webkit-text-fill-color:transparent] group-data-[working]:data-[shimmer]:[animation:thought-line-shimmer_var(--tl-shimmer)_linear_infinite]"
-            data-shimmer={sheen ? '' : undefined}
-          >
-            {renderLabel ? renderLabel(label, true) : label}
+          <span ref={labelRef} className="inline-block">
+            <span
+              ref={breathRef}
+              className="inline-block group-data-[working]:data-[shimmer]:bg-clip-text group-data-[working]:data-[shimmer]:text-transparent group-data-[working]:data-[shimmer]:[background-image:linear-gradient(100deg,color-mix(in_srgb,var(--tl-color)_50%,transparent)_30%,var(--tl-sheen)_50%,color-mix(in_srgb,var(--tl-color)_50%,transparent)_70%)] group-data-[working]:data-[shimmer]:[background-size:250%_100%] group-data-[working]:data-[shimmer]:[background-position:125%_0] group-data-[working]:data-[shimmer]:[-webkit-text-fill-color:transparent] group-data-[working]:data-[shimmer]:[animation:thought-line-shimmer_var(--tl-shimmer)_linear_infinite]"
+              data-shimmer={sheen ? '' : undefined}
+            >
+              {renderLabel ? renderLabel(workLabel, true) : workLabel}
+            </span>
           </span>
         </span>
         <span
