@@ -23,6 +23,8 @@ export const MAX_MESSAGES = 100
 const MAX_TEXT_BYTES = 200_000 + MAX_ATTACHMENTS_PER_MESSAGE * (MAX_TEXT_FILE_BYTES + 1_000)
 // Replies are capped at MAX_OUTPUT_TOKENS, but saved replies may be longer.
 const MAX_REPLY_BYTES = 400_000
+// The system prompt (src/lib/systemPrompt.ts), with room to grow.
+const MAX_SYSTEM_BYTES = 16_000
 
 const ciphertext = (maxPlaintextBytes: number) => z
   .string()
@@ -42,7 +44,12 @@ const imagePart = z.strictObject({
 
 export const encryptedChatRequest = z.strictObject({
   model: z.string().min(1).max(256),
+  // The system prompt, then up to MAX_MESSAGES of conversation.
   messages: z.array(z.discriminatedUnion('role', [
+    z.strictObject({
+      role: z.literal('system'),
+      content: ciphertext(MAX_SYSTEM_BYTES),
+    }),
     // Images first, then the message's text, as one part each.
     z.strictObject({
       role: z.literal('user'),
@@ -55,7 +62,10 @@ export const encryptedChatRequest = z.strictObject({
       role: z.literal('assistant'),
       content: z.union([ciphertext(MAX_REPLY_BYTES), z.tuple([textPart(MAX_REPLY_BYTES)])]),
     }),
-  ])).min(1).max(MAX_MESSAGES),
+  ])).min(1).max(MAX_MESSAGES + 1).refine(
+    messages => messages.every((message, index) => message.role !== 'system' || index === 0),
+    'Only the first message may be a system message.',
+  ),
   // Free messages from visitors without a wallet get a smaller cap.
   max_tokens: z.union([z.literal(MAX_OUTPUT_TOKENS), z.literal(GUEST_MAX_OUTPUT_TOKENS)]),
   stream: z.literal(true),

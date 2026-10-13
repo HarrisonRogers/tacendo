@@ -128,6 +128,7 @@ function guestRefusal(request: EncryptedChatRequest): { message: string; status:
   }
   let userMessages = 0;
   for (const message of request.messages) {
+    if (message.role === 'system') continue;
     if (message.role === 'assistant') {
       const text = typeof message.content === 'string' ? message.content : message.content[0].text;
       if (plaintextBytes(text) > GUEST_MAX_REPLY_BYTES) {

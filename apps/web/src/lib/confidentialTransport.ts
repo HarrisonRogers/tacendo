@@ -24,6 +24,7 @@ import {
   type FieldContext,
 } from './e2ee'
 import { reasoningValues, type ReasoningValue } from './reasoning'
+import { systemPrompt } from './systemPrompt'
 
 // Sends chats to the model encrypted end to end between this browser and
 // Phala's attested gateway (src/lib/e2ee.ts). The app's server relays the
@@ -78,8 +79,8 @@ function isJsonArray(text: string) {
 }
 
 // The request with readable content, in the shape and key order of
-// encryptedChatRequest. Reasoning isn't sent back; text files are read as text
-// and images are passed as images.
+// encryptedChatRequest, led by the system prompt. Reasoning isn't sent back;
+// text files are read as text and images are passed as images.
 function buildRequest(messages: UIMessage[], model: string, effort: ReasoningValue | undefined, maxTokens: EncryptedChatRequest['max_tokens']): EncryptedChatRequest {
   const outgoing: EncryptedChatRequest['messages'] = []
   for (const message of messages) {
@@ -111,7 +112,7 @@ function buildRequest(messages: UIMessage[], model: string, effort: ReasoningVal
   if (outgoing.at(-1)?.role !== 'user') throw new Error('A user message is required.')
   return {
     model,
-    messages: outgoing,
+    messages: [{ role: 'system', content: systemPrompt(model) }, ...outgoing],
     max_tokens: maxTokens,
     stream: true,
     stream_options: { include_usage: true },
@@ -124,6 +125,9 @@ function buildRequest(messages: UIMessage[], model: string, effort: ReasoningVal
 async function encryptRequest(request: EncryptedChatRequest, gatewayKey: string, context: FieldContext): Promise<EncryptedChatRequest> {
   const seal = (text: string, field: string) => encryptField(gatewayKey, text, requestAad(context, field))
   const messages = await Promise.all(request.messages.map(async (message, m): Promise<EncryptedChatRequest['messages'][number]> => {
+    if (message.role === 'system') {
+      return { role: 'system', content: await seal(message.content, `messages.${m}.content`) }
+    }
     if (message.role === 'assistant') {
       return {
         role: 'assistant',
