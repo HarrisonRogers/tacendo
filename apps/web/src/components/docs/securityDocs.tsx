@@ -33,7 +33,7 @@ export type DocsGroup = {
 
 // Keep every claim here in sync with the code it describes: src/lib/e2ee.ts,
 // src/lib/confidentialGateway.ts, src/lib/confidentialTransport.ts, src/server/chat.server.ts,
-// src/server/auth.server.ts, src/components/chat/workspace.tsx, src/lib/vaultCrypto.ts,
+// src/server/auth.server.ts, src/components/chat/workspace/, src/lib/vaultCrypto.ts,
 // src/hooks/useEncryptedHistory.ts, src/lib/deviceHistoryStore.ts and convex/schema.ts.
 // Messages are encrypted in the browser to Phala's attested gateway, which decrypts them
 // inside its TEE. Don't claim that the gateway or the model can't read them, that the

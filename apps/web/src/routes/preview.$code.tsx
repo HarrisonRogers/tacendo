@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { createFileRoute, notFound, useNavigate } from '@tanstack/react-router'
-import Workspace from '../components/chat/workspace'
+import Workspace from '../components/chat/workspace/workspace'
 import type { WorkspaceAccount } from '../components/sidebar/sidebarAccount'
 import { checkPreviewCode, unlockPreview, unlockPreviewForm } from '../functions/preview'
 
