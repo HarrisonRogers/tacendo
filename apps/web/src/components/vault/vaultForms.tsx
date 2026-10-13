@@ -117,7 +117,7 @@ export function SetupVault({ userId, onUnlock, onCancel }: VaultFormProps & { on
       </form.Subscribe>
       <form.Subscribe selector={state => state.isSubmitting}>
         {isSubmitting => (
-          <LinkButton disabled={isSubmitting} onClick={onCancel}>Not now, keep chats on this device</LinkButton>
+          <SecondaryButton disabled={isSubmitting} onClick={onCancel}>Not now, keep chatting</SecondaryButton>
         )}
       </form.Subscribe>
     </VaultScreen>
@@ -230,10 +230,10 @@ export function UnlockVault({ userId, vault, onUnlock, onSkip }: VaultFormProps 
           </SubmitRow>
         )}
       </form.Subscribe>
+      <SecondaryButton onClick={onSkip}>Not now, keep chatting</SecondaryButton>
       <LinkButton onClick={() => setRecovering(true)}>
         Don’t have your passkey here? Use your recovery key
       </LinkButton>
-      <LinkButton onClick={onSkip}>Continue without synced chats</LinkButton>
     </VaultScreen>
   )
 }
@@ -283,7 +283,7 @@ function RecoverVault({ userId, vault, onUnlock, onCancel, onSkip }: VaultFormPr
       </form.Subscribe>
       {onCancel
         ? <LinkButton onClick={onCancel}>Back to passkey unlock</LinkButton>
-        : <LinkButton onClick={onSkip}>Continue without synced chats</LinkButton>}
+        : <SecondaryButton onClick={onSkip}>Not now, keep chatting</SecondaryButton>}
     </VaultScreen>
   )
 }
@@ -323,7 +323,7 @@ function AddPasskey({ userId, vault, masterKey, sessionKey, onUnlock }: VaultFor
           </SubmitRow>
         )}
       </form.Subscribe>
-      <LinkButton onClick={() => onUnlock(sessionKey)}>Not now</LinkButton>
+      <SecondaryButton onClick={() => onUnlock(sessionKey)}>Not now</SecondaryButton>
     </VaultScreen>
   )
 }
@@ -393,6 +393,15 @@ function SubmitRow({ error, disabled, children }: { error?: unknown, disabled: b
         className="mt-6 h-10 w-full rounded-full border border-input bg-foreground/10 text-sm font-medium hover:bg-foreground/20 disabled:opacity-40"
       >{children}</button>
     </>
+  )
+}
+
+// The way out of a prompt, shown under the main action so it's easy to find.
+function SecondaryButton({ onClick, disabled, children }: { onClick: () => void, disabled?: boolean, children: ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} disabled={disabled} className="mt-2 h-10 w-full rounded-full text-sm font-medium text-muted-foreground hover:bg-foreground/5 hover:text-foreground disabled:opacity-40">
+      {children}
+    </button>
   )
 }
 

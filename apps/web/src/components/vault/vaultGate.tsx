@@ -16,8 +16,8 @@ type SyncControls = {
   masterKey: CryptoKey | null
   // Opens setup when sync is off, or unlock when it's locked.
   openSync: () => void
-  // Called after a reply finishes. Offers to unlock synced chats once per
-  // visit, or to set up sync once per account in this browser.
+  // Called after a reply finishes. Offers to set up or unlock sync after the
+  // first reply, then every SYNC_PROMPT_EVERY replies.
   promptSync: () => void
   // Waits for pending synced saves, then drops the master key, including the
   // copy remembered on this device.
@@ -41,25 +41,47 @@ export function useVault() {
   return { userId, masterKey, lock, trackSaves }
 }
 
-// Remembered per account in this browser. Only a flag; no chat data.
+// Sync is offered after the first reply, then once every this many replies.
+const SYNC_PROMPT_EVERY = 5
+
+// Replies since sync was last offered, remembered per account in this browser.
+// Only a count; no chat data.
 function syncPromptKey(userId: string) {
-  return `private-ai:sync-prompt-seen:${userId}`
+  return `private-ai:sync-prompt-replies:${userId}`
 }
 
-// Marks the setup prompt as seen, returning whether it already was.
-function markSyncPromptSeen(userId: string) {
+// Used when storage is blocked, so the count still lasts the visit.
+const memoryReplyCounts = new Map<string, number>()
+
+function writeRepliesSincePrompt(userId: string, replies: number) {
+  memoryReplyCounts.set(userId, replies)
   try {
-    if (localStorage.getItem(syncPromptKey(userId)) !== null) return true
-    localStorage.setItem(syncPromptKey(userId), '1')
+    localStorage.setItem(syncPromptKey(userId), String(replies))
   } catch {
-    // Storage blocked; the prompt may show again next visit.
+    // Storage blocked; the in-memory count covers this visit.
   }
-  return false
+}
+
+// Counts a finished reply and returns whether sync is due to be offered.
+function countReplyForSyncPrompt(userId: string) {
+  let stored: number | undefined
+  try {
+    const value = localStorage.getItem(syncPromptKey(userId))
+    if (value !== null) stored = Number(value)
+  } catch {
+    stored = memoryReplyCounts.get(userId)
+  }
+  // Never offered (or an unreadable count): offer now.
+  const replies = stored === undefined || !Number.isFinite(stored) ? SYNC_PROMPT_EVERY : stored + 1
+  const due = replies >= SYNC_PROMPT_EVERY
+  writeRepliesSincePrompt(userId, due ? 0 : replies)
+  return due
 }
 
 // Sync is optional: without it, chats are saved only on this device. The
 // workspace opens straight away, and sync is offered in a dialog after the
-// first reply (see promptSync), or from the account menu. Once unlocked, the
+// first reply and every few replies after (see promptSync), or from the
+// account menu. Once unlocked, the
 // master key is remembered on this device (see src/lib/vaultKeyStore.ts), so
 // reloading stays unlocked until the user locks synced chats or signs out. Key
 // this component by user ID so a different account never inherits an unlocked
@@ -71,9 +93,9 @@ export default function VaultGate({ userId, fallback, children }: { userId: Id<'
   // True until this device's remembered key, if any, has been checked.
   const [restoring, setRestoring] = useState(true)
   const [screen, setScreen] = useState<'setup' | 'unlock' | 'closed'>('closed')
-  // Set once sync has been offered or opened this visit, so a reply doesn't
-  // offer it again.
-  const promptedRef = useRef(false)
+  // Set when the user locks synced chats, so replies don't offer to unlock
+  // them again this visit.
+  const lockedOnPurposeRef = useRef(false)
 
   const unlock = useCallback((key: CryptoKey) => {
     setMasterKey(key)
@@ -81,9 +103,10 @@ export default function VaultGate({ userId, fallback, children }: { userId: Id<'
   }, [])
   const close = useCallback(() => setScreen('closed'), [])
   const openSync = useCallback(() => {
-    promptedRef.current = true
+    // Opening it by hand counts as an offer, so replies wait a full cycle.
+    writeRepliesSincePrompt(userId, 0)
     setScreen(hasVault ? 'unlock' : 'setup')
-  }, [hasVault])
+  }, [hasVault, userId])
   const flushRef = useRef<(() => Promise<void>) | null>(null)
   const trackSaves = useCallback((flush: () => Promise<void>) => {
     flushRef.current = flush
@@ -95,7 +118,7 @@ export default function VaultGate({ userId, fallback, children }: { userId: Id<'
   // let pending saves finish first.
   const lock = useCallback(async () => {
     // Locking on purpose shouldn't be followed by an offer to unlock.
-    promptedRef.current = true
+    lockedOnPurposeRef.current = true
     await flushRef.current?.()
     setMasterKey(null)
     try {
@@ -145,11 +168,11 @@ export default function VaultGate({ userId, fallback, children }: { userId: Id<'
 
   const status: SyncStatus = masterKey ? 'unlocked' : hasVault ? 'locked' : 'off'
   const promptSync = useCallback(() => {
-    if (promptedRef.current || status === 'unlocked') return
-    promptedRef.current = true
-    if (status === 'locked') setScreen('unlock')
-    else if (!markSyncPromptSeen(userId)) setScreen('setup')
-  }, [status, userId])
+    if (status === 'unlocked' || screen !== 'closed') return
+    if (status === 'locked' && lockedOnPurposeRef.current) return
+    if (!countReplyForSyncPrompt(userId)) return
+    setScreen(status === 'locked' ? 'unlock' : 'setup')
+  }, [status, screen, userId])
   const controls = useMemo(
     () => ({ userId, status, masterKey, openSync, promptSync, lock, trackSaves }),
     [userId, status, masterKey, openSync, promptSync, lock, trackSaves],
