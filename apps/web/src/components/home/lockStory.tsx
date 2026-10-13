@@ -13,7 +13,7 @@ import { NAV_BOTTOM } from './promptNav'
 // Keep these claims in sync with src/components/docs/securityDocs.tsx. Messages are
 // encrypted in the browser to Phala's attested gateway, which decrypts them inside its
 // TEE; don't claim that the gateway or the model can't read them.
-const CHAPTERS = [
+export const CHAPTERS = [
   {
     kicker: 'On your device',
     title: 'It starts with you.',

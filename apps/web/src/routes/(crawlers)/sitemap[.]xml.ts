@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { absoluteUrl, indexedPaths } from '../lib/seo'
+import { absoluteUrl, indexedPaths } from '../../lib/seo'
 
-export const Route = createFileRoute('/sitemap.xml')({
+export const Route = createFileRoute('/(crawlers)/sitemap.xml')({
   server: {
     handlers: {
       GET: () => {

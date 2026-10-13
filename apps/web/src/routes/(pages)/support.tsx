@@ -1,10 +1,10 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
-import SupportForm from '../components/feedback/supportForm';
-import SiteFooter from '../components/ui/siteFooter';
-import { legalContactEmail } from '../lib/legal';
-import { seo } from '../lib/seo';
+import SupportForm from '../../components/feedback/supportForm';
+import SiteFooter from '../../components/ui/siteFooter';
+import { legalContactEmail } from '../../lib/legal';
+import { seo } from '../../lib/seo';
 
-export const Route = createFileRoute('/support')({
+export const Route = createFileRoute('/(pages)/support')({
   ssr: true,
   head: () =>
     seo({

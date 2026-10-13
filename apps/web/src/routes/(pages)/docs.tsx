@@ -1,19 +1,19 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { createFileRoute, Link } from '@tanstack/react-router';
-import BranchedMenu from '../components/docs/branchedMenu';
-import { docsGroups, docsSections } from '../components/docs/securityDocs';
-import SiteFooter from '../components/ui/siteFooter';
-import { seo } from '../lib/seo';
+import BranchedMenu from '../../components/docs/branchedMenu';
+import {
+  docsDescription,
+  docsGroups,
+  docsSections,
+  docsTitle,
+} from '../../components/docs/securityDocs';
+import SiteFooter from '../../components/ui/siteFooter';
+import { seo } from '../../lib/seo';
 
-export const Route = createFileRoute('/docs')({
+export const Route = createFileRoute('/(pages)/docs')({
   head: () =>
-    seo({
-      title: 'Security & privacy',
-      description:
-        'How Tacendo encrypts and handles your chats, and what you are trusting when you use it.',
-      path: '/docs',
-    }),
+    seo({ title: docsTitle, description: docsDescription, path: '/docs' }),
   component: Docs,
 });
 

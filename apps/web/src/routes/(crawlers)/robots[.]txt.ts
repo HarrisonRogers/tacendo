@@ -1,9 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { absoluteUrl } from '../lib/seo'
+import { absoluteUrl } from '../../lib/seo'
 
 // Private pages use a noindex tag instead of Disallow, so link previews still
 // load them and crawlers can read the tag.
-export const Route = createFileRoute('/robots.txt')({
+export const Route = createFileRoute('/(crawlers)/robots.txt')({
   server: {
     handlers: {
       GET: () => new Response(

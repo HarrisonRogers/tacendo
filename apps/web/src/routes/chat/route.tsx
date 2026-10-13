@@ -4,32 +4,32 @@ import { useAuthActions } from '@convex-dev/auth/react';
 import { createFileRoute, useParams } from '@tanstack/react-router';
 import { z } from 'zod';
 import { api } from '@convex/_generated/api';
-import AuthGate from '../components/auth/authGate';
-import CreditsDialog from '../components/billing/creditsDialog';
-import BugReportDialog from '../components/feedback/bugReportDialog';
-import Workspace, { WorkspaceSkeleton, type GuestAccess } from '../components/chat/workspace';
-import SettingsDialog from '../components/settings/settingsDialog';
-import { toast } from '../components/ui/toast';
-import type { WorkspaceAccount } from '../components/sidebar/sidebarAccount';
-import VaultGate, { useSync } from '../components/vault/vaultGate';
-import { resetAnalytics } from '../lib/analytics';
+import AuthGate from '../../components/auth/authGate';
+import CreditsDialog from '../../components/billing/creditsDialog';
+import BugReportDialog from '../../components/feedback/bugReportDialog';
+import Workspace, { WorkspaceSkeleton, type GuestAccess } from '../../components/chat/workspace';
+import SettingsDialog from '../../components/settings/settingsDialog';
+import { toast } from '../../components/ui/toast';
+import type { WorkspaceAccount } from '../../components/sidebar/sidebarAccount';
+import VaultGate, { useSync } from '../../components/vault/vaultGate';
+import { resetAnalytics } from '../../lib/analytics';
 import {
   GUEST_HISTORY_ID,
   GUEST_MESSAGE_LIMIT,
   readGuestMessagesUsed,
   writeGuestMessagesUsed,
-} from '../lib/guest';
-import { seo } from '../lib/seo';
-import { forgetVaultKey } from '../lib/vaultKeyStore';
-import { disconnectWallet } from '../lib/wallet';
-import { getWorkspaceInfo } from '../functions/site';
-import { useAccessToken } from '../hooks/useAccessToken';
-import { useAccountDeviceHistory, useDeviceHistory } from '../hooks/useDeviceHistory';
-import { useEncryptedHistory } from '../hooks/useEncryptedHistory';
+} from '../../lib/guest';
+import { seo } from '../../lib/seo';
+import { forgetVaultKey } from '../../lib/vaultKeyStore';
+import { disconnectWallet } from '../../lib/wallet';
+import { getWorkspaceInfo } from '../../functions/site';
+import { useAccessToken } from '../../hooks/useAccessToken';
+import { useAccountDeviceHistory, useDeviceHistory } from '../../hooks/useDeviceHistory';
+import { useEncryptedHistory } from '../../hooks/useEncryptedHistory';
 import {
   useWorkspaceHistory,
   type WorkspaceHistory,
-} from '../hooks/useWorkspaceHistory';
+} from '../../hooks/useWorkspaceHistory';
 
 const chatSearchSchema = z.object({
   // A prompt from the home page, sent once the workspace is ready (as a free

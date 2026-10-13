@@ -14,6 +14,10 @@ import {
   Wallet01Icon,
 } from '@hugeicons/core-free-icons'
 
+export const docsTitle = 'Security & privacy'
+export const docsDescription =
+  'How Tacendo encrypts and handles your chats, and what you are trusting when you use it.'
+
 type DocsSection = {
   id: string
   label: string
@@ -57,6 +61,8 @@ const REQUEST_PATH = [
   { name: 'Phala gateway (TEE)', detail: 'Decrypts inside its TEE' },
   { name: 'Selected model (TEE)', detail: 'Runs on a verified server' },
 ]
+const REQUEST_PATH_CAPTION =
+  'Each hop uses HTTPS (TLS). Inside it, your messages and the model’s replies are encrypted between your browser and Phala’s gateway, so our server only relays ciphertext.'
 
 function RequestPath() {
   return (
@@ -70,13 +76,14 @@ function RequestPath() {
           </li>
         ))}
       </ol>
-      <figcaption className="text-xs text-muted-foreground/75">
-        Each hop uses HTTPS (TLS). Inside it, your messages and the model’s replies are
-        encrypted between your browser and Phala’s gateway, so our server only relays ciphertext.
-      </figcaption>
+      <figcaption className="text-xs text-muted-foreground/75">{REQUEST_PATH_CAPTION}</figcaption>
     </figure>
   )
 }
+RequestPath.markdown = () => [
+  REQUEST_PATH.map((step, index) => `${index + 1}. **${step.name}**: ${step.detail}`).join('\n'),
+  REQUEST_PATH_CAPTION,
+].join('\n\n')
 
 const TRUSTED_PARTIES = [
   {
