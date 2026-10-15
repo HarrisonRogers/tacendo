@@ -5,8 +5,6 @@ import type { GuestAccess } from './workspace'
 
 type ComposerNoticesProps = {
   modelsError: string | null
-  retryModelsDisabled: boolean
-  onRetryModels: () => void
   // A chat that couldn't be loaded, deleted or saved.
   historyError: string | null
   attachError: string | null
@@ -27,24 +25,14 @@ type ComposerNoticesProps = {
 }
 
 // Errors and statuses shown above the composer.
-export default function ComposerNotices({ modelsError, retryModelsDisabled, onRetryModels, historyError, attachError, imagesUnreadableBy, atReplyLimit, chatDisabledReason, outOfCredit, inferenceConnected, error, otherRepliesRunning, retryDisabled, onRetry, onTopUp, guest }: ComposerNoticesProps) {
+export default function ComposerNotices({ modelsError, historyError, attachError, imagesUnreadableBy, atReplyLimit, chatDisabledReason, outOfCredit, inferenceConnected, error, otherRepliesRunning, retryDisabled, onRetry, onTopUp, guest }: ComposerNoticesProps) {
   // /api/chat answers 402 when the credit can't cover the reply's worst case.
   const creditError = APICallError.isInstance(error) && error.statusCode === 402
   // A 401 on a free message means they've run out, which the guest card says.
   const guestLimitError = guest !== undefined && APICallError.isInstance(error) && error.statusCode === 401
   return (
     <>
-      {modelsError && (
-        <div role="alert" className="mb-3 flex items-center justify-between gap-3 text-sm text-red-700 dark:text-red-200">
-          <p>{modelsError}</p>
-          <button
-            type="button"
-            disabled={retryModelsDisabled}
-            onClick={onRetryModels}
-            className="shrink-0 rounded-md px-2 py-1 underline underline-offset-4 disabled:opacity-40"
-          >Retry</button>
-        </div>
-      )}
+      {modelsError && <Notice tone="error">{modelsError}</Notice>}
       {historyError && <Notice tone="error">{historyError}</Notice>}
       {attachError && <Notice tone="error">{attachError}</Notice>}
       {imagesUnreadableBy !== undefined && (

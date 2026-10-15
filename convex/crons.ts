@@ -43,4 +43,14 @@ crons.interval(
   {},
 );
 
+// Refreshes the chat model catalog from the provider, so the app never
+// fetches it per page load. Hourly keeps billing prices close to the
+// provider's.
+crons.interval(
+  "refresh model catalog",
+  { hours: 1 },
+  internal.models.actions.refresh.run,
+  {},
+);
+
 export default crons;

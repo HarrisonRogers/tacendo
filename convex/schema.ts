@@ -3,6 +3,7 @@ import { defineSchema } from "convex/server";
 import { billingSchema } from "./billing/schemas/billingSchema";
 import { chatsSchema } from "./chats/schemas/chatsSchema";
 import { guestsSchema } from "./guests/schemas/guestsSchema";
+import { modelsSchema } from "./models/schemas/modelsSchema";
 import { usersSchema } from "./users/schemas/usersSchema";
 import { vaultsSchema } from "./vaults/schemas/vaultsSchema";
 
@@ -16,4 +17,5 @@ export default defineSchema({
   ...chatsSchema(),
   ...billingSchema(),
   ...guestsSchema(),
+  ...modelsSchema(),
 });

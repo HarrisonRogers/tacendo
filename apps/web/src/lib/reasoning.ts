@@ -14,3 +14,8 @@ export const standardReasoningControl: ReasoningControl = {
   ],
   defaultValue: 'low',
 };
+
+// Adds the effort control to a catalog model that advertises reasoning_effort.
+export function withReasoningControl<T extends { supportsReasoningEffort: boolean }>(model: T) {
+  return { ...model, reasoning: model.supportsReasoningEffort ? standardReasoningControl : null };
+}

@@ -33,6 +33,11 @@ import type * as guests_schemas_guestsSchema from "../guests/schemas/guestsSchem
 import type * as http from "../http.js";
 import type * as lib_access from "../lib/access.js";
 import type * as lib_ciphertext from "../lib/ciphertext.js";
+import type * as models_actions_refresh from "../models/actions/refresh.js";
+import type * as models_lib_fetchCatalog from "../models/lib/fetchCatalog.js";
+import type * as models_mutations_catalog from "../models/mutations/catalog.js";
+import type * as models_queries_catalog from "../models/queries/catalog.js";
+import type * as models_schemas_modelsSchema from "../models/schemas/modelsSchema.js";
 import type * as users_actions_signIn from "../users/actions/signIn.js";
 import type * as users_lib_modelPreference from "../users/lib/modelPreference.js";
 import type * as users_lib_solanaSignIn from "../users/lib/solanaSignIn.js";
@@ -77,6 +82,11 @@ declare const fullApi: ApiFromModules<{
   http: typeof http;
   "lib/access": typeof lib_access;
   "lib/ciphertext": typeof lib_ciphertext;
+  "models/actions/refresh": typeof models_actions_refresh;
+  "models/lib/fetchCatalog": typeof models_lib_fetchCatalog;
+  "models/mutations/catalog": typeof models_mutations_catalog;
+  "models/queries/catalog": typeof models_queries_catalog;
+  "models/schemas/modelsSchema": typeof models_schemas_modelsSchema;
   "users/actions/signIn": typeof users_actions_signIn;
   "users/lib/modelPreference": typeof users_lib_modelPreference;
   "users/lib/solanaSignIn": typeof users_lib_solanaSignIn;

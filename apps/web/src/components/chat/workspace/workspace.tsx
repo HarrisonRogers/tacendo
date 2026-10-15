@@ -216,8 +216,6 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
         <footer className="mx-auto w-full max-w-3xl shrink-0 px-5 pt-3 pb-5 sm:px-8">
           <ComposerNotices
             modelsError={catalog.error}
-            retryModelsDisabled={catalog.loading || busy}
-            onRetryModels={catalog.retry}
             historyError={historyError ?? shown.saveError}
             attachError={attachments.error}
             imagesUnreadableBy={imagesUnsupported ? selected?.name : undefined}

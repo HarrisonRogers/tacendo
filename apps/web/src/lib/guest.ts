@@ -4,8 +4,6 @@
 // shows, since anyone can clear it.
 
 export const GUEST_MESSAGE_LIMIT = 3
-// Free messages use the cheapest few models that answer without reasoning.
-export const GUEST_MODEL_COUNT = 3
 export const GUEST_MAX_OUTPUT_TOKENS = 1024
 // Plaintext bytes in one free message, which leaves no room for files.
 export const GUEST_MAX_MESSAGE_BYTES = 8_000

@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useQuery } from 'convex/react'
+import { api } from '@convex/_generated/api'
+import type { FunctionReturnType } from 'convex/server'
 import ModelProviderIcon from '../modelProviderIcon'
-import { getModels } from '../../../functions/models'
 import type { ChatSession } from '../../../hooks/useChatSessions'
 import { chatModel } from '../../../lib/historyMessages'
-import type { ReasoningValue } from '../../../lib/reasoning'
+import { withReasoningControl, type ReasoningControl, type ReasoningValue } from '../../../lib/reasoning'
 
-type CatalogModel = Awaited<ReturnType<typeof getModels>>['models'][number]
+type ListedModel = NonNullable<FunctionReturnType<typeof api.models.queries.catalog.list>>['models'][number]
+type CatalogModel = ListedModel & { reasoning: ReasoningControl | null }
 
 const NO_EFFORTS: string[] = []
 
@@ -38,7 +41,9 @@ export function useModelCatalog({ guestMode, shown, defaultModel }: ModelCatalog
   const [reasoningSelections, setReasoningSelections] = useState<Record<string, ReasoningValue>>({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [retries, setRetries] = useState(0)
+  // The stored catalog (convex/models): undefined while loading, null before
+  // its first refresh. Convex pushes changes, so there's nothing to retry.
+  const catalog = useQuery(api.models.queries.catalog.list)
 
   // The models as the composer lists them.
   const composerModels = useMemo(() => [
@@ -55,36 +60,31 @@ export function useModelCatalog({ guestMode, shown, defaultModel }: ModelCatalog
     })),
   ], [models, lockedModels, guestMode])
 
+  // Reruns only when the stored catalog changes (convex/models), never per load.
   useEffect(() => {
-    let cancelled = false
-    setLoading(true)
-    setError(null)
-    void getModels().then(catalog => {
-      if (cancelled) return
-      // Visitors only see the models offered for free messages.
-      const offered = guestMode ? catalog.models.filter(model => model.guestAllowed) : catalog.models
-      // Visitors start on the cheapest, unless the app default is offered.
-      const cheapest = offered.reduce<typeof offered[number] | undefined>((best, model) =>
-        !best || model.inputPrice + model.outputPrice < best.inputPrice + best.outputPrice ? model : best, undefined)
-      const fallback = offeredModel(offered, catalog.defaultModel) ?? (guestMode ? cheapest : offered[0])?.key ?? ''
-      setError(catalog.error ?? (offered.length ? null : 'Free messages aren’t available right now. Connect your wallet to chat.'))
-      setModels(offered)
-      setLockedModels(guestMode ? catalog.models.filter(model => !model.guestAllowed) : [])
-      setAppDefaultModel(fallback)
-      // The shown chat's last model, else the current choice, else the default.
-      setSelectedModel(current => offeredModel(
-        offered,
-        chatModel(shownRef.current.chat.messages),
-        current,
-        defaultModelRef.current,
-      ) ?? fallback)
-    }).catch(() => {
-      if (!cancelled) setError('Unable to load models. Please retry.')
-    }).finally(() => {
-      if (!cancelled) setLoading(false)
-    })
-    return () => { cancelled = true }
-  }, [retries, guestMode])
+    if (catalog === undefined) return
+    const all = catalog?.models.map(withReasoningControl) ?? []
+    // Visitors only see the models offered for free messages.
+    const offered = guestMode ? all.filter(model => model.guestAllowed) : all
+    // Visitors start on the cheapest, unless the app default is offered.
+    const cheapest = offered.reduce<typeof offered[number] | undefined>((best, model) =>
+      !best || model.inputPrice + model.outputPrice < best.inputPrice + best.outputPrice ? model : best, undefined)
+    const fallback = offeredModel(offered, catalog?.defaultModel) ?? (guestMode ? cheapest : offered[0])?.key ?? ''
+    setError(!all.length
+      ? 'No chat models are currently available. They’ll appear here once they’re back.'
+      : offered.length ? null : 'Free messages aren’t available right now. Connect your wallet to chat.')
+    setModels(offered)
+    setLockedModels(guestMode ? all.filter(model => !model.guestAllowed) : [])
+    setAppDefaultModel(fallback)
+    // The shown chat's last model, else the current choice, else the default.
+    setSelectedModel(current => offeredModel(
+      offered,
+      chatModel(shownRef.current.chat.messages),
+      current,
+      defaultModelRef.current,
+    ) ?? fallback)
+    setLoading(false)
+  }, [catalog, guestMode])
 
   // Each chat opens on the model it last used. A new chat, or one whose model
   // is no longer offered or was saved before models were recorded, opens on
@@ -137,7 +137,6 @@ export function useModelCatalog({ guestMode, shown, defaultModel }: ModelCatalog
     composerModels,
     loading,
     error,
-    retry: () => setRetries(value => value + 1),
     selectedModel,
     selectModel: setSelectedModel,
     selected,
@@ -149,3 +148,4 @@ export function useModelCatalog({ guestMode, shown, defaultModel }: ModelCatalog
     requestOptionsFor,
   }
 }
+

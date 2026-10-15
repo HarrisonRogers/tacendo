@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useQuery } from 'convex/react'
+import { api } from '@convex/_generated/api'
 import DefaultModelForm from './defaultModelForm'
 import ThemeTabs from './themeTabs'
 import LegalLinks from '../ui/legalLinks'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog'
-import { getModels } from '../../functions/models'
 
 type SettingsDialogProps = {
   open: boolean
@@ -35,24 +35,10 @@ export default function SettingsDialog({ open, onOpenChange, savedModel }: Setti
   )
 }
 
-type Catalog = Awaited<ReturnType<typeof getModels>>
-
-// Mounted only while the dialog is open, so the catalog is fetched on open and
-// the form starts from the latest saved value.
+// Mounted only while the dialog is open, so the form starts from the latest
+// saved value. The catalog is usually already loaded for the composer.
 function DefaultModelSection({ savedModel }: { savedModel: string | null }) {
-  const [catalog, setCatalog] = useState<Catalog | null>(null)
-  const [retry, setRetry] = useState(0)
-
-  useEffect(() => {
-    let cancelled = false
-    setCatalog(null)
-    void getModels().then(result => {
-      if (!cancelled) setCatalog(result)
-    }).catch(() => {
-      if (!cancelled) setCatalog({ models: [], defaultModel: '', error: 'Unable to load models. Please retry.' })
-    })
-    return () => { cancelled = true }
-  }, [retry])
+  const catalog = useQuery(api.models.queries.catalog.list)
 
   return (
     <section aria-labelledby="default-model-heading">
@@ -60,17 +46,12 @@ function DefaultModelSection({ savedModel }: { savedModel: string | null }) {
       <p className="mt-1 text-sm text-muted-foreground">
         Saved to your account and selected for new sessions. You can still switch models for any chat in the composer.
       </p>
-      {!catalog ? (
+      {catalog === undefined ? (
         <div className="mt-6 h-10 animate-pulse rounded-lg bg-accent" aria-busy />
-      ) : catalog.error ? (
-        <div role="alert" className="mt-6 flex items-center justify-between gap-3 text-sm text-red-700 dark:text-red-200">
-          <p>{catalog.error}</p>
-          <button
-            type="button"
-            onClick={() => setRetry(value => value + 1)}
-            className="shrink-0 rounded-md px-2 py-1 underline underline-offset-4"
-          >Retry</button>
-        </div>
+      ) : !catalog?.models.length ? (
+        <p role="alert" className="mt-6 text-sm text-red-700 dark:text-red-200">
+          No chat models are currently available. They’ll appear here once they’re back.
+        </p>
       ) : (
         <DefaultModelForm models={catalog.models} appDefault={catalog.defaultModel} saved={savedModel} />
       )}

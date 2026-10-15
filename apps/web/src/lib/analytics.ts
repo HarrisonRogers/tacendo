@@ -11,8 +11,8 @@ const HOST = (import.meta.env.VITE_POSTHOG_HOST as string | undefined)?.trim() |
 
 let started = false
 
-// Query strings and fragments can hold a prompt (/chat?prompt=) or sign-in
-// keys (/mobile-auth?key=), and some path segments are identifiers or secrets.
+// Query strings and fragments can hold a prompt (/chat?prompt=), and some
+// path segments are identifiers or secrets.
 function sanitizePath(path: string) {
   return path
     .replace(/^\/chat\/[^/]+/, '/chat/:chatId')

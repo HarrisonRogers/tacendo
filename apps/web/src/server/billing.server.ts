@@ -12,7 +12,7 @@ export type UsageOutcome =
   | { kind: 'estimate'; inputTokens: number; outputTokens: number }
   | { kind: 'release' };
 
-function billingConfig() {
+export function billingConfig() {
   const url = (process.env.CONVEX_URL ?? process.env.VITE_CONVEX_URL)?.trim();
   const serverSecret = process.env.BILLING_SERVER_SECRET?.trim();
   return url && serverSecret ? { url, serverSecret } : null;
