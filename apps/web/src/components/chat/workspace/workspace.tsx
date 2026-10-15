@@ -11,7 +11,7 @@ import { AiDisclaimer, IncognitoNote, StorageNote } from './footerNotes'
 import { useComposerAppearance } from './composerAppearance'
 import { useComposerAttachments } from './useComposerAttachments'
 import { useExitFade } from './useExitFade'
-import { useModelCatalog } from './useModelCatalog'
+import { useModelCatalog, type ListedCatalog } from './useModelCatalog'
 import { useWorkspaceChats } from './useWorkspaceChats'
 import ChatSidebar, { type ChatSection } from '../../sidebar/chatSidebar'
 import type { WorkspaceAccount } from '../../sidebar/sidebarAccount'
@@ -49,6 +49,9 @@ type WorkspaceProps = {
   // The user's saved default model, selected when the catalog loads or the
   // default changes, if it's available. Otherwise the app default is used.
   defaultModel?: string | null
+  // The model catalog the page loaded with, so the models show before the
+  // live catalog arrives.
+  initialCatalog?: ListedCatalog
   // When set, sending is disabled until the user tops up. The server still
   // refuses replies the remaining credit can't cover.
   outOfCredit?: boolean
@@ -79,7 +82,7 @@ type WorkspaceProps = {
   onReadyChange?: (ready: boolean) => void
 }
 
-export default function Workspace({ description, inferenceConnected, getAccessToken, account, chatDisabledReason, history, defaultModel, outOfCredit, creditLoading, initialPrompt, onInitialPromptHandled, onTopUp, onReplyDone, chatId: urlChatId, onOpenChat, guest, enter = true, onReadyChange }: WorkspaceProps) {
+export default function Workspace({ description, inferenceConnected, getAccessToken, account, chatDisabledReason, history, defaultModel, initialCatalog, outOfCredit, creditLoading, initialPrompt, onInitialPromptHandled, onTopUp, onReplyDone, chatId: urlChatId, onOpenChat, guest, enter = true, onReadyChange }: WorkspaceProps) {
   const pageRef = useRef<HTMLDivElement>(null)
   const exiting = useExitFade(pageRef)
   // Remounting the composer clears it, e.g. when another chat is shown.
@@ -98,7 +101,7 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
       setComposerKey(key => key + 1)
     },
   })
-  const catalog = useModelCatalog({ guestMode: Boolean(guest), shown, defaultModel })
+  const catalog = useModelCatalog({ guestMode: Boolean(guest), shown, defaultModel, initialCatalog })
   const { selected, selectedModel } = catalog
   const composerAppearance = useComposerAppearance()
   const activeChatId = shown.saved ? shown.id : null

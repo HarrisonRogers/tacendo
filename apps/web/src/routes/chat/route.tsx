@@ -61,7 +61,7 @@ const WorkspaceReadyContext = createContext<(ready: boolean) => void>(() => {});
 // stage instead would remount it, and flash, every time a stage finished.
 // The page fades in once, as a whole.
 function ChatWorkspace() {
-  const { description } = Route.useLoaderData();
+  const { description, catalog } = Route.useLoaderData();
   const { chatId } = useParams({ strict: false });
   const [ready, setReady] = useState(false);
   return (
@@ -75,7 +75,7 @@ function ChatWorkspace() {
             <SignedInWorkspace />
           </AuthGate>
         </WorkspaceReadyContext.Provider>
-        {!ready && <WorkspaceSkeleton description={description} chatOpen={Boolean(chatId)} />}
+        {!ready && <WorkspaceSkeleton description={description} chatOpen={Boolean(chatId)} catalog={catalog ?? undefined} />}
       </div>
     </div>
   );
@@ -111,7 +111,7 @@ const noAccessToken = async () => null;
 // useAccountDeviceHistory). The count of free messages kept in this browser
 // only decides what's shown; /api/chat enforces the limit itself.
 function GuestWorkspace({ onConnectWallet }: { onConnectWallet: () => void }) {
-  const { description, inferenceConnected } = Route.useLoaderData();
+  const { description, inferenceConnected, catalog } = Route.useLoaderData();
   const { prompt } = Route.useSearch();
   const { chatId, openChat, clearPrompt } = useChatNavigation();
   const onReadyChange = useContext(WorkspaceReadyContext);
@@ -131,6 +131,7 @@ function GuestWorkspace({ onConnectWallet }: { onConnectWallet: () => void }) {
     <Workspace
       description={description}
       inferenceConnected={inferenceConnected}
+      initialCatalog={catalog ?? undefined}
       getAccessToken={noAccessToken}
       history={history}
       guest={guest}
@@ -192,7 +193,7 @@ function SignedInWorkspaceView({
   address: string;
   history: WorkspaceHistory;
 }) {
-  const { description, inferenceConnected } = Route.useLoaderData();
+  const { description, inferenceConnected, catalog } = Route.useLoaderData();
   const { prompt } = Route.useSearch();
   const { chatId, openChat, clearPrompt } = useChatNavigation();
   const onReadyChange = useContext(WorkspaceReadyContext);
@@ -254,6 +255,7 @@ function SignedInWorkspaceView({
         onReadyChange={onReadyChange}
         description={description}
         inferenceConnected={inferenceConnected}
+        initialCatalog={catalog ?? undefined}
         getAccessToken={getAccessToken}
         account={account}
         history={history}

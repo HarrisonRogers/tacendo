@@ -16,17 +16,21 @@ export type BillingPricing = {
   cachedInputUsdNanosPerMillion?: bigint;
 };
 
-function toModel({ pricing: _pricing, ...model }: StoredModel) {
-  return withReasoningControl(model);
+function toListedModel({ pricing: _pricing, ...model }: StoredModel) {
+  return model;
 }
 
 type StoredCatalog = NonNullable<FunctionReturnType<typeof api.models.queries.catalog.withPricing>>;
 type StoredModel = StoredCatalog['models'][number];
-type Model = ReturnType<typeof toModel>;
+type Model = ReturnType<typeof withReasoningControl<ListedCatalog['models'][number]>>;
+
+// The catalog as api.models.queries.catalog.list returns it to browsers.
+export type ListedCatalog = NonNullable<FunctionReturnType<typeof api.models.queries.catalog.list>>;
 
 // Pricing is kept server-side, out of the model list sent to clients.
 type Catalog = {
   provider: InferenceProvider['name'];
+  listed: ListedCatalog;
   models: Model[];
   pricing: Map<string, BillingPricing>;
 };
@@ -50,6 +54,17 @@ export async function readBillingPricing(modelId: string, provider = readInferen
   return (await readCatalog(provider)).pricing.get(modelId) ?? null;
 }
 
+// The model list the /chat page loads with, so the composer has its models
+// before the browser's Convex connection (which waits on sign-in) is up.
+// Null if it can't be read; the page then waits for the live query.
+export async function readListedCatalog(provider = readInferenceProvider()): Promise<ListedCatalog | null> {
+  try {
+    return (await readCatalog(provider)).listed;
+  } catch {
+    return null;
+  }
+}
+
 async function readCatalog(provider: InferenceProvider): Promise<Catalog> {
   const catalog = cache && cache.expiresAt > Date.now()
     ? cache
@@ -63,9 +78,11 @@ async function loadCatalog(): Promise<Catalog> {
   try {
     const stored = await fetchStoredCatalog();
     if (!stored) throw new Error('No catalog has been stored yet.');
+    const listed = { defaultModel: stored.defaultModel, models: stored.models.map(toListedModel) };
     const catalog = {
       provider: stored.provider,
-      models: stored.models.map(toModel),
+      listed,
+      models: listed.models.map(withReasoningControl),
       pricing: new Map(stored.models.map(model => [model.key, model.pricing])),
       expiresAt: Date.now() + 60_000,
     };
