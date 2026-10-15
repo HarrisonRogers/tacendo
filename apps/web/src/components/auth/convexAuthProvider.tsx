@@ -28,7 +28,7 @@ export function hasStoredSession() {
 }
 
 // Convex Auth keeps the session in this browser's localStorage and refreshes
-// the 1-hour access token before it expires. Wallet sign-in has no OAuth or
+// the 7-day access token (convex/auth.ts) before it expires. Wallet sign-in has no OAuth or
 // magic-link redirects, so a ?code= in the URL is never treated as one.
 export default function ConvexAuthProvider({ children }: { children: ReactNode }) {
   return (
