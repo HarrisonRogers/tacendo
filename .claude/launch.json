@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "launch-videos",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["marketing/launchVideos/server.mjs"],
+      "port": 4317
+    }
+  ]
+}
