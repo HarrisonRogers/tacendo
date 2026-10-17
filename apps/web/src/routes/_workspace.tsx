@@ -217,7 +217,7 @@ function SignedInWorkspaceView({
   const onReadyChange = useContext(WorkspaceReadyContext);
   const getAccessToken = useAccessToken();
   const { signOut: endSession } = useAuthActions();
-  const { userId, status, openSync, promptSync, lock } = useSync();
+  const { userId, status, openSync, promptSync, lock, setReplyRunning } = useSync();
   // Already loaded by SignedInWorkspace; this shares its subscription.
   const user = useQuery(api.users.queries.current.get);
   const credit = useQuery(api.billing.queries.account.get);
@@ -292,6 +292,7 @@ function SignedInWorkspaceView({
         onInitialPromptHandled={clearPrompt}
         onTopUp={openCredits}
         onReplyDone={promptSync}
+        onReplyRunningChange={setReplyRunning}
         chatId={chatId}
         onOpenChat={openChat}
         panel={panel}

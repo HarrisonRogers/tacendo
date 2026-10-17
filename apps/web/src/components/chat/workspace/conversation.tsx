@@ -18,10 +18,14 @@ type ConversationProps = {
   // The model is reasoning, so the reply's own thought line shows progress.
   thinking: boolean
   timing?: ChatTiming
+  // Sends the latest user message again, discarding the reply to it.
+  onRetry: (messageId: string) => void
+  retryDisabled: boolean
 }
 
-export default function Conversation({ messages, busy, waitingForText, thinking, timing }: ConversationProps) {
+export default function Conversation({ messages, busy, waitingForText, thinking, timing, onRetry, retryDisabled }: ConversationProps) {
   const lastMessage = messages.at(-1)
+  const lastUserMessage = messages.filter(message => message.role === 'user').at(-1)
   return (
     <MessageScrollerProvider autoScroll>
       <MessageScroller className="flex-1">
@@ -33,6 +37,8 @@ export default function Conversation({ messages, busy, waitingForText, thinking,
                 message={message}
                 reasoningLive={thinking && message.id === lastMessage?.id}
                 reasoningTime={timing?.reasoning.get(message.id)}
+                onRetry={message.id === lastUserMessage?.id ? () => onRetry(message.id) : undefined}
+                retryDisabled={retryDisabled}
               />
             ))}
             {busy && !thinking && (

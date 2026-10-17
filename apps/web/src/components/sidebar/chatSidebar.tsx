@@ -300,7 +300,7 @@ export default function ChatSidebar({ sections, activeChatId, account, onConnect
             </div>
           ) : (
             // Locking or unlocking reloads the workspace, which stops every reply.
-            <SidebarAccount account={account} syncDisabled={Boolean(runningChatIds?.size)} />
+            <SidebarAccount account={account} replyRunning={Boolean(runningChatIds?.size)} />
           )}
         </SidebarFooter>
         <SidebarRail />

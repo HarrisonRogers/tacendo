@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { createContext, useContext, useState, type ReactNode } from 'react'
 import { useForm, type AnyFieldApi } from '@tanstack/react-form'
 import { useMutation } from 'convex/react'
 import { ConvexError } from 'convex/values'
@@ -25,6 +25,10 @@ export type StoredVault = {
   recoveryWrappedKey: EncryptedBlob
   passkeys: StoredPasskey[]
 }
+
+// True while a reply is running in the workspace. Finishing setup or unlock
+// remounts the workspace, which stops it, so each screen warns first.
+export const ReplyRunningContext = createContext(false)
 
 type VaultFormProps = { userId: string, onUnlock: (masterKey: CryptoKey) => void }
 
@@ -335,6 +339,7 @@ function VaultScreen({ title, description, onSubmit, children }: {
   onSubmit?: () => Promise<void>
   children?: ReactNode
 }) {
+  const replyRunning = useContext(ReplyRunningContext)
   return (
     <form
       noValidate
@@ -346,6 +351,11 @@ function VaultScreen({ title, description, onSubmit, children }: {
     >
       <DialogTitle className="pr-8 text-xl tracking-tight text-foreground">{title}</DialogTitle>
       <DialogDescription className="mt-2 text-muted-foreground">{description}</DialogDescription>
+      {replyRunning && (
+        <p role="status" className="mt-4 rounded-xl bg-amber-400/10 px-4 py-3 text-sm text-amber-800 dark:text-amber-200">
+          A reply is still being written. Continuing will stop it, and that reply won’t be saved.
+        </p>
+      )}
       {children}
     </form>
   )

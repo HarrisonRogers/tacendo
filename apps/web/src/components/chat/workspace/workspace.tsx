@@ -67,6 +67,8 @@ type WorkspaceProps = {
   onTopUp?: () => void
   // Called when a reply, in any chat, finishes and is saved.
   onReplyDone?: () => void
+  // Told whether a reply is running in any chat; told false on unmount.
+  onReplyRunningChange?: (running: boolean) => void
   // The chat in the URL, when chats have URLs. The workspace follows it,
   // including back and forward.
   chatId?: string
@@ -85,7 +87,7 @@ type WorkspaceProps = {
   panel?: ReactNode
 }
 
-export default function Workspace({ description, inferenceConnected, getAccessToken, account, chatDisabledReason, history, defaultModel, initialCatalog, outOfCredit, creditLoading, initialPrompt, onInitialPromptHandled, onTopUp, onReplyDone, chatId: urlChatId, onOpenChat, guest, enter = true, onReadyChange, panel }: WorkspaceProps) {
+export default function Workspace({ description, inferenceConnected, getAccessToken, account, chatDisabledReason, history, defaultModel, initialCatalog, outOfCredit, creditLoading, initialPrompt, onInitialPromptHandled, onTopUp, onReplyDone, onReplyRunningChange, chatId: urlChatId, onOpenChat, guest, enter = true, onReadyChange, panel }: WorkspaceProps) {
   const pageRef = useRef<HTMLDivElement>(null)
   const exiting = useExitFade(pageRef)
   // Remounting the composer clears it, e.g. when another chat is shown.
@@ -104,6 +106,12 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
       setComposerKey(key => key + 1)
     },
   })
+  const replyRunning = sessions.running.size > 0
+  useEffect(() => {
+    if (!replyRunning || !onReplyRunningChange) return
+    onReplyRunningChange(true)
+    return () => onReplyRunningChange(false)
+  }, [replyRunning, onReplyRunningChange])
   const catalog = useModelCatalog({ guestMode: Boolean(guest), shown, defaultModel, initialCatalog })
   const { selected, selectedModel } = catalog
   const composerAppearance = useComposerAppearance()
@@ -220,6 +228,10 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
                 waitingForText={waitingForText}
                 thinking={thinking}
                 timing={sessions.timing(shown.id)}
+                retryDisabled={busy || !canSend}
+                // Keeps the user message and drops the reply after it, so the
+                // prompt is sent again as-is.
+                onRetry={messageId => { void regenerate({ messageId, body: requestOptions }) }}
               />
             )}
 

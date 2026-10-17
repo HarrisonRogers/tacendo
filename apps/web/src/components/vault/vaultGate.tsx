@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useQuery } from 'convex/react'
 import { api } from '@convex/_generated/api'
 import type { Id } from '@convex/_generated/dataModel'
-import { SetupVault, UnlockVault } from './vaultForms'
+import { ReplyRunningContext, SetupVault, UnlockVault } from './vaultForms'
 import { Dialog, DialogContent } from '../ui/dialog'
 import { toast } from '../ui/toast'
 import { forgetVaultKey, rememberedVaultKey, rememberVaultKey } from '../../lib/vaultKeyStore'
@@ -25,6 +25,9 @@ type SyncControls = {
   // Synced history registers a function that resolves once its pending saves
   // settle; returns an unregister function.
   trackSaves: (flush: () => Promise<void>) => () => void
+  // Told whether a reply is running, so setup and unlock can warn that
+  // finishing them stops it.
+  setReplyRunning: (running: boolean) => void
 }
 
 const SyncContext = createContext<SyncControls | null>(null)
@@ -93,6 +96,7 @@ export default function VaultGate({ userId, fallback, children }: { userId: Id<'
   // True until this device's remembered key, if any, has been checked.
   const [restoring, setRestoring] = useState(true)
   const [screen, setScreen] = useState<'setup' | 'unlock' | 'closed'>('closed')
+  const [replyRunning, setReplyRunning] = useState(false)
   // Set when the user locks synced chats, so replies don't offer to unlock
   // them again this visit.
   const lockedOnPurposeRef = useRef(false)
@@ -174,7 +178,7 @@ export default function VaultGate({ userId, fallback, children }: { userId: Id<'
     setScreen(status === 'locked' ? 'unlock' : 'setup')
   }, [status, screen, userId])
   const controls = useMemo(
-    () => ({ userId, status, masterKey, openSync, promptSync, lock, trackSaves }),
+    () => ({ userId, status, masterKey, openSync, promptSync, lock, trackSaves, setReplyRunning }),
     [userId, status, masterKey, openSync, promptSync, lock, trackSaves],
   )
 
@@ -192,7 +196,7 @@ export default function VaultGate({ userId, fallback, children }: { userId: Id<'
       {/* A stray click outside shouldn't discard an unsaved recovery key. */}
       <Dialog open={dialog !== null} disablePointerDismissal onOpenChange={open => { if (!open) close() }}>
         <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
-          {dialog}
+          <ReplyRunningContext.Provider value={replyRunning}>{dialog}</ReplyRunningContext.Provider>
         </DialogContent>
       </Dialog>
     </SyncContext.Provider>

@@ -30,9 +30,10 @@ export const menuItemClass = 'flex cursor-default items-center gap-2 rounded-lg 
 
 // The menu content isn't portalled: on mobile the sidebar is a modal Radix
 // sheet, which blocks pointer events on popups rendered outside it.
-// `syncDisabled` holds the sync action while a reply is running, since locking
-// or unlocking remounts the workspace and would drop the reply.
-export default function SidebarAccount({ account, syncDisabled }: { account?: WorkspaceAccount, syncDisabled?: boolean }) {
+// `replyRunning` warns on the sync action while a reply is running, since
+// locking or unlocking remounts the workspace and stops the reply. Setup and
+// unlock warn again in their dialog before finishing.
+export default function SidebarAccount({ account, replyRunning }: { account?: WorkspaceAccount, replyRunning?: boolean }) {
   const [copied, setCopied] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const { isMobile, setOpenMobile } = useSidebar()
@@ -118,7 +119,6 @@ export default function SidebarAccount({ account, syncDisabled }: { account?: Wo
           {sync && syncItem && (
             <DropdownMenu.Item
               className={menuItemClass}
-              disabled={syncDisabled}
               onSelect={() => {
                 // Sync setup and unlock open a dialog, which the mobile sidebar
                 // sheet would block.
@@ -127,7 +127,12 @@ export default function SidebarAccount({ account, syncDisabled }: { account?: Wo
               }}
             >
               <syncItem.icon />
-              {syncItem.label}
+              <span className="flex flex-col">
+                {syncItem.label}
+                {replyRunning && (
+                  <span className="text-xs text-amber-700 dark:text-amber-200">Stops the reply in progress</span>
+                )}
+              </span>
             </DropdownMenu.Item>
           )}
           {onOpenSettings && (
