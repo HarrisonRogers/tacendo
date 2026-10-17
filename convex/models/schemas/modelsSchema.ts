@@ -29,11 +29,27 @@ export const catalogModel = v.object({
 
 export type CatalogModel = Infer<typeof catalogModel>;
 
+// A decision model, offered on the Decide page rather than in chat. It answers
+// one typed question (yes/no, pick one, or rate on a scale) with
+// probabilities instead of text, through the provider's System One endpoint.
+export const decisionModel = v.object({
+  key: v.string(),
+  name: v.string(),
+  company: v.string(),
+  privacy: modelPrivacy,
+  pricing: billingModelPricing,
+});
+
+export type DecisionModel = Infer<typeof decisionModel>;
+
 export function modelsSchema() {
   return {
     // The selected provider's chat models, refreshed by a cron
     // (models.actions.refresh) so browsers never call the provider.
     models: defineTable(catalogModel).index("by_key", ["key"]),
+
+    // The provider's decision models, refreshed with the chat models.
+    decisionModels: defineTable(decisionModel).index("by_key", ["key"]),
 
     // One row: the provider the models came from and the app default model.
     // Replaced together with the models.

@@ -2,9 +2,7 @@ import { v } from "convex/values";
 import { internalMutation, mutation } from "../../_generated/server";
 import { internal } from "../../_generated/api";
 import { requireActiveUser } from "../../lib/access";
-
-// Messages can be up to 512 KiB each, so delete a few per transaction.
-const DELETE_BATCH = 16;
+import { DELETE_BATCH, deleteMessagesFrom } from "../lib/messages";
 
 // Deletes one of the caller's chats. The chat disappears from the list right
 // away; its attachments and messages are deleted in batches afterwards.
@@ -55,6 +53,23 @@ export const deleteMessages = internalMutation({
     }
     if (messages.length === DELETE_BATCH) {
       await ctx.scheduler.runAfter(0, internal.chats.mutations.remove.deleteMessages, args);
+    }
+    return null;
+  },
+});
+
+// Deletes the messages left past a chat's end after saveMessage cut it short,
+// in batches. The end is read on each run, so messages saved in the meantime
+// are kept.
+export const trimMessages = internalMutation({
+  args: { chatId: v.id("chats") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const chat = await ctx.db.get("chats", args.chatId);
+    // A deleted chat's messages are removed by deleteMessages.
+    if (!chat || chat.lastSeq === undefined) return null;
+    if (await deleteMessagesFrom(ctx, chat._id, chat.lastSeq + 1)) {
+      await ctx.scheduler.runAfter(0, internal.chats.mutations.remove.trimMessages, args);
     }
     return null;
   },

@@ -22,6 +22,7 @@ function toListedModel({ pricing: _pricing, ...model }: StoredModel) {
 
 type StoredCatalog = NonNullable<FunctionReturnType<typeof api.models.queries.catalog.withPricing>>;
 type StoredModel = StoredCatalog['models'][number];
+type StoredDecisionModel = StoredCatalog['decisionModels'][number];
 type Model = ReturnType<typeof withReasoningControl<ListedCatalog['models'][number]>>;
 
 // The catalog as api.models.queries.catalog.list returns it to browsers.
@@ -33,6 +34,7 @@ type Catalog = {
   listed: ListedCatalog;
   models: Model[];
   pricing: Map<string, BillingPricing>;
+  decisionModels: Map<string, StoredDecisionModel>;
 };
 
 // Each server instance rereads Convex at most once a minute.
@@ -65,6 +67,12 @@ export async function readListedCatalog(provider = readInferenceProvider()): Pro
   }
 }
 
+// A decision model the Decide page offers (convex/models), with its billing
+// price; null if it isn't offered.
+export async function readDecisionModel(modelId: string, provider = readInferenceProvider()) {
+  return (await readCatalog(provider)).decisionModels.get(modelId) ?? null;
+}
+
 async function readCatalog(provider: InferenceProvider): Promise<Catalog> {
   const catalog = cache && cache.expiresAt > Date.now()
     ? cache
@@ -84,6 +92,7 @@ async function loadCatalog(): Promise<Catalog> {
       listed,
       models: listed.models.map(withReasoningControl),
       pricing: new Map(stored.models.map(model => [model.key, model.pricing])),
+      decisionModels: new Map(stored.decisionModels.map(model => [model.key, model])),
       expiresAt: Date.now() + 60_000,
     };
     cache = catalog;

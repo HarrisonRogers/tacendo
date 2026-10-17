@@ -18,4 +18,9 @@ declare module '@tanstack/react-router' {
   interface Register {
     router: ReturnType<typeof getRouter>
   }
+  interface StaticDataRouteOption {
+    // Shown in the workspace layout (routes/_workspace.tsx) in place of the
+    // chat, keeping the sidebar and any running replies.
+    workspacePanel?: boolean
+  }
 }

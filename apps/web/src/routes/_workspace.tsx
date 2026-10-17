@@ -1,36 +1,37 @@
 import { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import { useQuery } from 'convex/react';
 import { useAuthActions } from '@convex-dev/auth/react';
-import { createFileRoute, useParams } from '@tanstack/react-router';
+import { Outlet, createFileRoute, useMatches, useParams } from '@tanstack/react-router';
 import { z } from 'zod';
 import { api } from '@convex/_generated/api';
-import AuthGate from '../../components/auth/authGate';
-import CreditsDialog from '../../components/billing/creditsDialog';
-import BugReportDialog from '../../components/feedback/bugReportDialog';
-import Workspace, { type GuestAccess } from '../../components/chat/workspace/workspace';
-import WorkspaceSkeleton from '../../components/chat/workspace/workspaceSkeleton';
-import SettingsDialog from '../../components/settings/settingsDialog';
-import { toast } from '../../components/ui/toast';
-import type { WorkspaceAccount } from '../../components/sidebar/sidebarAccount';
-import VaultGate, { useSync } from '../../components/vault/vaultGate';
-import { resetAnalytics } from '../../lib/analytics';
+import AuthGate from '../components/auth/authGate';
+import CreditsDialog from '../components/billing/creditsDialog';
+import BugReportDialog from '../components/feedback/bugReportDialog';
+import Workspace, { type GuestAccess } from '../components/chat/workspace/workspace';
+import WorkspaceSkeleton from '../components/chat/workspace/workspaceSkeleton';
+import SettingsDialog from '../components/settings/settingsDialog';
+import { toast } from '../components/ui/toast';
+import type { WorkspaceAccount } from '../components/sidebar/sidebarAccount';
+import VaultGate, { useSync } from '../components/vault/vaultGate';
+import { resetAnalytics } from '../lib/analytics';
 import {
   GUEST_HISTORY_ID,
   GUEST_MESSAGE_LIMIT,
   readGuestMessagesUsed,
   writeGuestMessagesUsed,
-} from '../../lib/guest';
-import { seo } from '../../lib/seo';
-import { forgetVaultKey } from '../../lib/vaultKeyStore';
-import { disconnectWallet } from '../../lib/wallet';
-import { getWorkspaceInfo } from '../../functions/site';
-import { useAccessToken } from '../../hooks/useAccessToken';
-import { useAccountDeviceHistory, useDeviceHistory } from '../../hooks/useDeviceHistory';
-import { useEncryptedHistory } from '../../hooks/useEncryptedHistory';
+} from '../lib/guest';
+import { seo } from '../lib/seo';
+import { forgetVaultKey } from '../lib/vaultKeyStore';
+import { disconnectWallet } from '../lib/wallet';
+import { getWorkspaceInfo } from '../functions/site';
+import { useAccessToken } from '../hooks/useAccessToken';
+import { WorkspaceAccessProvider, type WorkspaceAccess } from '../hooks/useWorkspaceAccess';
+import { useAccountDeviceHistory, useDeviceHistory } from '../hooks/useDeviceHistory';
+import { useEncryptedHistory } from '../hooks/useEncryptedHistory';
 import {
   useWorkspaceHistory,
   type WorkspaceHistory,
-} from '../../hooks/useWorkspaceHistory';
+} from '../hooks/useWorkspaceHistory';
 
 const chatSearchSchema = z.object({
   // A prompt from the home page, sent once the workspace is ready (as a free
@@ -38,18 +39,26 @@ const chatSearchSchema = z.object({
   prompt: z.string().optional().catch(undefined),
 });
 
-// Layout for /chat (a new chat) and /chat/$chatId (a saved chat). The
-// workspace stays mounted while switching chats and follows the URL's chat.
-export const Route = createFileRoute('/chat')({
+// Layout for the workspace: /chat (a new chat), /chat/$chatId (a saved chat)
+// and pages shown beside the chat sidebar, such as /decide. The workspace
+// stays mounted while switching between them and follows the URL's chat; a
+// route with staticData.workspacePanel is shown in place of the chat.
+export const Route = createFileRoute('/_workspace')({
   validateSearch: chatSearchSchema,
   ssr: 'data-only',
   loader: () => getWorkspaceInfo(),
-  // Only on entering /chat, not on every switch between chats.
+  // Only on entering the workspace, not on every switch between chats.
   shouldReload: false,
   // Chats are private, so only the shared /chat card is shown, never a chat's ID.
   head: () => seo({ title: 'Chat', path: '/chat', noindex: true }),
   component: ChatWorkspace,
 });
+
+// The page shown in place of the chat, if the URL is one (e.g. /decide).
+function useWorkspacePanel() {
+  const open = useMatches({ select: matches => matches.some(match => match.staticData.workspacePanel) });
+  return open ? <Outlet /> : undefined;
+}
 
 // Told whether the workspace underneath has loaded its saved chats.
 const WorkspaceReadyContext = createContext<(ready: boolean) => void>(() => {});
@@ -64,6 +73,7 @@ function ChatWorkspace() {
   const { description, catalog } = Route.useLoaderData();
   const { chatId } = useParams({ strict: false });
   const [ready, setReady] = useState(false);
+  const panelOpen = useWorkspacePanel() !== undefined;
   return (
     <div className="chat-enter">
       <div>
@@ -75,7 +85,7 @@ function ChatWorkspace() {
             <SignedInWorkspace />
           </AuthGate>
         </WorkspaceReadyContext.Provider>
-        {!ready && <WorkspaceSkeleton description={description} chatOpen={Boolean(chatId)} catalog={catalog ?? undefined} />}
+        {!ready && <WorkspaceSkeleton description={description} chatOpen={Boolean(chatId)} panelOpen={panelOpen} catalog={catalog ?? undefined} />}
       </div>
     </div>
   );
@@ -127,21 +137,29 @@ function GuestWorkspace({ onConnectWallet }: { onConnectWallet: () => void }) {
     () => ({ messagesLeft: GUEST_MESSAGE_LIMIT - used, onResponse, onConnectWallet }),
     [used, onResponse, onConnectWallet],
   );
+  const access = useMemo<WorkspaceAccess>(
+    () => ({ getAccessToken: noAccessToken, onConnectWallet }),
+    [onConnectWallet],
+  );
+  const panel = useWorkspacePanel();
   return (
-    <Workspace
-      description={description}
-      inferenceConnected={inferenceConnected}
-      initialCatalog={catalog ?? undefined}
-      getAccessToken={noAccessToken}
-      history={history}
-      guest={guest}
-      enter={false}
-      onReadyChange={onReadyChange}
-      initialPrompt={prompt}
-      onInitialPromptHandled={clearPrompt}
-      chatId={chatId}
-      onOpenChat={openChat}
-    />
+    <WorkspaceAccessProvider value={access}>
+      <Workspace
+        description={description}
+        inferenceConnected={inferenceConnected}
+        initialCatalog={catalog ?? undefined}
+        getAccessToken={noAccessToken}
+        history={history}
+        guest={guest}
+        enter={false}
+        onReadyChange={onReadyChange}
+        initialPrompt={panel ? undefined : prompt}
+        onInitialPromptHandled={clearPrompt}
+        chatId={chatId}
+        onOpenChat={openChat}
+        panel={panel}
+      />
+    </WorkspaceAccessProvider>
   );
 }
 
@@ -203,6 +221,9 @@ function SignedInWorkspaceView({
   // Already loaded by SignedInWorkspace; this shares its subscription.
   const user = useQuery(api.users.queries.current.get);
   const credit = useQuery(api.billing.queries.account.get);
+  // Held for as long as the workspace is open, so /decide reads the model
+  // list from this subscription instead of loading it on every visit.
+  useQuery(api.models.queries.catalog.decisionModels);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const openSettings = useCallback(() => setSettingsOpen(true), []);
   const [creditsOpen, setCreditsOpen] = useState(false);
@@ -210,6 +231,11 @@ function SignedInWorkspaceView({
   const [bugReportOpen, setBugReportOpen] = useState(false);
   const openBugReport = useCallback(() => setBugReportOpen(true), []);
   const available = credit?.availableUsdNanos;
+  const panel = useWorkspacePanel();
+  const access = useMemo<WorkspaceAccess>(
+    () => ({ getAccessToken, onTopUp: openCredits }),
+    [getAccessToken, openCredits],
+  );
 
   const signOut = useCallback(async () => {
     // Signing out leaves a new chat as a visitor; this account's chats can't
@@ -249,7 +275,7 @@ function SignedInWorkspaceView({
   );
 
   return (
-    <>
+    <WorkspaceAccessProvider value={access}>
       <Workspace
         enter={false}
         onReadyChange={onReadyChange}
@@ -262,12 +288,13 @@ function SignedInWorkspaceView({
         defaultModel={user?.defaultModel}
         outOfCredit={available !== undefined && available <= 0n}
         creditLoading={credit === undefined}
-        initialPrompt={prompt}
+        initialPrompt={panel ? undefined : prompt}
         onInitialPromptHandled={clearPrompt}
         onTopUp={openCredits}
         onReplyDone={promptSync}
         chatId={chatId}
         onOpenChat={openChat}
+        panel={panel}
       />
       <SettingsDialog
         open={settingsOpen}
@@ -285,6 +312,6 @@ function SignedInWorkspaceView({
         getAccessToken={getAccessToken}
         onOpenChange={setBugReportOpen}
       />
-    </>
+    </WorkspaceAccessProvider>
   );
 }

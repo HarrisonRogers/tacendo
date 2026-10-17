@@ -22,6 +22,7 @@ import type * as billing_queries_config from "../billing/queries/config.js";
 import type * as billing_queries_payments from "../billing/queries/payments.js";
 import type * as billing_schemas_billingSchema from "../billing/schemas/billingSchema.js";
 import type * as chats_lib_attachments from "../chats/lib/attachments.js";
+import type * as chats_lib_messages from "../chats/lib/messages.js";
 import type * as chats_mutations_remove from "../chats/mutations/remove.js";
 import type * as chats_mutations_save from "../chats/mutations/save.js";
 import type * as chats_mutations_upload from "../chats/mutations/upload.js";
@@ -71,6 +72,7 @@ declare const fullApi: ApiFromModules<{
   "billing/queries/payments": typeof billing_queries_payments;
   "billing/schemas/billingSchema": typeof billing_schemas_billingSchema;
   "chats/lib/attachments": typeof chats_lib_attachments;
+  "chats/lib/messages": typeof chats_lib_messages;
   "chats/mutations/remove": typeof chats_mutations_remove;
   "chats/mutations/save": typeof chats_mutations_save;
   "chats/mutations/upload": typeof chats_mutations_upload;

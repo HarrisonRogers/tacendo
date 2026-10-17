@@ -10,6 +10,7 @@ import {
   LockedIcon,
   Route01Icon,
   Shield01Icon,
+  SplitIcon,
   UserIcon,
   Wallet01Icon,
 } from '@hugeicons/core-free-icons'
@@ -173,6 +174,12 @@ export const docsGroups: DocsGroup[] = [
                 against a reviewed list.
               </li>
               <li>
+                <strong className="font-medium text-foreground">Decisions aren’t end-to-end encrypted.</strong>{' '}
+                Questions asked on the Decide page reach our server over HTTPS as readable text, and
+                our server passes them to the decision model’s TEE. See{' '}
+                <Link to="/docs" hash="decisions" className="text-link underline decoration-link-underline underline-offset-4">Decision models</Link>.
+              </li>
+              <li>
                 <strong className="font-medium text-foreground">We don’t set other companies’ policies.</strong>{' '}
                 Phala’s data retention and our hosting provider’s logging are covered by their
                 own terms.
@@ -296,6 +303,31 @@ export const docsGroups: DocsGroup[] = [
               Your browser checks that each reply’s signed receipt records a verified, required
               confidential upstream. It doesn’t fetch and audit that upstream’s own attestation
               evidence; it relies on the gateway’s check, recorded in the receipt.
+            </Note>
+          </>
+        ),
+      },
+      {
+        id: 'decisions',
+        label: 'Decision models',
+        title: 'Decision models are protected differently',
+        icon: SplitIcon,
+        body: (
+          <>
+            <p>
+              The Decide page uses decision models, which answer one typed question (yes or no,
+              pick one, or rate on a scale) with probabilities instead of writing a reply. They run
+              on Phala in a TEE, like the chat models, but they’re reached through a different
+              endpoint that this app doesn’t encrypt to.
+            </p>
+            <List>
+              <li>Your browser sends the question, its options and any details to our server over HTTPS. Our server can read them, then passes them to Phala’s gateway over HTTPS.</li>
+              <li>We don’t intentionally log or store questions or answers, and decisions aren’t saved to your chat history. Only token counts are recorded, for billing.</li>
+              <li>Each decision is checked against your session and paid from your credit, like a chat reply. There are no free decisions without a wallet.</li>
+            </List>
+            <Note>
+              If you need a question protected end to end, ask it in chat instead, where it’s
+              encrypted for Phala’s gateway before it leaves your browser.
             </Note>
           </>
         ),

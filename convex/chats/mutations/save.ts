@@ -1,13 +1,13 @@
 import { ConvexError, v } from "convex/values";
+import { internal } from "../../_generated/api";
 import { mutation } from "../../_generated/server";
 import type { Doc, Id } from "../../_generated/dataModel";
 import { requireActiveUser } from "../../lib/access";
 import { assertBlob, assertWrappedKey, sameBlob } from "../../lib/ciphertext";
 import { encryptedBlob } from "../../vaults/schemas/vaultsSchema";
 import { MAX_ATTACHMENTS_PER_MESSAGE, deleteMessageAttachments } from "../lib/attachments";
+import { MAX_MESSAGE_BYTES, MAX_MESSAGES, deleteMessagesFrom } from "../lib/messages";
 
-const MAX_MESSAGES = 500;
-const MAX_MESSAGE_BYTES = 512 * 1024;
 const MAX_TITLE_BYTES = 1024;
 const CHAT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MESSAGE_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -20,7 +20,9 @@ const MISSING_ATTACHMENTS = "missingAttachments";
 
 // Saves one encrypted message at position `seq`, creating the chat on its
 // first message. The conversation then ends at `seq`: later messages are
-// removed, which is how regenerated replies replace old ones. Retrying with
+// removed, which is how regenerated replies replace old ones. A few are
+// removed here and the rest by trimMessages, so editing early in a long chat
+// stays within the read limit. Retrying with
 // the same arguments is idempotent. `prevMessageId` must name the message
 // saved at `seq - 1`, so a client whose copy is out of date (another device
 // changed the chat) can't leave gaps; it saves its whole copy again instead.
@@ -78,7 +80,7 @@ export const saveMessage = mutation({
         throw new ConvexError("This chat already exists.");
       }
       chatId = chat._id;
-      await ctx.db.patch("chats", chatId, { updatedAt: now });
+      await ctx.db.patch("chats", chatId, { updatedAt: now, lastSeq: args.seq });
     } else {
       if (!args.newChat) throw new ConvexError("Chat not found.");
       assertWrappedKey(args.newChat.wrappedKey);
@@ -89,6 +91,7 @@ export const saveMessage = mutation({
         wrappedKey: args.newChat.wrappedKey,
         title: args.newChat.title,
         updatedAt: now,
+        lastSeq: args.seq,
       });
     }
 
@@ -97,7 +100,10 @@ export const saveMessage = mutation({
         .query("chatMessages")
         .withIndex("by_chatId_and_seq", (q) => q.eq("chatId", chatId).eq("seq", args.seq - 1))
         .unique();
-      if (!prev || prev.clientMessageId !== args.prevMessageId) {
+      // A message past the chat's end is left over from an edit and still
+      // being deleted, so it can't be built on.
+      const pastEnd = chat?.lastSeq !== undefined && args.seq - 1 > chat.lastSeq;
+      if (!prev || prev.clientMessageId !== args.prevMessageId || pastEnd) {
         throw new ConvexError({ code: STALE_HISTORY });
       }
     }
@@ -140,15 +146,8 @@ export const saveMessage = mutation({
       if (owned) slots.push({ index, iv: upload.iv, saved, pending: owned });
     }
 
-    const replaced = await ctx.db
-      .query("chatMessages")
-      .withIndex("by_chatId_and_seq", (q) => q.eq("chatId", chatId).gte("seq", args.seq))
-      .take(MAX_MESSAGES);
-    for (const message of replaced) {
-      if (message.clientMessageId !== args.messageId) {
-        await deleteMessageAttachments(ctx, chatId, message.clientMessageId);
-        await ctx.db.delete("chatMessages", message._id);
-      }
+    if (await deleteMessagesFrom(ctx, chatId, args.seq, args.messageId)) {
+      await ctx.scheduler.runAfter(0, internal.chats.mutations.remove.trimMessages, { chatId });
     }
 
     for (const { index, iv, saved, pending } of slots) {

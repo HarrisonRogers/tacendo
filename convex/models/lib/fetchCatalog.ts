@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { CatalogModel } from "../schemas/modelsSchema";
+import type { CatalogModel, DecisionModel } from "../schemas/modelsSchema";
 
 // Reads the selected provider's public model catalog and keeps the priced
 // text chat models. Needs no API key, and sends nothing about users.
@@ -9,6 +9,7 @@ const GUEST_MODEL_COUNT = 3;
 
 // Upper bound on models kept, well above either provider's catalog.
 export const MAX_CATALOG_MODELS = 500;
+export const MAX_DECISION_MODELS = 50;
 
 // Must match readInferenceProvider in apps/web/src/server/inference.server.ts,
 // which reads NEAR_AI_ENABLED on the app server; set it the same on both.
@@ -53,7 +54,7 @@ const companies = new Map([
   ["meta-llama", "Meta"], ["moonshotai", "Moonshot AI"], ["nvidia", "NVIDIA"],
   ["openai", "OpenAI"], ["phala", "Phala"], ["qwen", "Qwen (Alibaba)"], ["z-ai", "Z.ai"],
   ["zai-org", "Z.ai"], ["anthropic", "Anthropic"], ["nearai", "NEAR AI"],
-  ["x-ai", "xAI"],
+  ["x-ai", "xAI"], ["jaredpalmer", "Jared Palmer"], ["typesafe", "TypeSafe"],
 ]);
 
 const catalogSchema = z.object({
@@ -197,17 +198,34 @@ export async function fetchCatalog() {
   const provider = catalogProvider();
   const entries = await readEntries(provider, AbortSignal.timeout(15_000));
   const models: CatalogModel[] = [];
+  const decisionModels: DecisionModel[] = [];
   for (const model of entries) {
     if (!model.available || (provider.name === "phala" && !model.is_tee) ||
-      !model.input_modalities.includes("text") || !model.output_modalities.includes("text")) continue;
+      !model.input_modalities.includes("text")) continue;
     // Models without a price can't be billed, so they aren't offered.
     const { input, output, cachedInput } = model;
     if (input === null || output === null) continue;
+    const company = companies.get(model.id.split("/")[0].toLowerCase()) ?? model.id.split("/")[0];
+    // Only Phala's decision models are offered: /api/decide calls Phala's
+    // TEE gateway, as /api/chat does.
+    if (model.output_modalities.includes("decisions")) {
+      if (provider.name === "phala") {
+        decisionModels.push({
+          key: model.id,
+          name: model.name?.trim() || model.id,
+          company,
+          privacy: model.privacy,
+          pricing: { inputUsdNanosPerMillion: input, outputUsdNanosPerMillion: output },
+        });
+      }
+      continue;
+    }
+    if (!model.output_modalities.includes("text")) continue;
     const supportsReasoningEffort = model.supported_parameters.includes("reasoning_effort");
     models.push({
       key: model.id,
       name: model.name?.trim() || model.id,
-      company: companies.get(model.id.split("/")[0].toLowerCase()) ?? model.id.split("/")[0],
+      company,
       privacy: model.privacy,
       pricing: {
         inputUsdNanosPerMillion: input,
@@ -224,9 +242,11 @@ export async function fetchCatalog() {
   // catalog, so the last good one is kept instead.
   if (!models.length) throw new Error("The catalog listed no chat models.");
   if (models.length > MAX_CATALOG_MODELS) throw new Error("The catalog listed too many models.");
+  if (decisionModels.length > MAX_DECISION_MODELS) throw new Error("The catalog listed too many decision models.");
   const guestKeys = guestModelKeys(models);
   for (const model of models) model.guestAllowed = guestKeys.has(model.key);
   models.sort((a, b) => a.name.localeCompare(b.name));
+  decisionModels.sort((a, b) => a.name.localeCompare(b.name));
   const defaultModel = models.find((model) => model.key === provider.defaultModel)?.key ?? models[0].key;
-  return { provider: provider.name, defaultModel, models };
+  return { provider: provider.name, defaultModel, models, decisionModels };
 }

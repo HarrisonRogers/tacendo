@@ -13,6 +13,10 @@ export function chatsSchema() {
       wrappedKey: encryptedBlob,
       title: encryptedBlob,
       updatedAt: v.number(),
+      // Position of the last message. Messages past it are left over from an
+      // edit and are being deleted in batches; readers skip them. Unset on
+      // chats last saved before this field existed.
+      lastSeq: v.optional(v.number()),
     })
       .index("by_ownerId_and_clientChatId", ["ownerId", "clientChatId"])
       .index("by_ownerId_and_updatedAt", ["ownerId", "updatedAt"]),

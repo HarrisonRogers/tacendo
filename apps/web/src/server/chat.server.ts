@@ -73,7 +73,7 @@ function errorResponse(message: string, status: number) {
 }
 
 // Reads at most `limit` bytes of the body; null if it's longer.
-async function readBody(request: Request, limit: number) {
+export async function readBody(request: Request, limit: number) {
   if (!request.body) return '';
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];

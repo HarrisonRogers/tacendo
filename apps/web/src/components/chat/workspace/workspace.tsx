@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useChat } from '@ai-sdk/react'
 import PromptBar, { type PromptBarProps } from '../promptBar'
 import WorkspaceHeader from './workspaceHeader'
@@ -80,9 +80,12 @@ type WorkspaceProps = {
   // Told once the saved chats are listed, so a skeleton can stay over the
   // workspace until then; told false on unmount.
   onReadyChange?: (ready: boolean) => void
+  // A page shown in place of the chat (e.g. Decide), beside the same sidebar.
+  // Replies keep streaming in the background while it's open.
+  panel?: ReactNode
 }
 
-export default function Workspace({ description, inferenceConnected, getAccessToken, account, chatDisabledReason, history, defaultModel, initialCatalog, outOfCredit, creditLoading, initialPrompt, onInitialPromptHandled, onTopUp, onReplyDone, chatId: urlChatId, onOpenChat, guest, enter = true, onReadyChange }: WorkspaceProps) {
+export default function Workspace({ description, inferenceConnected, getAccessToken, account, chatDisabledReason, history, defaultModel, initialCatalog, outOfCredit, creditLoading, initialPrompt, onInitialPromptHandled, onTopUp, onReplyDone, chatId: urlChatId, onOpenChat, guest, enter = true, onReadyChange, panel }: WorkspaceProps) {
   const pageRef = useRef<HTMLDivElement>(null)
   const exiting = useExitFade(pageRef)
   // Remounting the composer clears it, e.g. when another chat is shown.
@@ -189,7 +192,7 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
         activeChatId={activeChatId}
         account={account}
         onConnectWallet={guest?.onConnectWallet}
-        newChatDisabled={messages.length === 0 && activeChatId === null && !loadingChat && !urlChatId}
+        newChatDisabled={!panel && messages.length === 0 && activeChatId === null && !loadingChat && !urlChatId}
         runningChatIds={sessions.running}
         replyOutcomes={sessions.outcomes}
         onNewChat={startNewChat}
@@ -201,75 +204,81 @@ export default function Workspace({ description, inferenceConnected, getAccessTo
       <SidebarInset className="h-dvh min-w-0 overflow-hidden bg-background">
         <WorkspaceHeader />
 
-        {messages.length === 0 && loadingChat ? (
-          <div className="flex-1" aria-busy />
-        ) : messages.length === 0 ? (
-          <EmptyChat description={description} />
+        {panel ? (
+          <main className="min-h-0 flex-1 overflow-y-auto">{panel}</main>
         ) : (
-          <Conversation
-            key={composerKey}
-            messages={messages}
-            busy={busy}
-            waitingForText={waitingForText}
-            thinking={thinking}
-            timing={sessions.timing(shown.id)}
-          />
-        )}
+          <>
+            {messages.length === 0 && loadingChat ? (
+              <div className="flex-1" aria-busy />
+            ) : messages.length === 0 ? (
+              <EmptyChat description={description} />
+            ) : (
+              <Conversation
+                key={composerKey}
+                messages={messages}
+                busy={busy}
+                waitingForText={waitingForText}
+                thinking={thinking}
+                timing={sessions.timing(shown.id)}
+              />
+            )}
 
-        <footer className="mx-auto w-full max-w-3xl shrink-0 px-5 pt-3 pb-5 sm:px-8">
-          <ComposerNotices
-            modelsError={catalog.error}
-            historyError={historyError ?? shown.saveError}
-            attachError={attachments.error}
-            imagesUnreadableBy={imagesUnsupported ? selected?.name : undefined}
-            atReplyLimit={atReplyLimit}
-            chatDisabledReason={chatDisabledReason}
-            outOfCredit={outOfCredit}
-            inferenceConnected={inferenceConnected}
-            error={error}
-            otherRepliesRunning={sessions.running.size > 0}
-            retryDisabled={busy || !canSend}
-            onRetry={() => { void regenerate({ body: requestOptions }) }}
-            onTopUp={onTopUp}
-            guest={guest}
-          />
-          {choosesStorage && history && (
-            <KeepOnDeviceToggle
-              checked={!history.isSynced(shown.id)}
-              onChange={checked => history.keepOnDevice(shown.id, checked)}
-            />
-          )}
-          {guest && guest.messagesLeft <= 0 && !busy ? (
-            <GuestLimitCard onConnectWallet={guest.onConnectWallet} />
-          ) : (
-            <PromptBar
-              key={composerKey}
-              {...composerAppearance}
-              defaultDraft={composerKey === 0 ? initialDraft : undefined}
-              models={catalog.composerModels}
-              modelsLoading={catalog.loading}
-              selectedModel={selectedModel}
-              onModelChange={catalog.selectModel}
-              lockedLabel="Connect wallet"
-              efforts={catalog.efforts}
-              reasoningAutomatic={catalog.reasoningAutomatic}
-              selectedEffort={catalog.selectedEffort}
-              onEffortChange={catalog.selectEffort}
-              busy={busy}
-              thinking={waitingForText}
-              sendDisabled={!canSend}
-              onStop={() => { void stop() }}
-              // Free messages are text only.
-              onAttachFiles={guest ? undefined : (files, current) => attachments.attach(files, current, selected?.acceptsImages ?? false)}
-              accept={attachmentAccept({ allowImages: selected?.acceptsImages ?? false })}
-              attachLabel={selected?.acceptsImages ? 'Attach images or files' : 'Attach text files'}
-              onSend={send}
-            />
-          )}
-          <StorageNote storage={!history ? 'memory' : history.isSynced(shown.id) ? 'synced' : 'device'} />
-          {selected?.privacy === 'Incognito' && <IncognitoNote />}
-          <AiDisclaimer />
-        </footer>
+            <footer className="mx-auto w-full max-w-3xl shrink-0 px-5 pt-3 pb-5 sm:px-8">
+              <ComposerNotices
+                modelsError={catalog.error}
+                historyError={historyError ?? shown.saveError}
+                attachError={attachments.error}
+                imagesUnreadableBy={imagesUnsupported ? selected?.name : undefined}
+                atReplyLimit={atReplyLimit}
+                chatDisabledReason={chatDisabledReason}
+                outOfCredit={outOfCredit}
+                inferenceConnected={inferenceConnected}
+                error={error}
+                otherRepliesRunning={sessions.running.size > 0}
+                retryDisabled={busy || !canSend}
+                onRetry={() => { void regenerate({ body: requestOptions }) }}
+                onTopUp={onTopUp}
+                guest={guest}
+              />
+              {choosesStorage && history && (
+                <KeepOnDeviceToggle
+                  checked={!history.isSynced(shown.id)}
+                  onChange={checked => history.keepOnDevice(shown.id, checked)}
+                />
+              )}
+              {guest && guest.messagesLeft <= 0 && !busy ? (
+                <GuestLimitCard onConnectWallet={guest.onConnectWallet} />
+              ) : (
+                <PromptBar
+                  key={composerKey}
+                  {...composerAppearance}
+                  defaultDraft={composerKey === 0 ? initialDraft : undefined}
+                  models={catalog.composerModels}
+                  modelsLoading={catalog.loading}
+                  selectedModel={selectedModel}
+                  onModelChange={catalog.selectModel}
+                  lockedLabel="Connect wallet"
+                  efforts={catalog.efforts}
+                  reasoningAutomatic={catalog.reasoningAutomatic}
+                  selectedEffort={catalog.selectedEffort}
+                  onEffortChange={catalog.selectEffort}
+                  busy={busy}
+                  thinking={waitingForText}
+                  sendDisabled={!canSend}
+                  onStop={() => { void stop() }}
+                  // Free messages are text only.
+                  onAttachFiles={guest ? undefined : (files, current) => attachments.attach(files, current, selected?.acceptsImages ?? false)}
+                  accept={attachmentAccept({ allowImages: selected?.acceptsImages ?? false })}
+                  attachLabel={selected?.acceptsImages ? 'Attach images or files' : 'Attach text files'}
+                  onSend={send}
+                />
+              )}
+              <StorageNote storage={!history ? 'memory' : history.isSynced(shown.id) ? 'synced' : 'device'} />
+              {selected?.privacy === 'Incognito' && <IncognitoNote />}
+              <AiDisclaimer />
+            </footer>
+          </>
+        )}
       </SidebarInset>
     </SidebarProvider>
   )

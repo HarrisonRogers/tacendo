@@ -86,6 +86,8 @@ export const messages = query({
       });
     const page = [];
     for (const message of result.page) {
+      // Left over from an edit and still being deleted (see trimMessages).
+      if (chat.lastSeq !== undefined && message.seq > chat.lastSeq) continue;
       const attachments = await ctx.db
         .query("chatAttachments")
         .withIndex("by_chatId_and_clientMessageId_and_index", (q) =>

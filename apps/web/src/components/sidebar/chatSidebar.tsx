@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { Link } from '@tanstack/react-router'
+import { Link, useMatchRoute } from '@tanstack/react-router'
 import { DropdownMenu } from 'radix-ui'
-import { CircleAlertIcon, CircleCheckIcon, ChevronDownIcon, CloudDownloadIcon, CloudOffIcon, CloudUploadIcon, EllipsisIcon, LockOpenIcon, SquarePenIcon, Trash2Icon, WalletIcon } from 'lucide-react'
+import { CircleAlertIcon, CircleCheckIcon, ChevronDownIcon, CloudDownloadIcon, CloudOffIcon, CloudUploadIcon, EllipsisIcon, LockOpenIcon, SplitIcon, SquarePenIcon, Trash2Icon, WalletIcon } from 'lucide-react'
 import {
   Sidebar,
   SidebarContent,
@@ -93,6 +93,7 @@ export default function ChatSidebar({ sections, activeChatId, account, onConnect
   // sheet blocks popups outside it, but outside the section panels, which
   // clip their content while they animate.
   const [menuContainer, setMenuContainer] = useState<HTMLDivElement | null>(null)
+  const matchRoute = useMatchRoute()
 
   return (
     <>
@@ -112,6 +113,14 @@ export default function ChatSidebar({ sections, activeChatId, account, onConnect
               >
                 <SquarePenIcon />
                 <span>New chat</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+            <SidebarMenuItem>
+              <SidebarMenuButton asChild isActive={Boolean(matchRoute({ to: '/decide' }))}>
+                <Link to="/decide">
+                  <SplitIcon />
+                  <span>Decide</span>
+                </Link>
               </SidebarMenuButton>
             </SidebarMenuItem>
           </SidebarMenu>
