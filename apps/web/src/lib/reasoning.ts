@@ -6,7 +6,7 @@ export type ReasoningControl = {
   defaultValue: ReasoningValue;
 };
 
-export const standardReasoningControl: ReasoningControl = {
+const standardReasoningControl: ReasoningControl = {
   options: [
     { value: 'low', label: 'Low' },
     { value: 'medium', label: 'Medium' },

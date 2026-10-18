@@ -41,7 +41,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/animate-ui/components/animate/tooltip';
-export interface PromptBarSource {
+interface PromptBarSource {
   key: string;
   name: string;
   description?: string;
@@ -49,13 +49,13 @@ export interface PromptBarSource {
   attach?: boolean;
 }
 
-export interface PromptBarCommand {
+interface PromptBarCommand {
   key: string;
   name: string;
   description?: string;
 }
 
-export interface PromptBarModel {
+interface PromptBarModel {
   key: string;
   name: string;
   tag?: string;
@@ -77,7 +77,7 @@ export interface PromptBarAttachment {
   url: string;
 }
 
-export interface PromptBarSendDetail {
+interface PromptBarSendDetail {
   attachments: PromptBarAttachment[];
   model?: PromptBarModel;
   effort?: string;

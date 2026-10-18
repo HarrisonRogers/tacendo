@@ -6,7 +6,7 @@ type Props = { children?: ReactNode; href?: string; to?: string; hash?: string }
 
 // A component whose markup has no Markdown equivalent, like a diagram, sets
 // this to describe what it shows instead.
-export type MarkdownComponent = { markdown?: () => string }
+type MarkdownComponent = { markdown?: () => string }
 
 const block = (text: string) => `\n\n${text.trim()}\n\n`
 const link = (text: string, href: string) => `[${text.trim()}](${absoluteUrl(href)})`

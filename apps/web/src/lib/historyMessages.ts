@@ -92,7 +92,7 @@ export function restoreMessage(
 const modelMetadata = z.object({ model: modelKey });
 
 // The model a message was sent to (user) or answered by (assistant).
-export function messageModel(message: UIMessage) {
+function messageModel(message: UIMessage) {
   const parsed = modelMetadata.safeParse(message.metadata);
   return parsed.success ? parsed.data.model : undefined;
 }

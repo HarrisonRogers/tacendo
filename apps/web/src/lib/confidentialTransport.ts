@@ -38,7 +38,7 @@ const requestOptions = z.object({
   effort: z.enum(reasoningValues).optional(),
 })
 
-export type ConfidentialMessageMetadata = {
+type ConfidentialMessageMetadata = {
   model?: string
   // Whether the gateway's receipt for this reply checked out. Not saved.
   receipt?: 'verified' | 'unverified'

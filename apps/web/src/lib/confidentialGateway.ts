@@ -19,7 +19,7 @@ const verifier = () => import('@phala/aci-verifier')
 // Re-attest at least this often, even while the keyset is valid.
 const ATTESTATION_TTL_MS = 10 * 60 * 1000
 
-export class GatewayVerificationError extends Error {
+class GatewayVerificationError extends Error {
   constructor(message = 'We couldn’t verify the confidential gateway, so nothing was sent. Retry in a moment.', options?: ErrorOptions) {
     super(message, options)
     this.name = 'GatewayVerificationError'

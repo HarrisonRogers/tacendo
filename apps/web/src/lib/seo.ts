@@ -3,7 +3,7 @@ export const siteName = 'Tacendo'
 // Social cards, canonical links and the sitemap need absolute URLs. Set
 // VITE_SITE_URL on preview deployments so their links point back at themselves.
 const defaultSiteUrl = import.meta.env.DEV ? 'http://localhost:3000' : 'https://tacendo.com'
-export const siteUrl = ((import.meta.env.VITE_SITE_URL as string | undefined)?.trim() || defaultSiteUrl)
+const siteUrl = ((import.meta.env.VITE_SITE_URL as string | undefined)?.trim() || defaultSiteUrl)
   .replace(/\/+$/, '')
 
 export const siteDescription =

@@ -10,19 +10,19 @@ import {
   Settings02Icon,
   TextFontIcon
 } from '@hugeicons/core-free-icons';
-export interface BranchedMenuChild {
+interface BranchedMenuChild {
   value: string;
   label: string;
   icon?: ReactNode | IconSvgElement;
 }
 
-export interface BranchedMenuItem {
+interface BranchedMenuItem {
   label: string;
   value?: string;
   children?: BranchedMenuChild[];
 }
 
-export interface BranchedMenuProps {
+interface BranchedMenuProps {
   items?: BranchedMenuItem[];
   defaultOpen?: number | number[];
   defaultActive?: string;

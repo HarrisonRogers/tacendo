@@ -11,7 +11,7 @@ import type { FileUIPart } from 'ai'
 export const IMAGE_MEDIA_TYPE = 'image/jpeg'
 const TEXT_MEDIA_TYPE = 'text/plain'
 export const ATTACHMENT_MEDIA_TYPES = [IMAGE_MEDIA_TYPE, TEXT_MEDIA_TYPE] as const
-export type AttachmentMediaType = (typeof ATTACHMENT_MEDIA_TYPES)[number]
+type AttachmentMediaType = (typeof ATTACHMENT_MEDIA_TYPES)[number]
 
 export const MAX_ATTACHMENTS_PER_MESSAGE = 4
 // Every image is sent again with each message, so this bounds request size.

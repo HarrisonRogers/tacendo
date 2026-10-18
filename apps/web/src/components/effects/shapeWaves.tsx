@@ -6,7 +6,7 @@ type DisposableBuffer = StorageBuffer & { destroy(): void };
 
 const SHAPE_MODES = { mixed: 0, squares: 1, circles: 2, triangles: 3 } as const;
 
-export type ShapeWavesShapes = keyof typeof SHAPE_MODES;
+type ShapeWavesShapes = keyof typeof SHAPE_MODES;
 const MAX_DPR = 2;
 const MAX_MASK_SIZE = 1024;
 const NOISE_CELLS = 32;

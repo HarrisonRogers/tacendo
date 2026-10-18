@@ -15,7 +15,7 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
 import type { DecisionEntry } from './decisionResult'
 
-export type DecisionModelOption = { key: string, name: string, privacy: string }
+type DecisionModelOption = { key: string, name: string, privacy: string }
 
 type DecisionFormProps = {
   models: DecisionModelOption[]

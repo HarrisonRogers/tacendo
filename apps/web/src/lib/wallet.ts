@@ -102,7 +102,7 @@ export async function connectWallet(kit: AppKit): Promise<string | null> {
   })
 }
 
-export function solanaProvider(kit: AppKit) {
+function solanaProvider(kit: AppKit) {
   const provider = kit.getProvider<SolanaProvider>('solana')
   if (!provider) throw new Error('No Solana wallet is connected.')
   return provider
@@ -139,7 +139,7 @@ export type WalletCredentials = { address: string, challenge: string, signature:
 // Has the wallet sign the server's sign-in message for `address`. The result
 // goes to Convex Auth's signIn("solana", ...), which checks it (see
 // convex/users/lib/solanaSignIn.ts).
-export async function signInCredentials(
+async function signInCredentials(
   kit: AppKit,
   address: string,
   requestChallenge: (address: string) => Promise<{ message: string, challenge: string }>,

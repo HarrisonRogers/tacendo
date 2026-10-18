@@ -17,7 +17,7 @@ import { reasoningValues } from './reasoning'
 export const PHALA_GATEWAY_URL = 'https://inference.phala.com/v1'
 
 export const MAX_OUTPUT_TOKENS = 8192
-export const MAX_MESSAGES = 100
+const MAX_MESSAGES = 100
 
 // A user message's text, including its attached text files, is one field.
 const MAX_TEXT_BYTES = 200_000 + MAX_ATTACHMENTS_PER_MESSAGE * (MAX_TEXT_FILE_BYTES + 1_000)

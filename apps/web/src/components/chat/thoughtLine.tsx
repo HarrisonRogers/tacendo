@@ -17,9 +17,9 @@ import {
   SparklesIcon,
   Tick02Icon,
 } from '@hugeicons/core-free-icons';
-export type ThoughtLineGlyph = 'sparkle' | 'dot' | 'none' | ReactNode;
+type ThoughtLineGlyph = 'sparkle' | 'dot' | 'none' | ReactNode;
 
-export interface ThoughtLineProps {
+interface ThoughtLineProps {
   label?: string;
   // Shown in turn while working, in place of `label`, starting from the first.
   labels?: string[];

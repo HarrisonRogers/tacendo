@@ -25,7 +25,7 @@ export const FIELD_OVERHEAD_BYTES = PUBLIC_KEY_BYTES + NONCE_BYTES + TAG_BYTES
 const encoder = new TextEncoder()
 const decoder = new TextDecoder('utf-8', { fatal: true })
 
-export function toHex(bytes: ArrayBuffer | Uint8Array) {
+function toHex(bytes: ArrayBuffer | Uint8Array) {
   return Array.from(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('')
 }
 
